@@ -1,41 +1,150 @@
+// Panel primitives. Every panel names the AWS service or the sensor behind what it shows, so the page
+// reads as the system it is, not a mock-up.
+import clsx from 'clsx'
 import type { ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, Cloud, Cpu, FlaskConical, Hourglass, OctagonAlert, ShieldCheck } from 'lucide-react'
 import type { Forecast } from '../../core/src/index.ts'
 
-export const STATUS: Record<Forecast['status'], { label: string; hi: string; tone: string; dot: string }> = {
-  learning: { label: 'Learning the room', hi: 'कमरे को समझ रहे हैं', tone: 'text-moon', dot: 'bg-moon' },
-  clear: { label: 'Clear air', hi: 'हवा साफ़ है', tone: 'text-safe', dot: 'bg-safe' },
-  safe: { label: 'Safe till morning', hi: 'सुबह तक सुरक्षित', tone: 'text-safe', dot: 'bg-safe' },
-  'danger-soon': { label: 'Will turn dangerous', hi: 'हवा ज़हरीली होने वाली है', tone: 'text-sunrise', dot: 'bg-sunrise' },
-  'danger-now': { label: 'Dangerous now', hi: 'हवा अभी ख़तरनाक है', tone: 'text-danger', dot: 'bg-danger' },
+const SERVICE_ROLE: Record<string, string> = {
+  'IoT Core': 'AWS IoT Core carries the room box readings in and the fan command back out over MQTT.',
+  Lambda: 'AWS Lambda scores every reading and re-runs the bedtime forecast.',
+  DynamoDB: 'Amazon DynamoDB keeps readings, the room state, incidents and test runs.',
+  EventBridge: 'Amazon EventBridge carries BedtimeWarning, ForecastSafe and AirDangerous.',
+  'Step Functions': 'AWS Step Functions runs the bedtime flow and the night alert chain.',
+  Polly: 'Amazon Polly speaks every message in Hindi (neural voice Kajal).',
+  S3: 'Amazon S3 keeps the voice messages.',
+  Bedrock: 'Amazon Bedrock may reword the bedtime warning; the template is the fallback.',
+  'API Gateway': 'Amazon API Gateway serves this page its data.',
+  Amplify: 'AWS Amplify Hosting serves this page.',
+  CloudWatch: 'Amazon CloudWatch collects logs, metrics and alarms.',
+  Telegram: 'Telegram delivers the Hindi voice alerts to family and a neighbour.',
 }
 
-export function Card({ title, aside, children, className = '' }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function ServiceChip({ name }: { name: string }) {
   return (
-    <section className={`surface p-5 sm:p-6 ${className}`}>
-      {(title || aside) && (
-        <header className="mb-4 flex items-baseline justify-between gap-3">
-          <h2 className="eyebrow">{title}</h2>
-          {aside && <div className="text-xs text-faint">{aside}</div>}
+    <span
+      className="micro inline-flex items-center gap-1 rounded-[4px] border border-line px-1.5 py-[1px] text-[0.625rem] leading-4 whitespace-nowrap text-muted"
+      title={SERVICE_ROLE[name] ?? name}
+    >
+      <Cloud size={10} aria-hidden />
+      {name}
+    </span>
+  )
+}
+
+export type Source = 'SENSOR' | 'SIM'
+export function SourceChip({ kind }: { kind: Source }) {
+  return (
+    <span
+      className="micro inline-flex items-center gap-1 rounded-[4px] border border-line px-1.5 py-[1px] text-[0.625rem] leading-4 text-muted"
+      title={kind === 'SENSOR' ? 'Measured by the room box' : 'From the simulated room (same pipeline as the box)'}
+    >
+      {kind === 'SENSOR' ? <Cpu size={10} className="text-accent" aria-hidden /> : <FlaskConical size={10} aria-hidden />}
+      {kind}
+    </span>
+  )
+}
+
+export function Card({
+  title,
+  service,
+  source,
+  actions,
+  children,
+  className,
+  bodyClass,
+}: {
+  title?: ReactNode
+  service?: string | string[]
+  source?: Source
+  actions?: ReactNode
+  children: ReactNode
+  className?: string
+  bodyClass?: string
+}) {
+  return (
+    <section className={clsx('relative min-w-0 rounded-card border border-line bg-surface', className)}>
+      {(title || service || source || actions) && (
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5">
+          <h3 className="micro min-w-0 truncate text-muted">{title}</h3>
+          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {actions}
+            {(Array.isArray(service) ? service : service ? [service] : []).map((s) => (
+              <ServiceChip key={s} name={s} />
+            ))}
+            {source && <SourceChip kind={source} />}
+          </div>
         </header>
       )}
-      {children}
+      <div className={clsx('p-4', bodyClass)}>{children}</div>
     </section>
   )
 }
 
-/** Every number says whether a sensor measured it or the model estimated it. */
+export function Pill({ tone, children, icon }: { tone: 'ok' | 'warn' | 'bad' | 'muted' | 'accent'; children: ReactNode; icon?: ReactNode }) {
+  return (
+    <span
+      className={clsx(
+        'micro inline-flex items-center gap-1 rounded-full border px-2 py-[2px] text-[0.625rem] leading-4 whitespace-nowrap',
+        tone === 'ok' && 'border-ok/40 bg-ok/10 text-ok',
+        tone === 'warn' && 'border-warn/40 bg-warn/10 text-warn',
+        tone === 'bad' && 'border-bad/40 bg-bad/10 text-bad',
+        tone === 'muted' && 'border-line-strong text-muted',
+        tone === 'accent' && 'border-accent/40 bg-accent/10 text-accent',
+      )}
+    >
+      {icon}
+      {children}
+    </span>
+  )
+}
+
+/** Measured by a sensor, estimated by the model, or learned from an earlier night. */
 export function Label({ kind }: { kind: 'measured' | 'estimate' | 'learned' }) {
-  const style = { measured: 'text-safe bg-safe/10', estimate: 'text-sunrise bg-sunrise/10', learned: 'text-moon bg-moon/10' }[kind]
-  return <span className={`ml-2 inline-block rounded-md px-1.5 py-0.5 align-middle text-[10px] font-medium tracking-wide uppercase ${style}`}>{kind}</span>
+  return (
+    <span
+      className={clsx(
+        'micro ml-1.5 inline-block rounded-[3px] px-1 align-middle text-[0.5625rem] leading-4',
+        kind === 'measured' && 'bg-ok/10 text-ok',
+        kind === 'estimate' && 'bg-warn/10 text-warn',
+        kind === 'learned' && 'bg-accent/10 text-accent',
+      )}
+    >
+      {kind}
+    </span>
+  )
+}
+
+export const STATUS: Record<Forecast['status'], { label: string; hi: string; tone: 'ok' | 'warn' | 'bad' | 'muted'; icon: ReactNode }> = {
+  learning: { label: 'Learning the room', hi: 'कमरे को समझ रहे हैं', tone: 'muted', icon: <Hourglass size={10} aria-hidden /> },
+  clear: { label: 'Clear air', hi: 'हवा साफ़ है', tone: 'ok', icon: <ShieldCheck size={10} aria-hidden /> },
+  safe: { label: 'Safe till morning', hi: 'सुबह तक सुरक्षित', tone: 'ok', icon: <CheckCircle2 size={10} aria-hidden /> },
+  'danger-soon': { label: 'Will turn dangerous', hi: 'हवा ज़हरीली होने वाली है', tone: 'warn', icon: <AlertTriangle size={10} aria-hidden /> },
+  'danger-now': { label: 'Dangerous now', hi: 'हवा अभी ख़तरनाक है', tone: 'bad', icon: <OctagonAlert size={10} aria-hidden /> },
 }
 
 export function StatusPill({ status }: { status: Forecast['status'] }) {
   const s = STATUS[status]
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-3 py-1 text-sm ${s.tone}`}>
-      <span className={`h-2 w-2 rounded-full ${s.dot} breathe`} />
+    <Pill tone={s.tone} icon={s.icon}>
       {s.label}
-    </span>
+    </Pill>
+  )
+}
+
+/** Numbered section with a large title, for the home page. */
+export function Section({ num, label, title, lead, children }: { num: string; label: string; title: ReactNode; lead?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="py-12 sm:py-16">
+      <div className="mb-8 max-w-3xl">
+        <p className="micro mb-3 text-accent">
+          {num} / {label}
+        </p>
+        <h2 className="text-[1.75rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance sm:text-[2.5rem]">{title}</h2>
+        {lead && <p className="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-pretty text-muted">{lead}</p>}
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -43,8 +152,7 @@ export function duration(ms: number): { en: string; hi: string } {
   const m = Math.max(0, Math.round(ms / 60_000))
   const h = Math.floor(m / 60)
   const mm = m % 60
-  return {
-    en: h ? `${h} h ${mm} min` : `${mm} min`,
-    hi: h ? `${h} घंटे ${mm} मिनट` : `${mm} मिनट`,
-  }
+  return { en: h ? `${h} h ${mm} min` : `${mm} min`, hi: h ? `${h} घंटे ${mm} मिनट` : `${mm} मिनट` }
 }
+
+export const realTime = (t: number) => new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' })

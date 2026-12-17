@@ -1,39 +1,36 @@
-// The phone kept in the room: tonight as a ring from bedtime to morning, the forecast in large Hindi,
-// what to do about it, the voice, and the alarm.
+// The phone kept in the room. Large and plain on purpose: the person reading it may be elderly and
+// half asleep. Tonight's forecast, what to do about it, the voice, and the alarm.
+import clsx from 'clsx'
+import { BellRing, Heater, Play, Volume2, Wind } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { get, post, usePoll, type RoomView } from '../api.ts'
-import { Bell, Fan, Flame, FlameOff, Play, Speaker, Window, WindowOpen } from '../icons.tsx'
-import { NightRing, nightBounds } from '../NightRing.tsx'
+import { Gauge } from '../Gauge.tsx'
 import { siren } from '../siren.ts'
-import { duration } from '../ui.tsx'
+import { LivePill, Logo } from '../TopBar.tsx'
+import { Card, StatusPill, duration } from '../ui.tsx'
 
-function Action({ icon, hi, en, onClick, disabled }: { icon: ReactNode; hi: string; en: string; onClick?: () => void; disabled?: boolean }) {
+function BigAction({ icon, hi, en, onClick, disabled }: { icon: ReactNode; hi: string; en: string; onClick: () => void; disabled: boolean }) {
   return (
-    <button onClick={onClick} disabled={disabled} className="surface flex w-full items-center gap-4 px-4 py-3.5 text-left transition enabled:hover:bg-white/[0.07] enabled:active:scale-[0.99] disabled:cursor-default">
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-sunrise/15 text-sunrise">{icon}</span>
-      <span className="min-w-0">
-        <span className="hindi block text-[1.15rem] text-cream">{hi}</span>
-        <span className="block text-xs text-muted">{en}</span>
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="flex w-full items-center gap-4 rounded-card border border-line-strong bg-surface px-4 py-4 text-left transition enabled:hover:border-accent/60 enabled:active:scale-[0.99] disabled:cursor-default"
+    >
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[6px] border border-accent/40 bg-accent/10 text-accent">{icon}</span>
+      <span>
+        <span className="hindi block text-[1.25rem] leading-snug text-ink">{hi}</span>
+        <span className="block text-[0.8125rem] text-muted">{en}</span>
       </span>
     </button>
   )
 }
 
-function Pill({ icon, label, on }: { icon: ReactNode; label: string; on?: boolean }) {
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${on ? 'bg-sunrise/15 text-sun' : 'bg-white/[0.05] text-muted'}`}>
-      {icon}
-      {label}
-    </span>
-  )
-}
-
 function Segmented<T extends string>({ value, options, onPick }: { value: T; options: [T, string][]; onPick: (v: T) => void }) {
   return (
-    <div className="inline-flex rounded-full bg-white/[0.05] p-1">
+    <div className="inline-flex rounded-[6px] border border-line p-0.5">
       {options.map(([v, label]) => (
-        <button key={v} onClick={() => onPick(v)} className={`hindi rounded-full px-3.5 py-1 text-sm transition ${value === v ? 'bg-cream text-night' : 'text-muted hover:text-cream'}`}>
+        <button key={v} onClick={() => onPick(v)} className={clsx('hindi rounded-[4px] px-3 py-1 text-[0.8125rem]', value === v ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink')}>
           {label}
         </button>
       ))}
@@ -55,8 +52,6 @@ export function RoomPage({ roomId }: { roomId: string }) {
     audio.current = new Audio(url)
     void audio.current.play().catch(() => undefined)
   }
-
-  // speak each new message once; sound the siren while an alarm is current and not silenced
   useEffect(() => {
     if (!sound || !msg || played.current === msg.id) return
     played.current = msg.id
@@ -68,7 +63,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
 
   const enableSound = () => {
     siren.unlock()
-    if (msg && Date.now() - msg.at > 2 * 60_000) played.current = msg.id // never replay something said long ago
+    if (msg && Date.now() - msg.at > 2 * 60_000) played.current = msg.id
     setSound(true)
   }
   const ack = async () => {
@@ -82,198 +77,126 @@ export function RoomPage({ roomId }: { roomId: string }) {
     refresh()
   }
 
-  if (!room) return <div className="sky grid min-h-dvh place-items-center text-muted">Connecting to the room…</div>
-
+  if (!room) return <p className="p-10 text-center text-muted">Connecting to the room…</p>
   const f = room.state?.forecast
   const t = room.state?.t ?? Date.now()
-  const index = room.state?.index ?? 0
   const status = f?.status ?? 'learning'
   const alarm = Boolean(room.episode?.incidentId) && msg?.kind === 'alarm' && silenced !== msg.id
-  const controls = room.sim?.controls
-  const sim = room.kind === 'sim' && Boolean(controls)
-  const [start, end] = nightBounds(t, room.sim?.nightStartedAt)
-  const left = f?.at ? duration(f.at - t) : undefined
-  const heaterOn = (controls?.heater ?? room.heater) !== 'off'
-  const fanOn = Boolean(controls?.fan ?? room.state?.reading?.fan)
+  const c = room.sim?.controls
+  const sim = room.kind === 'sim' && Boolean(c)
 
   if (alarm) {
     return (
-      <main className="sky-danger grid min-h-dvh place-items-center px-6 py-10 text-center">
-        <div className="flex max-w-md flex-col items-center gap-6">
-          <div className="relative grid h-36 w-36 place-items-center">
-            <span className="ring-out absolute inset-0 rounded-full border-2 border-danger" />
-            <span className="ring-out absolute inset-0 rounded-full border-2 border-danger" style={{ animationDelay: '0.8s' }} />
-            <span className="grid h-24 w-24 place-items-center rounded-full bg-danger text-white">
-              <Bell width={44} height={44} />
-            </span>
-          </div>
-          <h1 className="hindi text-6xl text-white">जागिए!</h1>
-          <p className="hindi text-2xl leading-snug text-white">कमरे की हवा ख़तरनाक हो गई है। खिड़की और दरवाज़ा खोलिए, हीटर बंद कीजिए और बाहर निकलिए।</p>
-          <p className="text-sm text-white/70">Wake up. The air has turned dangerous: open the window and door, switch the heater off, get out of the room.</p>
-          <button onClick={ack} className="w-full rounded-2xl bg-white px-6 py-5 text-danger shadow-2xl active:scale-[0.98]">
-            <span className="hindi block text-3xl">मैं जाग गया हूँ</span>
-            <span className="text-sm font-medium">I am awake</span>
+      <main className="hatched min-h-dvh p-2.5">
+        <div className="flex min-h-[calc(100dvh-20px)] flex-col items-center justify-center gap-6 rounded-[10px] bg-[#1a0707] px-6 py-10 text-center">
+          <span className="grid h-20 w-20 place-items-center rounded-full bg-danger text-white">
+            <BellRing size={40} className="pulse-soft" />
+          </span>
+          <h1 className="hindi text-[3.5rem] leading-none font-bold text-white">जागिए!</h1>
+          <p className="hindi max-w-sm text-[1.5rem] leading-snug text-white">कमरे की हवा ख़तरनाक हो गई है। खिड़की और दरवाज़ा खोलिए, हीटर बंद कीजिए, बाहर निकलिए।</p>
+          <p className="max-w-sm text-[0.875rem] text-white/70">Wake up. Open the window and door, switch the heater off, get out of the room.</p>
+          <button onClick={ack} className="w-full max-w-sm rounded-card bg-white px-6 py-5 text-[#b91c1c] active:scale-[0.98]">
+            <span className="hindi block text-[2rem] leading-tight font-bold">मैं जाग गया हूँ</span>
+            <span className="micro">I am awake</span>
           </button>
-          <p className="text-xs text-white/60">{fanOn ? 'The exhaust fan has been switched on. ' : ''}Family and a neighbour are being told until someone responds.</p>
+          <p className="micro max-w-sm text-white/60">Exhaust fan on · family and a neighbour are being told until someone responds</p>
         </div>
       </main>
     )
   }
 
   return (
-    <main className="sky min-h-dvh">
-      <div className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 pt-5 pb-10">
-        <header className="flex items-center justify-between gap-3">
-          <a href="/" className="min-w-0">
-            <span className="display text-xl text-cream">Subah Tak</span>
-            <span className="block truncate text-xs text-muted">{room.name}</span>
-          </a>
-          <div className="flex shrink-0 items-center gap-2">
-            {!sound && (
-              <button onClick={enableSound} className="inline-flex items-center gap-1.5 rounded-full bg-sunrise px-3 py-1.5 text-sm font-medium text-night shadow-lg shadow-sunrise/20">
-                <Speaker width={16} height={16} /> <span className="hindi">आवाज़ चालू करें</span>
-              </button>
-            )}
-            <span className="tabular rounded-full bg-white/[0.06] px-3 py-1.5 text-sm text-cream" title={room.sim ? `simulated night at ${room.sim.speed}×` : 'room clock'}>
-              {clockEn(t)}
-            </span>
-          </div>
+    <main className="min-h-dvh">
+      <div className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-4 pb-10">
+        <header className="flex items-center justify-between gap-2">
+          <Logo />
+          <span className="micro tnum rounded-full border border-line px-2.5 py-1 text-ink" title={room.sim ? `simulated night at ${room.sim.speed}×` : 'room clock'}>
+            {clockEn(t)}
+          </span>
         </header>
-
-        <NightRing start={start} end={end} now={t} forecast={f} size={300}>
-          {status === 'danger-soon' && f?.at ? (
-            <>
-              <span className="eyebrow" style={{ color: 'var(--color-danger)' }}>
-                ख़तरा · Danger at
-              </span>
-              <span className="display tabular text-[3.4rem] leading-none text-cream">{clockEn(f.at).replace(/ (AM|PM)$/, '')}</span>
-              <span className="mt-1 text-xs text-muted">
-                {clockEn(f.at).slice(-2)} · in {left?.en}
-              </span>
-            </>
-          ) : status === 'danger-now' ? (
-            <>
-              <span className="hindi text-4xl text-danger">अभी</span>
-              <span className="text-xs text-muted">Danger now</span>
-            </>
-          ) : status === 'safe' || status === 'clear' ? (
-            <>
-              <span className="hindi text-[1.7rem] leading-tight text-safe">सुबह तक सुरक्षित</span>
-              <span className="mt-1 text-xs text-muted">Safe till morning</span>
-            </>
-          ) : (
-            <>
-              <span className="flex gap-1.5 pb-2">
-                {[0, 1, 2].map((i) => (
-                  <span key={i} className="breathe h-2 w-2 rounded-full bg-moon" style={{ animationDelay: `${i * 0.3}s` }} />
-                ))}
-              </span>
-              <span className="hindi text-xl text-cream">कमरे को समझ रहे हैं</span>
-              <span className="mt-1 text-xs text-muted">Learning the room</span>
-            </>
+        <div className="flex items-center justify-between gap-2">
+          <LivePill room={room} />
+          {!sound && (
+            <button onClick={enableSound} className="micro inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3 py-1.5 text-accent-ink">
+              <Volume2 size={13} /> Turn on voice
+            </button>
           )}
-        </NightRing>
-
-        <section className="space-y-2 text-center">
-          {status === 'danger-soon' && f?.at ? (
-            <>
-              <h1 className="hindi text-[1.6rem] leading-snug text-cream">
-                इस कमरे की हवा आज लगभग <span className="text-sunrise">{clockHi(f.at)}</span> तक ज़हरीली हो सकती है
-              </h1>
-              <p className="text-sm text-muted">
-                This room's air could turn poisonous by about {clockEn(f.at)}
-                {f.window && <> · likely {clockEn(f.window[0])}–{clockEn(f.window[1])}</>} · estimate
-              </p>
-            </>
-          ) : status === 'safe' || status === 'clear' ? (
-            <>
-              <h1 className="hindi text-[1.6rem] leading-snug text-cream">आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए</h1>
-              <p className="text-sm text-muted">As things stand, the air stays below the danger line till morning. Sleep well.</p>
-            </>
-          ) : status === 'danger-now' ? (
-            <h1 className="hindi text-[1.6rem] leading-snug text-danger">हवा ख़तरनाक है। खिड़की खोलिए।</h1>
-          ) : (
-            <>
-              <h1 className="hindi text-[1.6rem] leading-snug text-cream">कमरा कितनी तेज़ी से भर रहा है, यह देख रहे हैं</h1>
-              <p className="text-sm text-muted">Watching how fast the room fills and how fast it breathes. The forecast arrives in a few minutes.</p>
-            </>
-          )}
-        </section>
-
-        {(status === 'danger-soon' || status === 'danger-now') && (
-          <section className="space-y-2.5">
-            <Action icon={<WindowOpen width={22} height={22} />} hi="खिड़की थोड़ी खोल दीजिए" en="Open the window a little before you sleep" onClick={() => control({ window: 'crack' })} disabled={!sim} />
-            <Action icon={<FlameOff width={22} height={22} />} hi="हीटर बंद करके बाहर रख दीजिए" en="Or switch the heater off and keep it outside" onClick={() => control({ heater: 'off' })} disabled={!sim} />
-          </section>
-        )}
-
-        <div className="flex flex-wrap justify-center gap-2">
-          <Pill icon={controls?.window && controls.window !== 'closed' ? <WindowOpen width={14} height={14} /> : <Window width={14} height={14} />} label={controls ? (controls.window === 'closed' ? 'Window shut' : controls.window === 'crack' ? 'Window a little open' : 'Window open') : 'Window unknown'} on={Boolean(controls && controls.window !== 'closed')} />
-          <Pill icon={<Flame width={14} height={14} />} label={heaterOn ? ((controls?.heater ?? room.heater) === 'angithi' ? 'Angithi burning' : 'Gas heater on') : 'Heater off'} on={heaterOn} />
-          {room.hasFan && <Pill icon={<Fan width={14} height={14} className={fanOn ? 'spin' : ''} />} label={fanOn ? 'Fan running' : 'Fan off'} on={fanOn} />}
         </div>
 
-        <section className="surface space-y-4 p-5">
-          <div className="pb-3">
-            <div className="flex items-baseline justify-between">
-              <span>
-                <span className="eyebrow">Room air</span>
-                <span className="ml-2 text-[11px] text-faint">Smoke-Gas Index · estimate</span>
-              </span>
-              <span className="tabular text-sm text-muted">
-                <span className="display text-2xl text-cream">{Math.round(index)}</span> / 100
-              </span>
+        <Card title={`${room.name} · tonight`} service="Lambda" bodyClass="p-5">
+          {status === 'danger-soon' && f?.at ? (
+            <div className="space-y-3">
+              <p className="micro text-bad">ख़तरा · danger line at</p>
+              <p className="tnum text-[4.5rem] leading-[0.9] font-semibold tracking-[-0.04em]">
+                {clockEn(f.at).replace(/ (AM|PM)$/, '')}
+                <span className="ml-2 text-2xl font-medium text-muted">{clockEn(f.at).slice(-2)}</span>
+              </p>
+              <p className="micro text-muted">
+                in {duration(f.at - t).en} · likely {f.window ? `${clockEn(f.window[0])}–${clockEn(f.window[1])}` : ''} · estimate
+              </p>
+              <p className="hindi border-t border-line pt-3 text-[1.5rem] leading-snug text-ink">
+                इस कमरे की हवा आज लगभग <span className="text-accent">{clockHi(f.at)}</span> तक ज़हरीली हो सकती है।
+              </p>
             </div>
-            <div className="relative mt-3 h-1.5 rounded-full bg-white/[0.08]">
-              <div
-                className={`h-full rounded-full transition-all duration-700 ${index >= 100 ? 'bg-danger' : index >= 60 ? 'bg-sunrise' : 'bg-safe'}`}
-                style={{ width: `${Math.min(index, 150) / 1.5}%` }}
-              />
-              <span className="absolute -top-1 h-3.5 w-0.5 rounded bg-danger" style={{ left: '66.6%' }} />
-              <span className="absolute top-3 -translate-x-1/2 text-[10px] whitespace-nowrap text-danger/80" style={{ left: '66.6%' }}>
-                danger line
-              </span>
+          ) : status === 'danger-now' ? (
+            <p className="hindi text-[2rem] leading-snug font-semibold text-bad">हवा ख़तरनाक है। अभी खिड़की खोलिए।</p>
+          ) : status === 'safe' || status === 'clear' ? (
+            <div className="space-y-2">
+              <StatusPill status={status} />
+              <p className="hindi text-[2.25rem] leading-tight font-semibold text-ok">सुबह तक सुरक्षित</p>
+              <p className="hindi text-[1.125rem] text-ink">आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए। चैन से सोइए।</p>
+              <p className="text-[0.8125rem] text-muted">Safe till morning as things stand.</p>
             </div>
-          </div>
-          {msg && (
-            <div className="flex items-start gap-3 border-t border-white/[0.06] pt-4">
-              <button
-                onClick={() => play(msg.audioUrl)}
-                disabled={!msg.audioUrl}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-cream text-night disabled:opacity-30"
-                aria-label="Play the last voice message"
-              >
-                <Play width={16} height={16} />
-              </button>
-              <div className="min-w-0">
-                <span className="eyebrow">Last voice message{msg.by === 'bedrock' ? ' · worded by Amazon Bedrock' : ''}</span>
-                <p className="hindi mt-1 text-[0.95rem] text-cream/90">{msg.hi}</p>
-              </div>
+          ) : (
+            <div className="space-y-2">
+              <StatusPill status="learning" />
+              <p className="hindi text-[1.75rem] leading-snug text-ink">कमरा कितनी तेज़ी से भर रहा है, यह देख रहे हैं।</p>
+              <p className="text-[0.8125rem] text-muted">Learning how fast the room fills and breathes. The forecast arrives in a few minutes.</p>
             </div>
           )}
-        </section>
+        </Card>
 
-        {sim && controls && (
-          <details className="surface group p-5">
-            <summary className="eyebrow cursor-pointer list-none">Demo controls · change the simulated room</summary>
-            <div className="mt-4 space-y-3 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted">Window</span>
-                <Segmented value={controls.window} onPick={(window) => control({ window })} options={[['closed', 'बंद'], ['crack', 'थोड़ी'], ['open', 'पूरी']]} />
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-muted">Heater</span>
-                <Segmented value={controls.heater} onPick={(heater) => control({ heater })} options={[['gas-heater', 'गैस'], ['angithi', 'अंगीठी'], ['off', 'बंद']]} />
-              </div>
-              <label className="flex items-center justify-between gap-3 text-muted">
-                Room has an exhaust fan
-                <input type="checkbox" className="h-4 w-4 accent-sunrise" checked={room.hasFan} onChange={(e) => control({ hasFan: e.target.checked })} />
-              </label>
-            </div>
-          </details>
+        {(status === 'danger-soon' || status === 'danger-now') && (
+          <div className="space-y-2.5">
+            <BigAction icon={<Wind size={22} />} hi="खिड़की थोड़ी खोल दीजिए" en="Open the window a little before you sleep" onClick={() => control({ window: 'crack' })} disabled={!sim} />
+            <BigAction icon={<Heater size={22} />} hi="हीटर बंद करके बाहर रख दीजिए" en="Or switch the heater off and keep it outside" onClick={() => control({ heater: 'off' })} disabled={!sim} />
+          </div>
         )}
 
-        <a href={`/family/${roomId}`} className="mt-auto text-center text-sm text-muted hover:text-cream">
+        <Card title="Room air · Smoke-Gas Index" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
+          <div className="relative mx-auto max-w-[280px]">
+            <Gauge value={room.state?.index ?? 0} label="0 clean · 100 danger" />
+          </div>
+        </Card>
+
+        {msg && (
+          <Card title="Last voice message" service={['Polly', 'S3']}>
+            <div className="flex items-start gap-3">
+              <button onClick={() => play(msg.audioUrl)} disabled={!msg.audioUrl} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-accent-ink disabled:opacity-30" aria-label="Play">
+                <Play size={16} fill="currentColor" />
+              </button>
+              <p className="hindi text-[1rem] leading-relaxed text-ink">{msg.hi}</p>
+            </div>
+          </Card>
+        )}
+
+        {sim && c && (
+          <Card title="Demo controls · simulated room" bodyClass="space-y-3 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="micro text-muted">Window</span>
+              <Segmented value={c.window} onPick={(window) => control({ window })} options={[['closed', 'बंद'], ['crack', 'थोड़ी'], ['open', 'पूरी']]} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="micro text-muted">Heater</span>
+              <Segmented value={c.heater} onPick={(heater) => control({ heater })} options={[['gas-heater', 'गैस'], ['angithi', 'अंगीठी'], ['off', 'बंद']]} />
+            </div>
+            <label className="flex items-center justify-between gap-3">
+              <span className="micro text-muted">Exhaust fan fitted</span>
+              <input type="checkbox" className="h-4 w-4 accent-[var(--accent)]" checked={room.hasFan} onChange={(e) => control({ hasFan: e.target.checked })} />
+            </label>
+          </Card>
+        )}
+        <a href={`/family/${roomId}`} className="micro pt-2 text-center text-muted hover:text-ink">
           Family view →
         </a>
       </div>

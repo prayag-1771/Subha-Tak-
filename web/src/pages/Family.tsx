@@ -1,294 +1,362 @@
-// The family's view (for the son or daughter in another city): tonight as a ring, the forecast and what
-// it rests on, the alert chain as it happens, the people who will be told, and how close past
-// forecasts came to reality.
+// The family's view (the son or daughter in another city): the room as an instrument panel. The gauge,
+// the bedtime forecast with its fitted model, the box's LCD and fan, tonight's chart, the alert chain as it
+// runs, the last Hindi voice message, the raw sensors, and how close past forecasts came to reality.
+import clsx from 'clsx'
+import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, Circle, DoorOpen, Fan, Flame, Phone, ShieldCheck, Users, Wind } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { config, get, usePoll, type Incident, type ReadingRow, type RoomView, type SensorCheck, type ValidationRun } from '../api.ts'
 import { NightChart } from '../Chart.tsx'
 import { Experiments } from '../Experiments.tsx'
-import { ArrowRight, Bell, Check, Door, Fan, Flame, Phone, Users, Window, WindowOpen } from '../icons.tsx'
-import { NightRing, nightBounds } from '../NightRing.tsx'
-import { Card, Label, STATUS, StatusPill, duration } from '../ui.tsx'
+import { Gauge } from '../Gauge.tsx'
+import { Lcd, lcdLines } from '../Lcd.tsx'
+import { TopBar } from '../TopBar.tsx'
+import { Card, Label, Pill, STATUS, StatusPill, duration, realTime } from '../ui.tsx'
 
-const realTime = (t: number) => new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-
-function Stat({ label, value, kind, note }: { label: string; value: ReactNode; kind: 'measured' | 'estimate' | 'learned'; note: string }) {
+function Row({ k, v, note }: { k: ReactNode; v: ReactNode; note?: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 border-t border-white/[0.06] py-3">
-      <div>
-        <div className="text-sm text-cream">{label}</div>
-        <div className="text-xs text-faint">{note}</div>
-      </div>
-      <div className="tabular shrink-0 text-right text-lg text-cream">
-        {value}
-        <Label kind={kind} />
-      </div>
+    <div className="flex items-baseline justify-between gap-3 border-t border-line py-2 first:border-t-0">
+      <span className="text-[0.8125rem] text-muted">
+        {k}
+        {note && <span className="block text-[0.6875rem] text-faint">{note}</span>}
+      </span>
+      <span className="tnum shrink-0 text-right text-[0.875rem] text-ink">{v}</span>
     </div>
   )
 }
 
-function Summary({ room }: { room: RoomView }) {
+function ForecastPanel({ room }: { room: RoomView }) {
   const f = room.state?.forecast
-  if (!f || !room.state) return <p className="text-muted">Waiting for the first readings from the room…</p>
-  const t = room.state.t
-  const controls = room.sim?.controls
-  const heaterOn = (controls?.heater ?? room.heater) !== 'off'
-  const fanOn = Boolean(controls?.fan ?? room.state.reading?.fan)
+  const t = room.state?.t ?? Date.now()
   return (
-    <div className="flex flex-col gap-4">
-      <StatusPill status={f.status} />
-      {f.status === 'danger-soon' && f.at ? (
-        <div>
-          <h2 className="display text-4xl leading-tight text-cream sm:text-5xl">
-            Dangerous by about <span className="text-sunrise">{clockEn(f.at)}</span>
-          </h2>
-          <p className="mt-2 text-muted">
-            {f.window && <>Likely between {clockEn(f.window[0])} and {clockEn(f.window[1])}, </>}
-            {duration(f.at - t).en} from now on the room's clock.
+    <Card title="Bedtime forecast · well-mixed room model" service="Lambda" className="flex flex-col">
+      {!f ? (
+        <p className="text-sm text-muted">Waiting for readings.</p>
+      ) : (
+        <div className="space-y-4">
+          <div>
+            {f.status === 'danger-soon' && f.at ? (
+              <>
+                <p className="micro text-bad">Crosses the danger line at</p>
+                <p className="tnum mt-1 text-[3.25rem] leading-none font-semibold tracking-[-0.03em]">
+                  {clockEn(f.at).replace(/ (AM|PM)$/, '')}
+                  <span className="ml-1.5 text-xl font-medium text-muted">{clockEn(f.at).slice(-2)}</span>
+                  <Label kind="estimate" />
+                </p>
+                <p className="mt-2 text-[0.8125rem] text-muted">
+                  {f.window && (
+                    <>
+                      Likely <span className="tnum text-ink">{clockEn(f.window[0])} – {clockEn(f.window[1])}</span> ·{' '}
+                    </>
+                  )}
+                  in <span className="text-ink">{duration(f.at - t).en}</span> on the room's clock
+                </p>
+                <p className="hindi mt-1 text-[0.875rem] text-muted">हवा आज लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>
+              </>
+            ) : f.status === 'danger-now' ? (
+              <p className="text-[2rem] leading-tight font-semibold text-bad">Above the danger line now</p>
+            ) : f.status === 'safe' || f.status === 'clear' ? (
+              <>
+                <p className="micro text-ok">Settles below the line</p>
+                <p className="mt-1 text-[2.25rem] leading-none font-semibold tracking-[-0.02em]">Safe till morning</p>
+                <p className="hindi mt-2 text-[0.875rem] text-muted">आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।</p>
+              </>
+            ) : (
+              <>
+                <p className="micro text-muted">Fitting the curve</p>
+                <p className="mt-1 text-[2rem] leading-none font-semibold">Learning the room</p>
+                <p className="mt-2 text-[0.8125rem] text-muted">The forecast needs about eight minutes of build-up.</p>
+              </>
+            )}
+          </div>
+          <div className="rounded-[6px] border border-line bg-surface-2 px-3 py-2.5 font-mono text-[0.78rem]">
+            <p className="text-muted">
+              C(t) = A + B·e<sup>−k·t</sup>
+            </p>
+            <div className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              <span className="text-accent">k</span>
+              <span className="text-ink">
+                {f.airChangesPerHour ? `${f.airChangesPerHour.toFixed(2)} /h` : '—'}
+                <span className="text-faint"> room breathes</span>
+                <Label
+                  kind={
+                    room.knownAirChanges && f.airChangesPerHour && Math.abs(f.airChangesPerHour - room.knownAirChanges) / room.knownAirChanges <= 0.4 ? 'learned' : 'estimate'
+                  }
+                />
+              </span>
+              <span className="text-accent">A</span>
+              <span className="text-ink">
+                {f.settle !== undefined ? Math.round(f.settle) : '—'}
+                <span className="text-faint"> where it settles</span>
+                <Label kind="estimate" />
+              </span>
+              <span className="text-accent">r²</span>
+              <span className="text-ink">
+                {f.fit ? f.fit.r2.toFixed(3) : '—'}
+                <span className="text-faint"> {f.fit ? `${f.fit.points} pts · ${Math.round(f.fit.minutes)} min` : ''}</span>
+              </span>
+            </div>
+          </div>
+          {f.freshAirNeeded && <Row k="Fresh air needed to stay under 80" v={`${f.freshAirNeeded.toFixed(1)}×`} note="a window a little open roughly does it" />}
+          {room.learned && <p className="text-[0.6875rem] text-faint">k learned from {room.learned.source} · r² {room.learned.r2.toFixed(3)}</p>}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function Actuator({ icon, name, state, on, note }: { icon: ReactNode; name: string; state: string; on: boolean; note: string }) {
+  return (
+    <div className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
+      <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-[6px] border', on ? 'border-accent/40 bg-accent/10 text-accent' : 'border-line text-muted')}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.875rem] text-ink">{name}</span>
+        <span className="block truncate text-[0.6875rem] text-faint">{note}</span>
+      </span>
+      <Pill tone={on ? 'accent' : 'muted'}>{state}</Pill>
+    </div>
+  )
+}
+
+function BoxPanel({ room }: { room: RoomView }) {
+  const r = room.state?.reading
+  const c = room.sim?.controls
+  const fan = Boolean(c?.fan ?? r?.fan)
+  const heater = c?.heater ?? room.heater
+  const danger = room.state?.forecast.status === 'danger-now'
+  return (
+    <Card title="Room box · 16×2 LCD and relays" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
+      <Lcd lines={lcdLines(r?.pm25, fan, room.lastMessage?.kind, danger && !room.episode?.incidentId)} />
+      <div className="mt-3">
+        {room.hasFan && <Actuator icon={<Fan size={18} className={fan ? 'spin' : ''} />} name="Exhaust fan" state={fan ? 'On' : 'Off'} on={fan} note={fan ? 'switched on by the night alert chain' : 'switches on by itself when the air crosses the line'} />}
+        <Actuator icon={<Wind size={18} />} name="Window" state={c ? (c.window === 'closed' ? 'Shut' : c.window === 'crack' ? 'A little open' : 'Open') : 'Unknown'} on={Boolean(c && c.window !== 'closed')} note="fresh air in; the forecast re-fits within minutes" />
+        <Actuator icon={<Flame size={18} />} name={heater === 'angithi' ? 'Coal angithi' : 'LPG gas heater'} state={heater === 'off' ? 'Off' : 'Burning'} on={heater !== 'off'} note="the source the room is filling with" />
+      </div>
+      <p className="mt-2 truncate font-mono text-[0.6875rem] text-faint">
+        <span className="text-accent">{fan ? 'fan on' : 'fan off'}</span> ← subahtak/{room.roomId}/command
+      </p>
+    </Card>
+  )
+}
+
+const STEP: Record<string, { label: string; service: string; icon: ReactNode }> = {
+  opened: { label: 'Air crossed the danger line', service: 'EventBridge · AirDangerous', icon: <AlertTriangle size={14} /> },
+  'room-alarm': { label: 'Alarm and Hindi voice in the room, fan on', service: 'Polly · IoT Core', icon: <BellRing size={14} /> },
+  family: { label: 'Family alerted', service: 'Telegram · Polly', icon: <Users size={14} /> },
+  neighbour: { label: 'Neighbour asked to knock', service: 'Telegram', icon: <DoorOpen size={14} /> },
+  everyone: { label: 'Everyone alerted', service: 'Telegram', icon: <Phone size={14} /> },
+  ack: { label: 'Someone responded', service: 'API Gateway', icon: <ShieldCheck size={14} /> },
+}
+
+function ChainPanel({ incident }: { incident?: Incident }) {
+  const steps: { at: number; step: string; sent?: number; fan?: boolean; by?: string }[] = incident ? [{ at: incident.openedAt, step: 'opened' }, ...incident.steps] : []
+  const closed = incident?.status === 'closed'
+  return (
+    <Card
+      title="Step Functions · subahtak-night-alert"
+      service={['Step Functions', 'Telegram']}
+      actions={incident ? <Pill tone={closed ? 'ok' : incident.status === 'unresolved' ? 'bad' : 'warn'}>{closed ? 'Succeeded' : incident.status === 'unresolved' ? 'Unresolved' : 'Running'}</Pill> : undefined}
+    >
+      {!incident ? (
+        <p className="text-[0.8125rem] text-muted">No alert tonight. If the room crosses the danger line, each step appears here as it runs.</p>
+      ) : (
+        <>
+          <p className="truncate font-mono text-[0.75rem] text-ink">{incident.incidentId}</p>
+          <p className="mb-3 font-mono text-[0.6875rem] text-faint">
+            started {realTime(incident.openedAt)}
+            {incident.closedAt && ` · ended ${realTime(incident.closedAt)}`}
           </p>
-          <p className="hindi mt-1 text-muted">हवा आज लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>
+          <ol className="relative">
+            <span className="absolute top-2 bottom-2 left-[9px] w-px bg-line" aria-hidden />
+            {steps.map((s, i) => (
+              <li key={i} className="relative flex gap-3 pb-3">
+                <span className={clsx('relative z-10 mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface', s.step === 'opened' ? 'text-bad' : 'text-ok')}>
+                  {s.step === 'opened' ? STEP.opened.icon : <CheckCircle2 size={16} />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[0.875rem] text-ink">
+                    {STEP[s.step]?.label ?? s.step}
+                    {s.by && <span className="text-muted"> · {s.by}</span>}
+                  </span>
+                  <span className="block font-mono text-[0.6875rem] text-faint">
+                    {realTime(s.at)} · {STEP[s.step]?.service ?? 'Step Functions'}
+                    {typeof s.sent === 'number' && ` · ${s.sent ? `${s.sent} reached` : 'nobody linked'}`}
+                  </span>
+                </span>
+              </li>
+            ))}
+            <li className="relative flex gap-3">
+              <span className={clsx('relative z-10 mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-surface', closed ? 'text-ok' : 'text-warn')}>
+                {closed ? <CheckCircle2 size={16} /> : <Circle size={14} className="pulse-soft" />}
+              </span>
+              <span className={clsx('text-[0.875rem]', closed ? 'text-ok' : 'text-warn')}>{closed ? 'Air clean again · incident closed' : 'Watching the air until it clears'}</span>
+            </li>
+          </ol>
+        </>
+      )}
+    </Card>
+  )
+}
+
+function VoicePanel({ room }: { room: RoomView }) {
+  const m = room.lastMessage
+  return (
+    <Card title="Last voice message · Hindi" service={m?.by === 'bedrock' ? ['Polly', 'Bedrock', 'S3'] : ['Polly', 'S3']}>
+      {!m ? (
+        <p className="text-[0.8125rem] text-muted">Nothing said yet tonight.</p>
+      ) : (
+        <div className="space-y-3">
+          <Pill tone={m.alarm ? 'bad' : m.kind === 'bedtime' ? 'warn' : 'ok'}>{{ bedtime: 'Bedtime warning', alarm: 'Alarm', 'all-clear': 'All clear', safe: 'Safe tonight' }[m.kind] ?? m.kind}</Pill>
+          <p className="hindi text-[1.0625rem] leading-relaxed text-ink">{m.hi}</p>
+          <p className="text-[0.8125rem] leading-relaxed text-muted">{m.en}</p>
+          {m.audioUrl && <audio controls preload="none" src={m.audioUrl} className="h-9 w-full" />}
+          <p className="text-[0.6875rem] text-faint">
+            Read by Amazon Polly (neural voice Kajal), stored in S3 · worded by {m.by === 'bedrock' ? 'Amazon Bedrock, checked against the template' : 'the fixed template'}.
+          </p>
         </div>
-      ) : f.status === 'danger-now' ? (
-        <h2 className="display text-4xl leading-tight text-danger sm:text-5xl">Above the danger line now</h2>
-      ) : f.status === 'safe' || f.status === 'clear' ? (
-        <div>
-          <h2 className="display text-4xl leading-tight text-cream sm:text-5xl">
-            Safe till <span className="text-safe">morning</span>
-          </h2>
-          <p className="mt-2 text-muted">{f.settle !== undefined ? `The air should settle at about ${Math.round(f.settle)} of 100 if nothing changes.` : 'Nothing is building up.'}</p>
-        </div>
+      )}
+    </Card>
+  )
+}
+
+function SensorsPanel({ room }: { room: RoomView }) {
+  const r = room.state?.reading
+  const p = room.state?.parts
+  const rows: [string, string, string, number | undefined, string][] = r
+    ? [
+        ['P', 'Smoke · PM2.5', `${r.pm25} µg/m³`, p?.smoke, 'smoke'],
+        ['G', 'Gas · MQ-2', `${r.gas}`, p?.gas, 'gas'],
+        ['A', 'Air · MQ-135', `${r.air}`, p?.air, 'air'],
+        ['T', 'Temperature', `${r.temp} °C`, undefined, ''],
+        ['H', 'Humidity', `${r.rh} %`, undefined, ''],
+      ]
+    : []
+  return (
+    <Card title="Sensors · raw readings" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
+      {!r ? (
+        <p className="text-[0.8125rem] text-muted">No readings yet.</p>
       ) : (
         <div>
-          <h2 className="display text-4xl leading-tight text-cream sm:text-5xl">Learning the room</h2>
-          <p className="mt-2 text-muted">The forecast needs about eight minutes of build-up.</p>
+          {rows.map(([letter, name, value, part, key]) => {
+            const driving = room.state?.driver === key
+            return (
+              <div key={name} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
+                <span className={clsx('grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border font-mono text-sm', driving ? 'border-warn/50 bg-warn/10 text-warn' : 'border-line text-muted')}>{letter}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="text-[0.875rem] text-ink">{name}</span>
+                    <span className="tnum font-mono text-[0.8125rem] text-ink">{value}</span>
+                  </span>
+                  {part !== undefined ? (
+                    <span className="mt-1.5 flex items-center gap-2">
+                      <span className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
+                        <span className={clsx('block h-full rounded-full', part >= 1 ? 'bg-bad' : part >= 0.6 ? 'bg-warn' : 'bg-ok')} style={{ width: `${Math.min(part, 1) * 100}%` }} />
+                      </span>
+                      <span className="tnum w-24 text-right font-mono text-[0.6875rem] text-faint">{Math.round(part * 100)}% of line{driving ? ' ·  lead' : ''}</span>
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            )
+          })}
+          <p className="mt-2 text-[0.6875rem] text-faint">Values are measured. Each is compared with this room's own clean air, so cheap sensors that drift still agree on the trend.</p>
         </div>
       )}
-      <div>
-        <Stat
-          label="How fast the room breathes"
-          value={f.airChangesPerHour ? `${f.airChangesPerHour.toFixed(2)} /h` : '…'}
-          kind={room.knownAirChanges ? 'learned' : 'estimate'}
-          note={room.learned ? `air changes per hour, learned from ${room.learned.source}` : 'air changes per hour, from tonight’s first minutes'}
-        />
-        <Stat label="Where it is heading" value={f.settle !== undefined ? `${Math.round(f.settle)} / 100` : '…'} kind="estimate" note="if nothing changes in the room" />
-        <Stat label="Fresh air needed" value={f.freshAirNeeded ? `${f.freshAirNeeded.toFixed(1)}×` : 'enough'} kind="estimate" note="to stay under 80% of the danger line" />
-      </div>
-      <div className="flex flex-wrap gap-2 text-xs text-muted">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-1">
-          {controls && controls.window !== 'closed' ? <WindowOpen width={14} height={14} /> : <Window width={14} height={14} />}
-          {controls ? (controls.window === 'closed' ? 'Window shut' : 'Window open') : 'Window unknown'}
-        </span>
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${heaterOn ? 'bg-sunrise/15 text-sun' : 'bg-white/[0.05]'}`}>
-          <Flame width={14} height={14} /> {heaterOn ? ((controls?.heater ?? room.heater) === 'angithi' ? 'Angithi burning' : 'Gas heater on') : 'Heater off'}
-        </span>
-        {room.hasFan && (
-          <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 ${fanOn ? 'bg-sunrise/15 text-sun' : 'bg-white/[0.05]'}`}>
-            <Fan width={14} height={14} className={fanOn ? 'spin' : ''} /> {fanOn ? 'Fan running' : 'Fan off'}
-          </span>
-        )}
-      </div>
-    </div>
+    </Card>
   )
 }
 
-function Sensors({ room }: { room: RoomView }) {
-  const r = room.state?.reading
-  if (!r || !room.state) return <p className="text-sm text-muted">No readings yet.</p>
-  const p = room.state.parts
-  const rows: [string, string, number | undefined, string][] = [
-    ['Smoke (PM2.5)', `${r.pm25} µg/m³`, p.smoke, 'smoke'],
-    ['Gas sensor (MQ-2)', `${r.gas}`, p.gas, 'gas'],
-    ['Air sensor (MQ-135)', `${r.air}`, p.air, 'air'],
-    ['Temperature', `${r.temp} °C`, undefined, ''],
-    ['Humidity', `${r.rh} %`, undefined, ''],
-  ]
-  return (
-    <div className="space-y-3">
-      <div className="flex items-baseline justify-between">
-        <span className="text-sm text-muted">Smoke-Gas Index</span>
-        <span className="tabular">
-          <span className="display text-3xl text-cream">{Math.round(room.state.index)}</span>
-          <span className="text-muted"> / 100</span>
-          <Label kind="estimate" />
-        </span>
-      </div>
-      <div>
-        {rows.map(([label, value, part, key]) => (
-          <div key={label} className="flex items-center justify-between gap-3 border-t border-white/[0.06] py-2.5 text-sm">
-            <span className={room.state!.driver === key ? 'text-sun' : 'text-muted'}>
-              {label}
-              {room.state!.driver === key && <span className="ml-2 text-[10px] tracking-wide uppercase">driving the index</span>}
-            </span>
-            <span className="tabular flex items-center gap-3 text-cream">
-              {part !== undefined && (
-                <span className="hidden h-1 w-20 overflow-hidden rounded-full bg-white/[0.08] sm:block">
-                  <span className={`block h-full rounded-full ${part >= 1 ? 'bg-danger' : 'bg-sunrise'}`} style={{ width: `${Math.min(part, 1) * 100}%` }} />
-                </span>
-              )}
-              {value}
-            </span>
-          </div>
-        ))}
-      </div>
-      <p className="text-xs text-faint">
-        Raw sensor values are <span className="text-safe">measured</span>; the index compares them with this room's own clean air.
-      </p>
-    </div>
-  )
-}
-
-const STEP: Record<string, { label: string; icon: ReactNode }> = {
-  opened: { label: 'Air crossed the danger line', icon: <Bell width={16} height={16} /> },
-  'room-alarm': { label: 'Alarm and Hindi voice in the room', icon: <Bell width={16} height={16} /> },
-  family: { label: 'Family alerted on Telegram', icon: <Users width={16} height={16} /> },
-  neighbour: { label: 'Neighbour asked to knock', icon: <Door width={16} height={16} /> },
-  everyone: { label: 'Everyone alerted', icon: <Phone width={16} height={16} /> },
-  ack: { label: 'Someone responded', icon: <Check width={16} height={16} /> },
-}
-
-function Timeline({ incident }: { incident?: Incident }) {
-  if (!incident) return <p className="text-sm text-muted">No alerts tonight. If the air crosses the line, every step appears here as it happens.</p>
-  const steps: { at: number; step: string; sent?: number; fan?: boolean; by?: string }[] = [{ at: incident.openedAt, step: 'opened' }, ...incident.steps]
-  const closed = incident.status === 'closed'
-  return (
-    <ol className="relative space-y-4 pl-9">
-      <span className="absolute top-2 bottom-2 left-[13px] w-px bg-white/10" />
-      {steps.map((s, i) => (
-        <li key={i} className="relative">
-          <span className={`absolute top-0 -left-9 grid h-7 w-7 place-items-center rounded-full ${s.step === 'opened' ? 'bg-danger/20 text-danger' : s.step === 'ack' ? 'bg-safe/20 text-safe' : 'bg-white/[0.07] text-moon'}`}>
-            {STEP[s.step]?.icon ?? <Bell width={16} height={16} />}
-          </span>
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-sm text-cream">
-              {STEP[s.step]?.label ?? s.step}
-              {s.by ? ` · ${s.by}` : ''}
-            </span>
-            <span className="tabular shrink-0 font-mono text-[11px] text-faint">{realTime(s.at)}</span>
-          </div>
-          <div className="text-xs text-faint">
-            {s.fan ? 'Exhaust fan switched on. ' : ''}
-            {typeof s.sent === 'number' ? (s.sent ? `${s.sent} reached` : 'nobody linked for this step yet') : ''}
-          </div>
-        </li>
-      ))}
-      <li className="relative">
-        <span className={`absolute top-0 -left-9 grid h-7 w-7 place-items-center rounded-full ${closed ? 'bg-safe/20 text-safe' : 'bg-sunrise/15 text-sunrise'}`}>
-          <Check width={16} height={16} />
-        </span>
-        <div className="flex items-baseline justify-between gap-3">
-          <span className={`text-sm ${closed ? 'text-safe' : 'text-sunrise'}`}>{closed ? 'Air clean again · closed' : incident.status === 'unresolved' ? 'Still bad after two hours' : 'Watching until the air clears'}</span>
-          {incident.closedAt && <span className="tabular shrink-0 font-mono text-[11px] text-faint">{realTime(incident.closedAt)}</span>}
-        </div>
-      </li>
-    </ol>
-  )
-}
-
-function SensorChecks({ checks }: { checks: SensorCheck[] }) {
-  if (!checks.length) return <p className="text-sm text-muted">No checks yet. The box sits next to a reference monitor and both PM2.5 readings are saved together.</p>
-  const abs = checks.map((c) => Math.abs(c.differencePct)).sort((a, b) => a - b)
-  return (
-    <div className="space-y-3">
-      <div className="display tabular text-4xl text-cream">
-        {abs[abs.length >> 1]}%<Label kind="measured" />
-      </div>
-      <p className="text-xs text-faint">median difference over {checks.length} check{checks.length === 1 ? '' : 's'}</p>
-      {checks.map((c) => (
-        <div key={c.runId} className="flex justify-between gap-3 border-t border-white/[0.06] pt-2 text-sm">
-          <span className="truncate text-muted">{c.source}</span>
-          <span className="tabular shrink-0 text-cream">
-            {c.oursPm25} vs {c.referencePm25}{' '}
-            <span className={Math.abs(c.differencePct) <= 20 ? 'text-safe' : 'text-sunrise'}>
-              ({c.differencePct > 0 ? '+' : ''}
-              {c.differencePct}%)
-            </span>
-          </span>
-        </div>
-      ))}
-    </div>
-  )
-}
-
-function Validation({ runs }: { runs: ValidationRun[] }) {
-  if (!runs.length) return <p className="text-sm text-muted">No test runs yet. Each run locks the bedtime forecast, then waits for the box to really cross the danger line.</p>
+function ValidationPanel({ runs }: { runs: ValidationRun[] }) {
   const done = runs.filter((r) => r.errorMin !== null)
   const abs = done.map((r) => Math.abs(r.errorMin!)).sort((a, b) => a - b)
-  const t = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '–')
+  const hm = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—')
   return (
-    <div className="space-y-4">
-      {abs.length > 0 && (
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-          <div>
-            <div className="display tabular text-4xl text-cream">
-              {abs[abs.length >> 1]} min<Label kind="measured" />
+    <Card title="Forecast vs reality · sealed-box runs" service="DynamoDB">
+      {!runs.length ? (
+        <p className="text-[0.8125rem] text-muted">Each test run locks the first bedtime forecast, then records when the box really crosses the danger line. Results appear here.</p>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex gap-8">
+            <div>
+              <p className="tnum text-[2rem] leading-none font-semibold">{abs.length ? `${abs[abs.length >> 1]} min` : '—'}</p>
+              <p className="micro mt-1 text-faint">median error</p>
             </div>
-            <div className="text-xs text-faint">median forecast error</div>
-          </div>
-          <div>
-            <div className="display tabular text-4xl text-cream">
-              {done.filter((r) => r.insideWindow).length}/{done.length}
+            <div>
+              <p className="tnum text-[2rem] leading-none font-semibold">
+                {done.filter((r) => r.insideWindow).length}/{done.length}
+              </p>
+              <p className="micro mt-1 text-faint">inside window</p>
             </div>
-            <div className="text-xs text-faint">inside the forecast window</div>
           </div>
+          <table className="tnum w-full font-mono text-[0.75rem]">
+            <thead className="text-faint">
+              <tr>
+                <th className="py-1 text-left font-normal">FORECAST</th>
+                <th className="py-1 text-left font-normal">ACTUAL</th>
+                <th className="py-1 text-right font-normal">ERROR</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.slice(0, 6).map((r) => (
+                <tr key={r.runId} className="border-t border-line">
+                  <td className="py-1.5 text-ink">{hm(r.forecastAt)}</td>
+                  <td className="py-1.5 text-ink">{hm(r.actualAt)}</td>
+                  <td className={clsx('py-1.5 text-right', r.insideWindow ? 'text-ok' : 'text-warn')}>{r.errorMin === null ? '—' : `${r.errorMin > 0 ? '+' : ''}${r.errorMin}m`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
-      <div className="overflow-x-auto">
-        <table className="tabular w-full text-left text-sm">
-          <thead className="text-xs text-faint">
-            <tr>
-              <th className="pb-2 font-normal">Forecast</th>
-              <th className="pb-2 font-normal">Actual</th>
-              <th className="pb-2 font-normal">Error</th>
-              <th className="pb-2 font-normal">Warning lead</th>
-            </tr>
-          </thead>
-          <tbody>
-            {runs.map((r) => (
-              <tr key={r.runId} className="border-t border-white/[0.06]">
-                <td className="py-2 text-cream">{r.forecastAt ? t(r.forecastAt) : 'none'}</td>
-                <td className="py-2 text-cream">{t(r.actualAt)}</td>
-                <td className={`py-2 ${r.insideWindow ? 'text-safe' : 'text-sunrise'}`}>{r.errorMin === null ? '–' : `${r.errorMin > 0 ? '+' : ''}${r.errorMin} min`}</td>
-                <td className="py-2 text-muted">{r.leadMin} min</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    </Card>
   )
 }
 
-function People({ room }: { room: RoomView }) {
+function SensorCheckPanel({ checks }: { checks: SensorCheck[] }) {
+  const abs = checks.map((c) => Math.abs(c.differencePct)).sort((a, b) => a - b)
+  return (
+    <Card title="Dust sensor vs reference monitor" service="DynamoDB" source="SENSOR">
+      {!checks.length ? (
+        <p className="text-[0.8125rem] text-muted">The box sits next to a reference monitor (the nearest government station or a calibrated meter) and both PM2.5 readings are saved together.</p>
+      ) : (
+        <div className="space-y-3">
+          <div>
+            <p className="tnum text-[2rem] leading-none font-semibold">{abs[abs.length >> 1]}%</p>
+            <p className="micro mt-1 text-faint">median difference · {checks.length} checks</p>
+          </div>
+          {checks.slice(0, 5).map((c) => (
+            <Row key={c.runId} k={c.source} v={<span className={Math.abs(c.differencePct) <= 20 ? 'text-ok' : 'text-warn'}>{`${c.oursPm25} vs ${c.referencePm25} (${c.differencePct > 0 ? '+' : ''}${c.differencePct}%)`}</span>} />
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function PeoplePanel({ room }: { room: RoomView }) {
   const { data: cfg } = usePoll(config, 60_000)
   const bot = cfg?.botUsername
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-muted">The bedtime warning and night alerts arrive as Hindi voice notes. Family first, then a neighbour who can knock on the door.</p>
+    <Card title="Who gets told · in order" service="Telegram">
+      <ol className="space-y-0">
+        <Row k="1 · The room" v={<Pill tone="muted">alarm + voice</Pill>} note="the phone in the room, then 60 s to respond" />
+        <Row k="2 · Family" v={<Pill tone="muted">{room.contacts.filter((c) => c.role === 'family').length} linked</Pill>} note="Hindi voice note on Telegram, 2 min to respond" />
+        <Row k="3 · Neighbour" v={<Pill tone="muted">{room.contacts.filter((c) => c.role === 'neighbour').length} linked</Pill>} note="asked to knock on the door, 3 min" />
+        <Row k="4 · Everyone" v={<Pill tone="muted">all</Pill>} note="then the chain watches until the air clears" />
+      </ol>
       {bot && room.linkCode ? (
-        <div className="flex flex-wrap gap-2">
-          <a className="inline-flex items-center gap-2 rounded-full bg-cream px-4 py-2 text-sm font-medium text-night" href={`https://t.me/${bot}?start=${room.linkCode}`} target="_blank" rel="noreferrer">
-            Join as family <ArrowRight width={16} height={16} />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <a href={`https://t.me/${bot}?start=${room.linkCode}`} target="_blank" rel="noreferrer" className="micro inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3 py-2 text-accent-ink">
+            Join as family <ArrowRight size={12} />
           </a>
-          <a className="inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-4 py-2 text-sm text-cream" href={`https://t.me/${bot}?start=n_${room.linkCode}`} target="_blank" rel="noreferrer">
+          <a href={`https://t.me/${bot}?start=n_${room.linkCode}`} target="_blank" rel="noreferrer" className="micro inline-flex items-center rounded-[4px] border border-line-strong px-3 py-2 text-ink">
             Join as neighbour
           </a>
         </div>
       ) : (
-        <p className="rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-faint">Telegram bot not connected yet.</p>
+        <p className="mt-3 font-mono text-[0.6875rem] text-faint">telegram bot · not connected yet</p>
       )}
-      <div>
-        {room.contacts.length ? (
-          room.contacts.map((c, i) => (
-            <div key={i} className="flex justify-between border-t border-white/[0.06] py-2 text-sm">
-              <span className="text-cream">{c.name}</span>
-              <span className="text-muted">{c.role}</span>
-            </div>
-          ))
-        ) : (
-          <p className="text-xs text-faint">Nobody linked yet.</p>
-        )}
-      </div>
-    </div>
+    </Card>
   )
 }
 
@@ -296,82 +364,90 @@ export function FamilyPage({ roomId }: { roomId: string }) {
   const { data: room } = usePoll(() => get<RoomView>(`/rooms/${roomId}`), 3000, roomId)
   const { data: rows } = usePoll(() => get<ReadingRow[]>(`/rooms/${roomId}/readings?minutes=180`), 6000, roomId)
   const { data: incidents } = usePoll(() => get<Incident[]>(`/rooms/${roomId}/incidents`), 5000, roomId)
-  const { data: results, refresh: reloadResults } = usePoll(() => get<(ValidationRun | SensorCheck)[]>(`/rooms/${roomId}/validation`), 20_000, roomId)
+  const { data: results, refresh } = usePoll(() => get<(ValidationRun | SensorCheck)[]>(`/rooms/${roomId}/validation`), 20_000, roomId)
   const admin = new URLSearchParams(window.location.search).has('admin')
-
-  if (!room) return <div className="sky grid min-h-dvh place-items-center text-muted">Loading…</div>
-  const now = room.state?.t ?? Date.now()
-  const f = room.state?.forecast
-  const [start, end] = nightBounds(now, room.sim?.nightStartedAt)
   const runs = (results ?? []).filter((r): r is ValidationRun => r.type !== 'sensor')
   const checks = (results ?? []).filter((r): r is SensorCheck => r.type === 'sensor')
-  const status = f?.status ?? 'learning'
+  const f = room?.state?.forecast
+  const now = room?.state?.t ?? Date.now()
 
   return (
-    <main className="sky min-h-dvh">
-      <div className="mx-auto max-w-6xl space-y-6 px-5 py-6 sm:px-8">
-        <nav className="flex items-center justify-between">
-          <a href="/" className="display text-xl text-cream">
-            Subah Tak
-          </a>
-          <a href={`/room/${roomId}`} className="inline-flex items-center gap-2 rounded-full bg-white/[0.07] px-4 py-2 text-sm text-cream hover:bg-white/[0.1]">
-            Open the room's phone <ArrowRight width={16} height={16} />
-          </a>
-        </nav>
+    <div className="min-h-dvh">
+      <TopBar room={room} />
+      {!room ? (
+        <p className="p-10 text-center text-muted">Loading the room…</p>
+      ) : (
+        <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-6 sm:px-6">
+          <div className="flex flex-wrap items-end justify-between gap-3 pb-2">
+            <div>
+              <p className="micro text-accent">Family view · {room.sim ? `simulated room · night ${room.sim.night} · ${room.sim.speed}×` : 'room box'}</p>
+              <h1 className="mt-2 text-[1.75rem] leading-tight font-semibold tracking-[-0.025em] sm:text-[2.25rem]">{room.person}'s room</h1>
+              <p className="mt-1 text-[0.875rem] text-muted">
+                {room.heater === 'angithi' ? 'Coal angithi' : 'LPG gas heater'} in a closed bedroom · room clock <span className="tnum text-ink">{clockEn(now)}</span>
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {f && <StatusPill status={f.status} />}
+              <a href={`/room/${roomId}`} className="micro inline-flex items-center gap-1.5 rounded-[4px] border border-line-strong px-3 py-2 text-ink hover:border-accent/60">
+                Room phone <ArrowRight size={12} />
+              </a>
+            </div>
+          </div>
 
-        <header>
-          <p className="eyebrow">Family view</p>
-          <h1 className="display mt-1 text-3xl text-cream sm:text-4xl">{room.person}'s room</h1>
-          <p className="mt-1 text-sm text-muted">
-            {room.heater === 'angithi' ? 'Coal angithi' : 'LPG gas heater'} · room clock <span className="tabular text-cream">{clockEn(now)}</span>
-            {room.sim && ` · simulated room, night ${room.sim.night}, ${room.sim.speed}× speed`}
-          </p>
-        </header>
+          <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr_1fr]">
+            <Card title="Smoke-Gas Index · now" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
+              <div className="relative">
+                <Gauge value={room.state?.index ?? 0} />
+              </div>
+              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                {f && <StatusPill status={f.status} />}
+                <span className="micro text-faint">driven by {room.state?.driver === 'smoke' ? 'smoke' : room.state?.driver === 'air' ? 'MQ-135' : 'MQ-2'}</span>
+              </div>
+              <p className="mt-3 text-center text-[0.75rem] text-faint">0 = this room's clean air · 100 = danger line · estimate</p>
+            </Card>
+            <ForecastPanel room={room} />
+            <BoxPanel room={room} />
+          </div>
 
-        <section className="surface grid items-center gap-8 p-6 sm:p-8 lg:grid-cols-[auto_1fr]">
-          <NightRing start={start} end={end} now={now} forecast={f} size={300}>
-            <span className="eyebrow">{STATUS[status].label}</span>
-            <span className="display tabular text-5xl leading-none text-cream">
-              {status === 'danger-soon' && f?.at ? clockEn(f.at).replace(/ (AM|PM)$/, '') : Math.round(room.state?.index ?? 0)}
-            </span>
-            <span className="mt-1 text-xs text-muted">{status === 'danger-soon' && f?.at ? `${clockEn(f.at).slice(-2)} · forecast crossing` : 'Smoke-Gas Index now'}</span>
-          </NightRing>
-          <Summary room={room} />
-        </section>
-
-        <Card title="Tonight" aside="amber: measured · dashed: forecast · red: danger zone and expected crossing">
-          <NightChart rows={rows ?? []} forecast={f} now={now} />
-        </Card>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card title="Night alert chain" aside={incidents?.[0] ? 'real-world times' : undefined}>
-            <Timeline incident={incidents?.[0]} />
+          <Card title="Tonight · index vs forecast" service={['DynamoDB', 'Lambda']} actions={<span className="micro text-faint">amber measured · dashed forecast</span>}>
+            <NightChart rows={rows ?? []} forecast={f} now={now} />
           </Card>
-          <Card title="Air right now">
-            <Sensors room={room} />
-          </Card>
-        </div>
 
-        <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
-          <Card title="Forecast vs reality" aside="sealed-box test runs">
-            <Validation runs={runs} />
-          </Card>
-          <Card title="Sensor vs reference" aside="dust sensor accuracy">
-            <SensorChecks checks={checks} />
-          </Card>
-        </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <ChainPanel incident={incidents?.[0]} />
+            <VoicePanel room={room} />
+          </div>
 
-        <Card title="Who gets told">
-          <People room={room} />
-        </Card>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <SensorsPanel room={room} />
+            <ValidationPanel runs={runs} />
+            <SensorCheckPanel checks={checks} />
+          </div>
 
-        {admin && <Experiments room={room} runs={runs} onChange={reloadResults} />}
+          <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
+            <PeoplePanel room={room} />
+            <Card title="What the numbers mean">
+              <div className="grid gap-4 text-[0.8125rem] leading-relaxed text-muted sm:grid-cols-3">
+                <p>
+                  <span className="text-ink">Smoke-Gas Index.</span> Each low-cost sensor is compared with this room's own clean air and the strongest rise wins. It estimates how much
+                  combustion gas and smoke have built up. It is not a carbon monoxide reading.
+                </p>
+                <p>
+                  <span className="text-ink">The forecast.</span> A closed room with a steady heater fills along one curve. We fit it to the readings and report when it crosses the
+                  danger line, as a window, not a falsely exact minute.
+                </p>
+                <p>
+                  <span className="text-ink">Who decides.</span> Fixed rules make every safety decision: the line, the forecast and the alert chain. An AI model may only reword a
+                  sentence, and is ignored unless the time and the instruction survive.
+                </p>
+              </div>
+            </Card>
+          </div>
 
-        <p className="pb-4 text-xs leading-relaxed text-faint">
-          The Smoke-Gas Index compares each low-cost sensor with this room's own clean air. It estimates how much combustion gas and smoke have built up; it does not
-          measure carbon monoxide, and Subah Tak is not a certified CO alarm. Fixed rules make every safety decision.
-        </p>
-      </div>
-    </main>
+          {admin && <Experiments room={room} runs={runs} onChange={refresh} />}
+          <p className="pt-2 pb-6 text-center text-[0.6875rem] text-faint">Subah Tak is not a certified CO alarm. It warns early so people can act while they are awake.</p>
+        </main>
+      )}
+    </div>
   )
 }

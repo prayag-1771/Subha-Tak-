@@ -1,104 +1,107 @@
 @import "tailwindcss";
 
-@theme {
-  --color-night: #070b1f;
-  --color-ink: #0d1330;
-  --color-cream: #f4f1ea;
-  --color-muted: #9aa3c7;
-  --color-faint: #5d6690;
-  --color-moon: #c7d2fe;
-  --color-sunrise: #ff9f43;
-  --color-sun: #ffcd6b;
-  --color-danger: #ff4d5e;
-  --color-safe: #34d399;
+/* ── tokens: an instrument panel for one bedroom ─────────────────── */
+:root {
+  color-scheme: dark;
+  --bg: #0a0e13;
+  --surface: #0f151c;
+  --surface-2: #141c25;
+  --border: #1d2733;
+  --border-strong: #2a3848;
+  --text: #e8edf2;
+  --muted: #8693a4;
+  --faint: #566375;
+  --accent: #f5b544; /* dawn: Subah Tak means "till morning" */
+  --accent-ink: #1c1203;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --danger: #ef4444;
+  --grid-line: rgba(134, 147, 164, 0.065);
+  --lcd-bg: #0f2a12;
+  --lcd-on: #9cff7a;
+  --lcd-off: rgba(156, 255, 122, 0.06);
+  --radius: 0.45rem;
+}
+
+@theme inline {
   --font-sans: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fraunces", Georgia, serif;
-  --font-hindi: "Tiro Devanagari Hindi", "Noto Sans Devanagari", serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-hindi: "Noto Sans Devanagari", "Inter", sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-danger: var(--danger);
+  --radius-card: var(--radius);
 }
 
-html,
+html {
+  background: var(--bg);
+}
 body {
-  background: var(--color-night);
-  color: var(--color-cream);
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  font-feature-settings: "cv11", "ss01";
+  overflow-x: hidden;
+}
+::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.grid > * {
+  min-width: 0;
 }
 
-/* night sky: deep indigo, a faint horizon glow, a few stars */
-.sky {
-  background:
-    radial-gradient(1px 1px at 8% 12%, #ffffffb0 50%, transparent),
-    radial-gradient(1px 1px at 22% 30%, #ffffff70 50%, transparent),
-    radial-gradient(1px 1px at 71% 8%, #ffffffa0 50%, transparent),
-    radial-gradient(1.2px 1.2px at 88% 22%, #ffffff90 50%, transparent),
-    radial-gradient(1px 1px at 55% 18%, #ffffff60 50%, transparent),
-    radial-gradient(90% 55% at 50% 115%, #3a1f4a 0%, transparent 60%),
-    linear-gradient(180deg, #070b1f 0%, #0b1236 55%, #141a44 100%);
-  background-attachment: fixed;
-}
-.sky-danger {
-  background:
-    radial-gradient(70% 50% at 50% 40%, #5c0f1f 0%, transparent 70%),
-    linear-gradient(180deg, #1a0510 0%, #2a0716 100%);
-}
-
-/* surfaces: quiet glass, no heavy borders */
-.surface {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.03));
-  box-shadow:
-    inset 0 0 0 1px rgb(255 255 255 / 0.07),
-    0 20px 40px -24px rgb(0 0 0 / 0.6);
-  border-radius: 1.25rem;
-}
-
-.hindi {
-  font-family: var(--font-hindi);
-  line-height: 1.45;
-}
-.display {
-  font-family: var(--font-display);
-  font-optical-sizing: auto;
-  letter-spacing: -0.015em;
-}
-.eyebrow {
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
+/* small uppercase monospace labels: panel titles, chips, metadata */
+.micro {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--color-muted);
 }
-.tabular {
+.tnum {
   font-variant-numeric: tabular-nums;
 }
-
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
-}
-.breathe {
-  animation: breathe 3.2s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
+.hindi {
+  font-family: var(--font-hindi);
+  line-height: 1.5;
 }
 
-@keyframes ring-out {
-  from {
-    transform: scale(0.85);
-    opacity: 0.9;
-  }
+/* ruled paper behind the hero */
+.bg-ruled {
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* the alarm: a hatched, moving edge round the whole screen */
+@keyframes hatch-slide {
   to {
-    transform: scale(1.6);
-    opacity: 0;
+    background-position: 40px 0;
   }
 }
-.ring-out {
-  animation: ring-out 1.6s ease-out infinite;
+.hatched {
+  background-image: repeating-linear-gradient(-45deg, #7f1d1d 0 10px, color-mix(in srgb, var(--danger) 75%, transparent) 10px 20px);
+  background-size: 40px 40px;
+  animation: hatch-slide 1.2s linear infinite;
 }
 
 @keyframes spin {
@@ -107,13 +110,32 @@ body {
   }
 }
 .spin {
-  animation: spin 0.7s linear infinite;
+  animation: spin var(--spin-dur, 0.7s) linear infinite;
+}
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse-soft {
+  animation: pulse-soft 1.4s ease-in-out infinite;
+}
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+.dash-flow {
+  stroke-dasharray: 6 6;
+  animation: dash-flow 0.9s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .breathe,
-  .ring-out,
-  .spin {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }
