@@ -112,6 +112,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
         running: body.running !== false,
         speed: Math.min(Math.max(Number(body.speed ?? 20), 1), 60),
         night: 1,
+        epoch: now,
         nightStartedAt: start,
         controls: { ...DEFAULT_CONTROLS, heater: next.heater },
         levels: { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55 },

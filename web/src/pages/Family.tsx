@@ -4,6 +4,7 @@ import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { config, get, usePoll, type Incident, type ReadingRow, type RoomView, type SensorCheck, type ValidationRun } from '../api.ts'
 import { NightChart } from '../Chart.tsx'
 import { Experiments } from '../Experiments.tsx'
+import { RoomScene } from '../RoomScene.tsx'
 import { Card, Label, Meter, STATUS, duration } from '../ui.tsx'
 
 const STEP: Record<string, string> = {
@@ -49,11 +50,11 @@ function Forecast({ room }: { room: RoomView }) {
         <div className="rounded-xl bg-ink p-3">
           <div className="text-muted">Room breathes</div>
           <div className="text-lg text-white">
-            {f.airChangesPerHour ? `${f.airChangesPerHour.toFixed(2)} air changes / h` : '…'}
+            {f.airChangesPerHour ? `${f.airChangesPerHour.toFixed(2)} /h` : '…'}
             <Label kind={room.knownAirChanges ? 'learned' : 'estimate'} />
           </div>
           <div className="text-xs text-muted">
-            {room.learned ? `learned from ${room.learned.source} (fit r² ${room.learned.r2.toFixed(3)})` : 'from tonight’s first minutes; tightens after one night'}
+            air changes per hour · {room.learned ? `learned from ${room.learned.source} (r² ${room.learned.r2.toFixed(3)})` : 'from tonight’s first minutes; tightens after one night'}
           </div>
         </div>
         <div className="rounded-xl bg-ink p-3">
@@ -67,7 +68,7 @@ function Forecast({ room }: { room: RoomView }) {
         <div className="rounded-xl bg-ink p-3">
           <div className="text-muted">Fresh air needed</div>
           <div className="text-lg text-white">
-            {f.freshAirNeeded ? `${f.freshAirNeeded.toFixed(1)}× more` : 'enough'}
+            {f.freshAirNeeded ? `${f.freshAirNeeded.toFixed(1)}×` : 'enough'}
             <Label kind="estimate" />
           </div>
           <div className="text-xs text-muted">to stay under 80% of the line</div>
@@ -82,22 +83,25 @@ function Sensors({ room }: { room: RoomView }) {
   if (!r || !room.state) return null
   const p = room.state.parts
   const item = (label: string, value: string, part: number | undefined, key: string) => (
-    <div className={`rounded-xl p-3 ${room.state!.driver === key ? 'bg-ember/15 ring-1 ring-ember/50' : 'bg-ink'}`}>
-      <div className="text-xs text-muted">{label}</div>
+    <div className={`rounded-xl px-3 py-2 ${room.state!.driver === key ? 'bg-ember/15 ring-1 ring-ember/50' : 'bg-ink'}`}>
+      <div className="text-[11px] text-muted">{label}</div>
       <div className="text-white">{value}</div>
-      {part !== undefined && <div className="text-xs text-muted">{Math.round(part * 100)}% of its line</div>}
+      {part !== undefined && <div className="text-[11px] text-muted">{Math.round(part * 100)}% of its line</div>}
     </div>
   )
   return (
-    <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+    <div className="grid grid-cols-3 gap-2 text-sm">
       {item('Smoke PM2.5', `${r.pm25} µg/m³`, p.smoke, 'smoke')}
-      {item('Gas sensor (MQ-2)', `${r.gas} / 1023`, p.gas, 'gas')}
-      {item('Air sensor (MQ-135)', `${r.air} / 1023`, p.air, 'air')}
+      {item('Gas · MQ-2', `${r.gas}`, p.gas, 'gas')}
+      {item('Air · MQ-135', `${r.air}`, p.air, 'air')}
       {item('Temperature', `${r.temp} °C`, undefined, '')}
       {item('Humidity', `${r.rh} %`, undefined, '')}
+      {item('Exhaust fan', r.fan ? 'on' : 'off', undefined, '')}
     </div>
   )
 }
+
+const realTime = (t: number) => new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 function Timeline({ incident }: { incident?: Incident }) {
   if (!incident) return <p className="text-sm text-muted">No alerts tonight.</p>
@@ -106,7 +110,7 @@ function Timeline({ incident }: { incident?: Incident }) {
     <ol className="space-y-2 text-sm">
       {steps.map((s, i) => (
         <li key={i} className="flex gap-3">
-          <span className="w-20 shrink-0 text-muted">{new Date(s.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+          <span className="w-16 shrink-0 font-mono text-xs leading-5 text-muted">{realTime(s.at)}</span>
           <span className="text-white">
             {s.step === 'opened' ? 'Air crossed the danger line' : (STEP[s.step] ?? s.step)}
             {'by' in s && s.by ? ` (${s.by})` : ''}
@@ -116,7 +120,7 @@ function Timeline({ incident }: { incident?: Incident }) {
         </li>
       ))}
       <li className="flex gap-3">
-        <span className="w-20 shrink-0 text-muted">{incident.closedAt ? new Date(incident.closedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '…'}</span>
+        <span className="w-16 shrink-0 font-mono text-xs leading-5 text-muted">{incident.closedAt ? realTime(incident.closedAt) : '…'}</span>
         <span className={incident.status === 'closed' ? 'text-safe' : 'text-ember'}>
           {incident.status === 'closed' ? 'Air clean again, closed' : incident.status === 'unresolved' ? 'Still bad after two hours' : 'Watching until the air clears'}
         </span>
@@ -233,7 +237,7 @@ export function FamilyPage({ roomId }: { roomId: string }) {
   const checks = (results ?? []).filter((r): r is SensorCheck => r.type === 'sensor')
 
   return (
-    <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
+    <main className="night-sky min-h-dvh"><div className="mx-auto max-w-5xl space-y-4 px-4 py-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <a href="/" className="text-sm font-semibold text-moon">
@@ -257,6 +261,15 @@ export function FamilyPage({ roomId }: { roomId: string }) {
           <Forecast room={room} />
         </Card>
         <Card title="Air right now" aside={<Label kind="measured" />}>
+          <RoomScene
+            index={room.state?.index ?? 0}
+            heater={room.sim?.controls.heater ?? room.heater}
+            window={room.sim?.controls.window ?? 'unknown'}
+            fan={Boolean(room.sim?.controls.fan ?? room.state?.reading?.fan)}
+            hasFan={room.hasFan}
+            sleepers={room.sim?.controls.sleepers}
+            className="mb-3 rounded-xl"
+          />
           <div className="mb-3 space-y-1">
             <div className="flex justify-between text-sm">
               <span className="text-muted">Smoke-Gas Index</span>
@@ -275,7 +288,7 @@ export function FamilyPage({ roomId }: { roomId: string }) {
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Night alert chain" aside={latest ? latest.status : undefined}>
+        <Card title="Night alert chain" aside={latest ? `${latest.status} · real-world times` : undefined}>
           <Timeline incident={latest} />
         </Card>
         <Card title="Alerts on Telegram">
@@ -298,6 +311,6 @@ export function FamilyPage({ roomId }: { roomId: string }) {
         The Smoke-Gas Index compares each sensor with this room's own clean air. It estimates how much combustion gas and smoke have built up; it does not measure carbon
         monoxide, and Subah Tak is not a certified CO alarm.
       </p>
-    </main>
+    </div></main>
   )
 }

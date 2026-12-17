@@ -44,7 +44,7 @@ export interface Message {
 export const messages = {
   bedtimeWarning(at: number, heater: Heater): Message {
     return {
-      hi: `आज रात इस कमरे की हवा लगभग ${clockHi(at)} तक ज़हरीली हो सकती है। सोने से पहले खिड़की थोड़ी खोल दीजिए, या ${HEATER_HI[heater]} बंद करके कमरे से बाहर रख दीजिए।`,
+      hi: `इस कमरे की हवा आज लगभग ${clockHi(at)} तक ज़हरीली हो सकती है। सोने से पहले खिड़की थोड़ी खोल दीजिए, या ${HEATER_HI[heater]} बंद करके कमरे से बाहर रख दीजिए।`,
       en: `Tonight this room's air could turn poisonous by about ${clockEn(at)}. Before you sleep, open the window a little, or switch the ${HEATER_EN[heater]} off and keep it outside the room.`,
     }
   },

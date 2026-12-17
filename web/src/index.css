@@ -38,3 +38,87 @@ body {
 .alarm-bg {
   animation: pulse-danger 1s ease-in-out infinite;
 }
+
+/* a night sky behind every page */
+.night-sky {
+  background:
+    radial-gradient(1px 1px at 12% 18%, #c9d4ff 60%, transparent),
+    radial-gradient(1px 1px at 78% 9%, #c9d4ff 60%, transparent),
+    radial-gradient(1.5px 1.5px at 62% 32%, #c9d4ff 60%, transparent),
+    radial-gradient(1px 1px at 34% 6%, #c9d4ff 60%, transparent),
+    radial-gradient(1px 1px at 90% 40%, #c9d4ff 60%, transparent),
+    radial-gradient(120% 70% at 50% -10%, #1b2660 0%, #0b1020 60%);
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.fan-spin {
+  animation: spin 0.6s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes flow {
+  from {
+    stroke-dashoffset: 60;
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.air-flow {
+  stroke-dasharray: 18 12;
+  animation: flow 2.2s linear infinite;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-26px);
+    opacity: 0;
+  }
+}
+.wisp {
+  animation: rise 2.6s ease-out infinite;
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.heater-glow {
+  animation: glow 2.4s ease-in-out infinite;
+}
+.danger-flash {
+  animation: glow 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fan-spin,
+  .air-flow,
+  .wisp,
+  .heater-glow,
+  .danger-flash,
+  .alarm-bg {
+    animation: none;
+  }
+}

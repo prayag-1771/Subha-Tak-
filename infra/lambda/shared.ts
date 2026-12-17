@@ -80,6 +80,9 @@ export interface Room {
     nightStartedAt: number
     controls: RoomControls
     levels: { t: number; smoke: number; gas: number; air: number; temp: number; rh: number }
+    leaseUntil?: number
+    /** Changes every time a new night starts, so a run that began before a reset never overwrites it. */
+    epoch: number
   }
 }
 

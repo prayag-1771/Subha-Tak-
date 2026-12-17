@@ -17,10 +17,38 @@ export function tenPmIst(t: number): number {
   return Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 22, 0) - 5.5 * 3_600_000
 }
 
-async function saveLevels(roomId: string, levels: NonNullable<Room['sim']>['levels']) {
-  await ddb.send(
-    new UpdateCommand({ TableName: env.rooms, Key: { roomId }, UpdateExpression: 'SET sim.levels = :l', ExpressionAttributeValues: { ':l': levels } }),
-  )
+/** Save where the night got to, unless the room was reset (a new night started) while this run played. */
+async function saveLevels(roomId: string, levels: NonNullable<Room['sim']>['levels'], epoch: number) {
+  await ddb
+    .send(
+      new UpdateCommand({
+        TableName: env.rooms,
+        Key: { roomId },
+        UpdateExpression: 'SET sim.levels = :l REMOVE sim.leaseUntil',
+        ConditionExpression: 'sim.epoch = :e',
+        ExpressionAttributeValues: { ':l': levels, ':e': epoch },
+      }),
+    )
+    .catch(() => log('sim-save-skipped', { roomId, reason: 'room was reset during this run' }))
+}
+
+/** Only one run plays the night at a time: take a short lease, or leave if another run holds it. */
+async function takeLease(roomId: string): Promise<boolean> {
+  const now = Date.now()
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: env.rooms,
+        Key: { roomId },
+        UpdateExpression: 'SET sim.leaseUntil = :until',
+        ConditionExpression: 'attribute_not_exists(sim.leaseUntil) OR sim.leaseUntil < :now',
+        ExpressionAttributeValues: { ':until': now + RUN_MS + 15_000, ':now': now },
+      }),
+    )
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Morning: learn the room from last night's sealed build-up, then set the room up for the next night. */
@@ -44,12 +72,13 @@ async function nextNight(room: Room, now: number) {
     new UpdateCommand({
       TableName: env.rooms,
       Key: { roomId: room.roomId },
-      UpdateExpression: 'SET sim.night = :n, sim.nightStartedAt = :s, sim.controls = :c, sim.levels = :l',
+      UpdateExpression: 'SET sim.night = :n, sim.nightStartedAt = :s, sim.controls = :c, sim.levels = :l, sim.epoch = :e',
       ExpressionAttributeValues: {
         ':n': sim.night + 1,
         ':s': start,
         ':c': { ...DEFAULT_CONTROLS, heater: sim.controls.heater === 'off' ? DEFAULT_CONTROLS.heater : sim.controls.heater },
         ':l': { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55 },
+        ':e': Date.now(),
       },
     }),
   )
@@ -59,13 +88,16 @@ export async function handler(): Promise<void> {
   const roomId = 'demo'
   let room = await getRoom(roomId)
   if (!room?.sim?.running) return
-  const sim = new RoomSim(room.sim.levels.t, room.baseline ?? DEFAULT_BASELINE, Date.now() & 0xffff)
-  sim.state = { ...room.sim.levels }
+  if (!(await takeLease(roomId))) return log('sim-skipped', { reason: 'another run is playing the night' })
+  room = (await getRoom(roomId))!
+  const night = room.sim!.epoch
+  const sim = new RoomSim(room.sim!.levels.t, room.baseline ?? DEFAULT_BASELINE, Date.now() & 0xffff)
+  sim.state = { ...room.sim!.levels }
   const end = Date.now() + RUN_MS
   for (let i = 0; Date.now() < end; i++) {
     if (i > 0 && i % 6 === 0) {
       room = await getRoom(roomId)
-      if (!room?.sim?.running) break
+      if (!room?.sim?.running || room.sim.epoch !== night) break // paused, or reset to a new night
     }
     const s = room!.sim!
     const reading = sim.step(FRAME_SIM_MS, s.controls)
@@ -77,5 +109,5 @@ export async function handler(): Promise<void> {
     }
     await sleep(FRAME_SIM_MS / Math.max(1, s.speed))
   }
-  await saveLevels(roomId, { ...sim.state })
+  await saveLevels(roomId, { ...sim.state }, night)
 }
