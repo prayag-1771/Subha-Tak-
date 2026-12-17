@@ -9,7 +9,7 @@ export function Lcd({ lines }: { lines: [string, string] }) {
             .slice(0, 16)
             .split('')
             .map((ch, i) => (
-              <span key={i} className="grid aspect-[3/4] place-items-center rounded-[2px] bg-[var(--lcd-off)] font-mono text-[clamp(0.7rem,2.4vw,1.05rem)] leading-none text-[var(--lcd-on)] [text-shadow:0_0_6px_rgba(156,255,122,0.55)]">
+              <span key={i} className="grid aspect-[3/4] place-items-center rounded-[2px] bg-[var(--lcd-off)] font-[ui-monospace,Consolas,monospace] text-[clamp(0.7rem,2.4vw,1.05rem)] leading-none text-[var(--lcd-on)] [text-shadow:0_0_6px_rgba(156,255,122,0.55)]">
                 {ch}
               </span>
             ))}

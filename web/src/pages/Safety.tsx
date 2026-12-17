@@ -1,11 +1,10 @@
 // Safety: what to do, in Hindi and English. Emergency numbers first, then what to do if someone in a heated room
 // is drowsy or confused, what to do if you smell gas, a bedtime checklist, and the myths that cost lives.
-import { AlertTriangle, Ban, Check, Flame, MessageCircle, Phone, Printer, Wind } from 'lucide-react'
+import { Ban, Check, Flame, MessageCircle, Phone, Printer, Wind } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
-import { TopBar } from '../TopBar.tsx'
-import { PixelHouse } from '../NightStrip.tsx'
-import { FRAME, Foot, PageHead } from '../winter.tsx'
+import { MorningArt } from '../Art.tsx'
+import { Foot, PageBand } from '../kit.tsx'
 
 const NUMBERS = [
   { n: '112', hi: 'हर आपात स्थिति', en: 'Any emergency' },
@@ -43,11 +42,11 @@ const MYTHS: [string, string, string][] = [
 
 function Step({ i, hi, en }: { i: number; hi: string; en: string }) {
   return (
-    <li className="flex gap-4 border-t border-line py-3.5 first:border-t-0">
-      <span className="tnum grid h-8 w-8 shrink-0 place-items-center rounded-[4px] bg-ink text-[0.875rem] font-semibold text-white">{i}</span>
+    <li className="flex gap-4 py-3">
+      <span className="title tnum w-7 shrink-0 text-[2rem] leading-none text-bad">{i}</span>
       <span>
-        <span className="hindi block text-[1.0625rem] leading-snug text-ink">{hi}</span>
-        <span className="mt-0.5 block text-[0.875rem] text-muted">{en}</span>
+        <span className="hindi block text-[1.1875rem] leading-snug font-semibold text-ink">{hi}</span>
+        <span className="mt-0.5 block text-[1rem] leading-snug text-muted">{en}</span>
       </span>
     </li>
   )
@@ -60,14 +59,14 @@ function Panel({ icon, title, hi, children, tone = 'plain' }: { icon: ReactNode;
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ duration: 0.6 }}
-      className={`rounded-md border p-6 ${tone === 'warn' ? 'border-[#ecd9a4] bg-[#fff9e9]' : 'border-line bg-white'}`}
+      className={`rounded-2xl p-6 sm:p-8 ${tone === 'warn' ? 'bg-sun [--muted:#402a6e]' : 'bg-white'}`}
     >
-      <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 place-items-center rounded-[4px] bg-ink/[0.06]">{icon}</span>
+      <div className="flex items-start justify-between gap-5">
         <div>
-          <h2 className="text-[1.125rem] font-semibold">{title}</h2>
-          <p className="hindi text-[0.9375rem] text-muted">{hi}</p>
+          <h2 className="title text-[1.75rem] text-balance">{title}</h2>
+          <p className="mt-1.5 text-[1.125rem] font-semibold">{hi}</p>
         </div>
+        <span className="mt-1.5 shrink-0">{icon}</span>
       </div>
       <div className="mt-4">{children}</div>
     </motion.section>
@@ -84,14 +83,14 @@ const SHARE = [
 function Share() {
   const text = `${SHARE}\n\n${window.location.origin}/safety`
   return (
-    <section className="flex flex-1 flex-col justify-center rounded-md border-2 border-accent bg-white p-6">
-      <h2 className="text-[1.125rem] font-semibold">Send this to your family group</h2>
-      <p className="hindi mt-3 text-[0.9375rem] leading-relaxed whitespace-pre-line text-muted">{SHARE}</p>
+    <section className="flex flex-1 flex-col justify-center rounded-2xl bg-teal p-6 text-cream sm:p-8">
+      <h2 className="title text-[1.75rem]">Send this to your family group</h2>
+      <p className="hindi mt-3 text-[1.0625rem] leading-relaxed whitespace-pre-line">{SHARE}</p>
       <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
-        <a className="btn btn-primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+        <a className="btn btn-sun" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
           <MessageCircle size={16} /> Share on WhatsApp
         </a>
-        <button className="btn btn-ghost" onClick={() => window.print()}>
+        <button className="btn btn-line" onClick={() => window.print()}>
           <Printer size={16} /> Print for the wall
         </button>
       </div>
@@ -102,40 +101,28 @@ function Share() {
 export function SafetyPage() {
   return (
     <div className="min-h-dvh bg-bg">
-      <TopBar live={false} />
-      <PageHead label="Safety" title="Do this first" hi="बंद कमरा, जलता हीटर, और नींद: यह मेल जानलेवा है।" art={<PixelHouse level={0} window="crack" size={176} />}>
+      <PageBand field="#c4202f" ink="#ffffff" title="Do this first" hi="बंद कमरा, जलता हीटर, और नींद: यह मेल जानलेवा है।" art={<MorningArt />}>
         A closed room, a burning heater and sleep are a deadly mix. Share this with anyone who heats a bedroom in winter.
-      </PageHead>
-      <main className={`${FRAME} pt-10 pb-20`}>
-
-        <motion.section
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.15 }}
-          className="border-2 border-bad"
-        >
-          <p className="flex items-center gap-2 bg-bad px-6 py-2.5 text-[0.9375rem] font-medium text-white">
-            <AlertTriangle size={17} /> Emergency numbers in India · <span className="hindi">आपातकालीन नंबर</span>
-          </p>
-          <div className="grid divide-line max-sm:divide-y sm:grid-cols-3 sm:divide-x">
-            {NUMBERS.map((x) => (
-              <a key={x.n} href={`tel:${x.n}`} className="group flex items-center gap-4 px-6 py-6 transition-colors hover:bg-bad/5">
-                <span className="grid h-11 w-11 place-items-center rounded-full bg-bad/10 text-bad transition group-hover:bg-bad group-hover:text-white">
-                  <Phone size={18} />
+      </PageBand>
+      {/* the numbers run straight on from the red, as big as the page allows */}
+      <section className="bg-[#8f1220] text-white" aria-label="Emergency numbers in India">
+        <div className="wrap grid gap-x-10 gap-y-6 py-9 sm:grid-cols-3">
+          {NUMBERS.map((x) => (
+            <a key={x.n} href={`tel:${x.n}`} className="group flex items-center gap-4">
+              <span className="title tnum text-[clamp(3.25rem,6vw,5rem)] leading-none group-hover:text-sun">{x.n}</span>
+              <span className="leading-snug">
+                <span className="block text-[1.1875rem] font-bold">{x.hi}</span>
+                <span className="inline-flex items-center gap-1.5 text-[1rem]">
+                  <Phone size={14} /> {x.en}
                 </span>
-                <span>
-                  <span className="title tnum block text-[2.5rem] leading-none text-ink">{x.n}</span>
-                  <span className="mt-1 block text-[0.8125rem] text-muted">
-                    <span className="hindi">{x.hi}</span> · {x.en}
-                  </span>
-                </span>
-              </a>
-            ))}
-          </div>
-        </motion.section>
-
-        <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <Panel icon={<Wind size={18} className="text-accent" />} title="Someone is drowsy, confused or has a headache in a heated room" hi="गरम कमरे में कोई सुस्त, उलझन में है या सिरदर्द है">
+              </span>
+            </a>
+          ))}
+        </div>
+      </section>
+      <main className="wrap pt-14 pb-24">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <Panel icon={<Wind size={30} className="text-teal" />} title="Someone is drowsy, confused or has a headache in a heated room" hi="गरम कमरे में कोई सुस्त, उलझन में है या सिरदर्द है">
             <p className="mb-2 text-[0.875rem] text-muted">Headache, dizziness, feeling sick, tiredness and confusion are the first signs of carbon monoxide poisoning. Act at once:</p>
             <ol>
               {UNWELL.map(([hi, en], i) => (
@@ -143,8 +130,8 @@ export function SafetyPage() {
               ))}
             </ol>
           </Panel>
-          <div className="flex flex-col gap-5">
-            <Panel icon={<Flame size={18} className="text-warn" />} title="You smell gas" hi="गैस की गंध आए तो" tone="warn">
+          <div className="flex flex-col gap-6">
+            <Panel icon={<Flame size={30} className="text-bad" />} title="You smell gas" hi="गैस की गंध आए तो" tone="warn">
               <ol>
                 {GAS.map(([hi, en], i) => (
                   <Step key={en} i={i + 1} hi={hi} en={en} />
@@ -154,15 +141,15 @@ export function SafetyPage() {
             <Share />
           </div>
         </div>
-        <div className="mt-5">
-            <Panel icon={<Check size={18} className="text-ok" />} title="Before you sleep" hi="सोने से पहले">
+        <div className="mt-6">
+            <Panel icon={<Check size={30} className="text-ok" />} title="Before you sleep" hi="सोने से पहले">
               <ul className="grid gap-x-12 md:grid-cols-2">
                 {BEDTIME.map(([hi, en]) => (
-                  <li key={en} className="flex gap-3 border-t border-line py-3">
+                  <li key={en} className="flex gap-3 py-3">
                     <Check size={16} className="mt-1 shrink-0 text-ok" />
                     <span>
-                      <span className="hindi block text-[1rem] leading-snug text-ink">{hi}</span>
-                      <span className="block text-[0.8125rem] text-muted">{en}</span>
+                      <span className="hindi block text-[1.125rem] leading-snug font-semibold text-ink">{hi}</span>
+                      <span className="block text-[1rem] text-muted">{en}</span>
                     </span>
                   </li>
                 ))}
@@ -170,8 +157,8 @@ export function SafetyPage() {
             </Panel>
         </div>
 
-        <h2 className="title mt-16 text-[clamp(1.75rem,3.4vw,2.75rem)] text-ink">Myths that cost lives</h2>
-        <div className="mt-5 grid gap-5 md:grid-cols-3">
+        <h2 className="title mt-24 text-[clamp(2.5rem,5.4vw,4.75rem)] text-ink">Myths that cost lives</h2>
+        <div className="mt-10 grid gap-12 md:grid-cols-3">
           {MYTHS.map(([hi, en, truth]) => (
             <motion.section
               key={en}
@@ -179,12 +166,11 @@ export function SafetyPage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6 }}
-              className="panel p-6"
             >
-              <Ban size={20} className="text-bad" />
-              <p className="hindi mt-4 text-[1.0625rem] leading-snug text-ink line-through decoration-bad/60">{hi}</p>
-              <p className="mt-1 text-[0.875rem] text-muted line-through decoration-bad/40">{en}</p>
-              <p className="mt-4 text-[0.9375rem] leading-relaxed text-ink/90">{truth}</p>
+              <Ban size={34} className="text-bad" />
+              <p className="title mt-4 text-[1.625rem] leading-[1.3]! text-ink">{hi}</p>
+              <p className="mt-2 text-[1.0625rem] text-muted">{en}</p>
+              <p className="mt-3 text-[1.0625rem] leading-relaxed text-ink">{truth}</p>
             </motion.section>
           ))}
         </div>

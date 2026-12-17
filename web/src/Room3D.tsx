@@ -1,18 +1,17 @@
 // The room in 3D: a cut-away model of a winter bedroom in an Indian home, seen from above like a doll's house.
 // Smoke from the heater gathers under the ceiling and the layer sinks as the live Smoke-Gas Index rises; at 100
 // it reaches the dashed line, the faces of the people asleep on the bed. An open window or a running exhaust fan
-// draws it out. Moonlight comes in through the window grill; the heater glows. "cinematic" sways slowly for a
-// hero shot; "interactive" can be dragged and names the parts.
+// draws it out. Moonlight comes in through the window grill; the heater glows. In the "mohalla"
+// scene the room is the top floor of a house in its neighbourhood and the night turns to morning; "interactive" is
+// the room alone, which can be dragged and names its parts.
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, Line, PresentationControls, RoundedBox } from '@react-three/drei'
-import { Bloom, EffectComposer, Noise, TiltShift2, ToneMapping, Vignette } from '@react-three/postprocessing'
-import { ToneMappingMode } from 'postprocessing'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import type { Heater } from '../../core/src/index.ts'
 
-/** "cinematic": night, lens effects. "backdrop": the same room in snow and daylight, see-through behind a page. */
-export type Mode = 'cinematic' | 'interactive' | 'backdrop'
+/** "mohalla": the room as the top floor of a house among its neighbours, see-through sky, night to morning. "interactive": just the room, labelled and draggable. */
+export type Mode = 'interactive' | 'mohalla'
 
 export interface RoomState {
   index: number
@@ -314,22 +313,7 @@ function useTextures() {
       undefined,
       false,
     )
-    const field = canvasTexture(
-      256,
-      256,
-      (g) => {
-        const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128)
-        grad.addColorStop(0, 'rgba(255,255,255,1)')
-        grad.addColorStop(0.5, 'rgba(255,255,255,0.95)')
-        grad.addColorStop(0.78, 'rgba(255,255,255,0.45)')
-        grad.addColorStop(1, 'rgba(255,255,255,0)')
-        g.fillStyle = grad
-        g.fillRect(0, 0, 256, 256)
-      },
-      undefined,
-      false,
-    )
-    return { terrazzo, quilt, rug, sky, calendar, ceramic, cloud, glow, beam, field }
+    return { terrazzo, quilt, rug, sky, calendar, ceramic, cloud, glow, beam }
   }, [])
 }
 type Tex = ReturnType<typeof useTextures>
@@ -408,12 +392,14 @@ const Shell = memo(function Shell({ tex }: { tex: Tex }) {
 })
 
 
-function Window({ state, tex, labels }: { state: RoomState; tex: Tex; labels: boolean }) {
+function Window({ state, tex, labels, dawn }: { state: RoomState; tex: Tex; labels: boolean; dawn: RefObject<number> }) {
+  const day = useRef<THREE.MeshBasicMaterial>(null)
   const left = useRef<THREE.Group>(null)
   const right = useRef<THREE.Group>(null)
   const angle = state.window === 'open' ? 1.25 : state.window === 'crack' ? 0.38 : 0
   useFrame((_, dt) => {
     const k = Math.min(dt * 3, 1)
+    if (day.current) day.current.opacity = dawn.current
     if (left.current) left.current.rotation.y += (-angle - left.current.rotation.y) * k
     if (right.current) right.current.rotation.y += (angle - right.current.rotation.y) * k
   })
@@ -452,6 +438,10 @@ function Window({ state, tex, labels }: { state: RoomState; tex: Tex; labels: bo
       <mesh position={[0, 0, -T - 0.06]}>
         <planeGeometry args={[WIN.w + 0.3, WIN.h + 0.3]} />
         <meshBasicMaterial map={tex.sky} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0, -T - 0.055]}>
+        <planeGeometry args={[WIN.w + 0.3, WIN.h + 0.3]} />
+        <meshBasicMaterial ref={day} color="#ffd79a" transparent opacity={0} toneMapped={false} />
       </mesh>
       {/* iron grill in the wall */}
       {Array.from({ length: 7 }, (_, i) => (
@@ -500,7 +490,14 @@ function Window({ state, tex, labels }: { state: RoomState; tex: Tex; labels: bo
 }
 
 /** A faint shaft of moonlight from the window to the floor. */
-const Moonbeam = memo(function Moonbeam({ tex }: { tex: Tex }) {
+const Moonbeam = memo(function Moonbeam({ tex, dawn }: { tex: Tex; dawn: RefObject<number> }) {
+  const beam = useRef<THREE.MeshBasicMaterial>(null)
+  const tint = useMemo(() => [new THREE.Color('#9db8ff'), new THREE.Color('#ffc56e')], [])
+  useFrame(() => {
+    if (!beam.current) return
+    beam.current.color.copy(tint[0]).lerp(tint[1], dawn.current)
+    beam.current.opacity = 0.11 + 0.26 * dawn.current
+  })
   const geometry = useMemo(() => {
     const l = WIN.x - WIN.w / 2 + 0.08
     const r = WIN.x + WIN.w / 2 - 0.08
@@ -525,7 +522,7 @@ const Moonbeam = memo(function Moonbeam({ tex }: { tex: Tex }) {
   }, [])
   return (
     <mesh geometry={geometry}>
-      <meshBasicMaterial color="#9db8ff" alphaMap={tex.beam} transparent opacity={0.11} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <meshBasicMaterial ref={beam} color="#9db8ff" alphaMap={tex.beam} transparent opacity={0.11} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
     </mesh>
   )
 })
@@ -1084,49 +1081,210 @@ function Tag({ children, on = false }: { children: ReactNode; on?: boolean }) {
   )
 }
 
-/** Snow for the daylight backdrop: drifts along the cut wall tops and a snowfield the house stands in. */
-const Snow = memo(function Snow({ tex }: { tex: Tex }) {
-  const lumps = useMemo(() => {
-    const r = rand(23)
-    const back = Array.from({ length: 11 }, (_, i) => ({ p: [-W + 0.1 + i * 0.47 + r() * 0.12, H + 0.05, -D - T / 2] as const, s: 0.16 + r() * 0.16 }))
-    const left = Array.from({ length: 9 }, (_, i) => ({ p: [-W - T / 2, H + 0.05, -D + 0.25 + i * 0.45 + r() * 0.1] as const, s: 0.16 + r() * 0.14 }))
-    return [...back, ...left]
+/**
+ * The mohalla: the room is the top floor of a house, and the neighbours' roofs run off into the haze with parapets,
+ * water tanks, stair heads, washing lines and a few lit windows. Everything is instanced, so it is six draw calls.
+ */
+/** Far roofs thin out to nothing, so whatever sky the page paints behind the canvas shows through. */
+const fade = {
+  transparent: true,
+  onBeforeCompile: (shader: THREE.WebGLProgramParametersWithUniforms) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n#ifdef USE_FOG\n gl_FragColor.a *= 1.0 - smoothstep(20.5, 30.5, vFogDepth);\n#endif')
+  },
+}
+const nearFirst = (a: { p: number[] }, b: { p: number[] }) => b.p[0] + b.p[2] - a.p[0] - a.p[2]
+const WASH = ['#4f948c', '#d97a86', '#d9a86a', '#7b86b8', '#cdbfae', '#b0654e', '#8fae93', '#b98bb4']
+const CELL = 5.9
+const GROUND = -11
+const Mohalla = memo(function Mohalla({ dawn }: { dawn: RefObject<number> }) {
+  const lit = useRef<THREE.MeshBasicMaterial>(null)
+  const parts = useMemo(() => {
+    const r = rand(4711)
+    type Box = { p: [number, number, number]; s: [number, number, number]; c: string }
+    const solid: Box[] = []
+    const glow: Box[] = []
+    const dark: Box[] = []
+    const tanks: Box[] = []
+    const windows = (x: number, z: number, w: number, d: number, top: number, odds: number) => {
+      for (let row = 0; row < 3; row++) {
+        const y = top - 1.25 - row * 2.1
+        for (const k of [-0.27, 0.27]) {
+          if (r() > 0.22) (r() < odds ? glow : dark).push({ p: [x + w * k, y, z + d / 2 + 0.012], s: [0.62, 0.85, 0.03], c: '#fff' })
+          if (r() > 0.22) (r() < odds ? glow : dark).push({ p: [x + w / 2 + 0.012, y, z + d * k], s: [0.03, 0.85, 0.62], c: '#fff' })
+        }
+      }
+    }
+    // our own house, under the room
+    const hw = 2 * W + T
+    const hd = 2 * D + T
+    solid.push({ p: [-T / 2, (GROUND - 0.4) / 2, -T / 2], s: [hw - 0.14, -GROUND - 0.4, hd - 0.14], c: '#d97a86' })
+    solid.push({ p: [-T / 2, -0.36, -T / 2], s: [hw + 0.5, 0.14, hd + 0.5], c: '#f3dcc0' })
+    solid.push({ p: [-T / 2, -2.75, -T / 2], s: [hw + 0.02, 0.16, hd + 0.02], c: '#f3dcc0' })
+    for (const [x, w] of [[-1.35, 0.95], [1.15, 0.95]] as const) {
+      solid.push({ p: [x, -1.62, D + 0.1], s: [w + 0.22, 1.4, 0.06], c: '#f3dcc0' })
+      solid.push({ p: [x, -0.86, D + 0.2], s: [w + 0.5, 0.07, 0.42], c: '#2f6c66' })
+      ;(x < 0 ? glow : dark).push({ p: [x, -1.62, D + 0.14], s: [w, 1.18, 0.03], c: '#fff' })
+    }
+    for (const z of [-0.95, 0.95]) {
+      solid.push({ p: [W + 0.0, -1.62, z], s: [0.06, 1.4, 1.15], c: '#f3dcc0' })
+      solid.push({ p: [W + 0.12, -0.86, z], s: [0.42, 0.07, 1.4], c: '#2f6c66' })
+      dark.push({ p: [W + 0.04, -1.62, z], s: [0.03, 1.18, 0.92], c: '#fff' })
+    }
+    // the neighbours
+    for (let gx = -5; gx <= 5; gx++)
+      for (let gz = -5; gz <= 5; gz++) {
+        if ((gx === 0 && gz === 0) || gx + gz > 1 || Math.abs(gx - gz) > 7) continue
+        const w = 4.3 + r() * 1.1
+        const d = 4.3 + r() * 1.1
+        const x = gx * CELL + (r() - 0.5) * 0.5
+        const z = gz * CELL + (r() - 0.5) * 0.5
+        const top = -2.1 - r() * 2.6 - (gx + gz >= 0 ? 0.9 : 0)
+        const c = WASH[Math.floor(r() * WASH.length)]
+        solid.push({ p: [x, (top + GROUND) / 2, z], s: [w, top - GROUND, d], c })
+        for (const e of [-1, 1]) {
+          solid.push({ p: [x + (e * (w - 0.14)) / 2, top + 0.24, z], s: [0.14, 0.48, d], c })
+          solid.push({ p: [x, top + 0.24, z + (e * (d - 0.14)) / 2], s: [w, 0.48, 0.14], c })
+        }
+        windows(x, z, w, d, top, 0.2)
+        if (r() > 0.35) {
+          const hx = x - w / 2 + 0.95
+          const hz = z - d / 2 + 0.95
+          solid.push({ p: [hx, top + 0.7, hz], s: [1.5, 1.4, 1.5], c })
+          tanks.push({ p: [hx, top + 1.83, hz], s: [0.46, 0.86, 0.46], c: '#15131f' })
+        } else tanks.push({ p: [x + w / 4, top + 0.5, z - d / 4], s: [0.5, 0.95, 0.5], c: '#15131f' })
+        if (r() > 0.5)
+          for (let k = 0; k < 5; k++) {
+            const tall = 0.42 + r() * 0.3
+            solid.push({ p: [x - 0.9 + k * 0.48, top + 1.2 - tall / 2, z + d / 4], s: [0.36, tall, 0.03], c: ['#f4ead8', '#b4232f', '#e8a22b', '#4b6fb0', '#f4ead8'][Math.floor(r() * 5)] })
+          }
+      }
+    for (const list of [solid, glow, dark, tanks]) list.sort(nearFirst)
+    return { solid, glow, dark, tanks }
   }, [])
-  const banks = useMemo(() => {
-    const r = rand(91)
-    return Array.from({ length: 19 }, (_, i) => {
-      const along = i / 18
-      const side = i % 2 === 0
-      return { p: (side ? [W + 0.25 + r() * 0.5, -0.3, D - along * 4.2] : [-W + along * 5.2, -0.3, D + 0.25 + r() * 0.5]) as [number, number, number], s: 0.22 + r() * 0.26 }
+  const fill = (list: { p: number[]; s: number[]; c: string }[], tint: boolean) => (m: THREE.InstancedMesh | null) => {
+    if (!m) return
+    const o = new THREE.Object3D()
+    const c = new THREE.Color()
+    list.forEach((b, i) => {
+      o.position.set(b.p[0], b.p[1], b.p[2])
+      o.scale.set(b.s[0], b.s[1], b.s[2])
+      o.updateMatrix()
+      m.setMatrixAt(i, o.matrix)
+      if (tint) m.setColorAt(i, c.set(b.c))
     })
-  }, [])
+    m.instanceMatrix.needsUpdate = true
+    if (m.instanceColor) m.instanceColor.needsUpdate = true
+    m.computeBoundingSphere()
+  }
+  const warm = useMemo(() => new THREE.Color('#ffbf62'), [])
+  const asleep = useMemo(() => new THREE.Color('#5d6f86'), [])
+  useFrame(() => void lit.current?.color.copy(warm).lerp(asleep, dawn.current))
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2.6, -0.285, 2.6]}>
-        <planeGeometry args={[26, 26]} />
-        <meshBasicMaterial map={tex.field} color="#ffffff" transparent depthWrite={false} toneMapped={false} />
+      <instancedMesh ref={fill(parts.solid, true)} args={[undefined, undefined, parts.solid.length]} receiveShadow>
+        <boxGeometry />
+        <meshStandardMaterial roughness={0.95} {...fade} />
+      </instancedMesh>
+      <instancedMesh ref={fill(parts.tanks, true)} args={[undefined, undefined, parts.tanks.length]}>
+        <cylinderGeometry args={[1, 1, 1, 20]} />
+        <meshStandardMaterial roughness={0.6} {...fade} />
+      </instancedMesh>
+      <instancedMesh ref={fill(parts.dark, false)} args={[undefined, undefined, parts.dark.length]}>
+        <boxGeometry />
+        <meshStandardMaterial color="#27324d" roughness={0.4} {...fade} />
+      </instancedMesh>
+      <instancedMesh ref={fill(parts.glow, false)} args={[undefined, undefined, parts.glow.length]}>
+        <boxGeometry />
+        <meshBasicMaterial ref={lit} color="#ffbf62" toneMapped={false} {...fade} />
+      </instancedMesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, GROUND, 0]}>
+        <planeGeometry args={[160, 160]} />
+        <meshStandardMaterial color="#4a3f58" roughness={1} {...fade} />
       </mesh>
-      <RoundedBox args={[2 * W + T + 0.08, 0.13, T + 0.1]} radius={0.055} smoothness={4} position={[-T / 2, H + 0.05, -D - T / 2]}>
-        <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.55} roughness={1} toneMapped={false} />
-      </RoundedBox>
-      <RoundedBox args={[T + 0.1, 0.13, 2 * D + 0.06]} radius={0.055} smoothness={4} position={[-W - T / 2, H + 0.05, 0]}>
-        <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.55} roughness={1} toneMapped={false} />
-      </RoundedBox>
-      {lumps.map((l, i) => (
-        <mesh key={i} position={[l.p[0], l.p[1], l.p[2]]} scale={[l.s * 1.5, l.s * 0.62, Math.min(l.s, 0.17)]} rotation={[0, i >= 11 ? Math.PI / 2 : 0, 0]}>
-          <sphereGeometry args={[1, 18, 12]} />
-          <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.55} roughness={1} toneMapped={false} />
-        </mesh>
-      ))}
-      {banks.map((b, i) => (
-        <mesh key={`b${i}`} position={b.p} scale={[b.s * 2, b.s * 0.7, b.s * 1.6]} receiveShadow>
-          <sphereGeometry args={[1, 24, 14]} />
-          <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.6} roughness={1} toneMapped={false} />
-        </mesh>
-      ))}
     </group>
   )
 })
+
+/** Winter kites that go up over the roofs once the sun is out. */
+const KITES: [number, number, number, number, string, string][] = [
+  [-9, 3.6, -3.5, 0.62, '#b4232f', '#ffb52e'],
+  [-5.2, 4.9, -6.5, 0.5, '#0f6b63', '#fff1e4'],
+  [1.5, 5.4, -9, 0.55, '#ffffff', '#b4232f'],
+  [-11.5, 5.6, -8, 0.42, '#5b2a86', '#ffb52e'],
+]
+function Kites({ dawn }: { dawn: RefObject<number> }) {
+  const g = useRef<THREE.Group>(null)
+  useFrame(({ clock }) => {
+    const up = Math.min(Math.max((dawn.current - 0.45) / 0.55, 0), 1)
+    if (!g.current) return
+    g.current.visible = up > 0.01
+    g.current.children.forEach((k, i) => {
+      const t = clock.elapsedTime * 0.5 + i * 2
+      const [x, y, z] = KITES[i]
+      k.position.set(x + Math.sin(t) * 0.5, y - (1 - up) * 6 + Math.sin(t * 1.7) * 0.22, z)
+      k.rotation.set(0, Math.PI / 4, Math.sin(t * 1.3) * 0.22)
+    })
+  })
+  return (
+    <group ref={g} visible={false}>
+      {KITES.map(([, , , s, a, b], i) => (
+        <group key={i} scale={s}>
+          <mesh rotation={[0, 0, Math.PI / 4]}>
+            <planeGeometry args={[1.2, 1.2]} />
+            <meshBasicMaterial color={a} side={THREE.DoubleSide} toneMapped={false} fog={false} />
+          </mesh>
+          <mesh position={[0, 0.18, 0.01]} rotation={[0, 0, Math.PI / 4]}>
+            <planeGeometry args={[0.6, 0.6]} />
+            <meshBasicMaterial color={b} side={THREE.DoubleSide} toneMapped={false} fog={false} />
+          </mesh>
+          <mesh position={[0, -1.05, 0]}>
+            <coneGeometry args={[0.2, 0.42, 3]} />
+            <meshBasicMaterial color={b} toneMapped={false} fog={false} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+const NIGHT_FOG = new THREE.Color('#4a2f74')
+const DAWN_FOG = new THREE.Color('#ffc98f')
+/** Light and haze for the mohalla, moving from a moonlit night (0) to a low winter sun (1). */
+function Daylight({ dawn }: { dawn: RefObject<number> }) {
+  const amb = useRef<THREE.AmbientLight>(null)
+  const hemi = useRef<THREE.HemisphereLight>(null)
+  const front = useRef<THREE.DirectionalLight>(null)
+  const fog = useMemo(() => new THREE.Fog(NIGHT_FOG.clone(), 21, 39), [])
+  const c = useMemo(() => ({ a0: new THREE.Color('#8a86d8'), a1: new THREE.Color('#ffe2c4'), s0: new THREE.Color('#8e8cf0'), s1: new THREE.Color('#ffe9cf'), f0: new THREE.Color('#b9b4ff'), f1: new THREE.Color('#ffd9b0') }), [])
+  const { scene } = useThree()
+  useLayoutEffect(() => {
+    scene.fog = fog
+    return () => void (scene.fog = null)
+  }, [scene, fog])
+  useFrame(() => {
+    const d = dawn.current
+    fog.color.copy(NIGHT_FOG).lerp(DAWN_FOG, d)
+    if (amb.current) {
+      amb.current.intensity = 0.42 + 0.5 * d
+      amb.current.color.copy(c.a0).lerp(c.a1, d)
+    }
+    if (hemi.current) {
+      hemi.current.intensity = 0.55 + 0.75 * d
+      hemi.current.color.copy(c.s0).lerp(c.s1, d)
+    }
+    if (front.current) {
+      front.current.intensity = 0.5 + 0.8 * d
+      front.current.color.copy(c.f0).lerp(c.f1, d)
+    }
+  })
+  return (
+    <>
+      <ambientLight ref={amb} />
+      <hemisphereLight ref={hemi} args={['#8e8cf0', '#4a2c3c', 0.55]} />
+      <directionalLight ref={front} position={[6, 7, 9]} />
+    </>
+  )
+}
 
 type Frame = { x: number; y: number; w: number; h: number } | null
 
@@ -1134,24 +1292,25 @@ type Frame = { x: number; y: number; w: number; h: number } | null
  * Places the model inside `frame` (a box in canvas pixels, or the whole canvas) by zoom and view offset, and adds
  * the cinematic motion: an opening move, a slow turn with the pointer, and a turn as the page scrolls.
  */
-function Camera({ frame, cinematic, motionGroup, scrollTurn }: { frame: RefObject<Frame>; cinematic: boolean; motionGroup: RefObject<THREE.Group | null>; scrollTurn: boolean }) {
+function Camera({ frame, moving, motionGroup, scrollTurn, progress }: { frame: RefObject<Frame>; moving: boolean; motionGroup: RefObject<THREE.Group | null>; scrollTurn: boolean; progress?: number }) {
   const { camera, size } = useThree()
   const pointer = useRef({ x: 0, y: 0 })
   const cur = useRef({ rx: 0, ry: 0 })
+  const along = useRef(0)
   const start = useRef<number | null>(null)
   useLayoutEffect(() => {
     camera.position.set(10, 9.2, 10)
     camera.lookAt(0, 1.22, 0)
   }, [camera])
   useLayoutEffect(() => {
-    if (!cinematic) return
+    if (!moving) return
     const move = (e: PointerEvent) => {
       pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1
       pointer.current.y = (e.clientY / window.innerHeight) * 2 - 1
     }
     window.addEventListener('pointermove', move, { passive: true })
     return () => window.removeEventListener('pointermove', move)
-  }, [cinematic])
+  }, [moving])
 
   useFrame(({ clock }, dt) => {
     const cam = camera as THREE.OrthographicCamera
@@ -1159,19 +1318,21 @@ function Camera({ frame, cinematic, motionGroup, scrollTurn }: { frame: RefObjec
     const Hh = size.height
     const f = frame.current ?? { x: 0, y: 0, w: W, h: Hh }
     let zoom = Math.min(f.w / 7.3, f.h / 6.7)
-    if (cinematic && motionGroup.current) {
+    if (moving && motionGroup.current) {
       start.current ??= clock.elapsedTime
       const k = Math.min((clock.elapsedTime - start.current) / 3.4, 1)
       const intro = 1 - Math.pow(1 - k, 3)
       const scroll = scrollTurn ? Math.min(Math.max(window.scrollY / (window.innerHeight * 0.9), 0), 1) : 0
       const ease = 1 - Math.exp(-dt * 2.5)
+      if (progress !== undefined) along.current += (progress - along.current) * ease
+      const orbit = progress === undefined ? 0 : (along.current - 0.4) * 0.55
       cur.current.ry += (pointer.current.x * 0.14 - cur.current.ry) * ease
       cur.current.rx += (pointer.current.y * 0.05 - cur.current.rx) * ease
       const g = motionGroup.current
-      g.rotation.y = cur.current.ry - (1 - intro) * 0.85 + scroll * 0.5 + Math.sin(clock.elapsedTime * 0.12) * 0.035
+      g.rotation.y = cur.current.ry - (1 - intro) * 0.85 + scroll * 0.5 + orbit + Math.sin(clock.elapsedTime * 0.12) * 0.035
       g.rotation.x = cur.current.rx
       g.position.y = -(1 - intro) * 0.5
-      zoom *= (0.8 + 0.2 * intro) * (1 + scroll * 0.16)
+      zoom *= (0.8 + 0.2 * intro) * (1 + scroll * 0.16 + along.current * 0.1)
     }
     cam.zoom = zoom
     const dx = f.x + f.w / 2 - W / 2
@@ -1180,33 +1341,6 @@ function Camera({ frame, cinematic, motionGroup, scrollTurn }: { frame: RefObjec
     cam.updateProjectionMatrix()
   })
   return null
-}
-
-/** Two soft pools of light behind the model: moonlight above, and an ember glow that grows (and reddens) with the danger. */
-function Backglow({ live, tex }: { live: RefObject<Live>; tex: Tex }) {
-  const moon = useRef<THREE.SpriteMaterial>(null)
-  const ember = useRef<THREE.SpriteMaterial>(null)
-  const warm = useMemo(() => new THREE.Color('#d9692a'), [])
-  const hot = useMemo(() => new THREE.Color('#d42a2a'), [])
-  useFrame(() => {
-    const v = live.current.index
-    const a = Math.min(Math.max((v - 20) / 70, 0), 1)
-    if (moon.current) moon.current.opacity = 0.3 * (1 - 0.7 * a)
-    if (ember.current) {
-      ember.current.opacity = 0.08 + 0.3 * a
-      ember.current.color.copy(warm).lerp(hot, Math.min(Math.max((v - 80) / 40, 0), 1))
-    }
-  })
-  return (
-    <group>
-      <sprite position={[-9.6, -4.6, -7.4]} scale={[15, 15, 1]} renderOrder={-2}>
-        <spriteMaterial ref={moon} map={tex.glow} color="#2f5bd6" transparent depthWrite={false} depthTest={false} toneMapped={false} />
-      </sprite>
-      <sprite position={[-7.6, -8.6, -8.0]} scale={[16, 16, 1]} renderOrder={-1}>
-        <spriteMaterial ref={ember} map={tex.glow} color="#d9692a" transparent depthWrite={false} depthTest={false} toneMapped={false} />
-      </sprite>
-    </group>
-  )
 }
 
 /** A red light that pulses in the room while the air is past the danger line. */
@@ -1225,6 +1359,8 @@ function Scene({
   onReady,
   scrollTurn,
   response,
+  morning,
+  progress,
 }: {
   state: RoomState
   mode: Mode
@@ -1232,20 +1368,28 @@ function Scene({
   onReady: () => void
   scrollTurn: boolean
   response: number
+  morning: number
+  progress?: number
 }) {
+  const dawn = useRef(morning)
+  const sun = useRef<THREE.DirectionalLight>(null)
+  const sunTint = useMemo(() => [new THREE.Color('#a9bfff'), new THREE.Color('#ffc27a')], [])
   const tex = useTextures()
   const labels = mode === 'interactive'
-  const cinematic = mode === 'cinematic'
-  const day = mode === 'backdrop'
+  const outside = mode === 'mohalla'
   const room = useRef<THREE.Group>(null)
   const motionGroup = useRef<THREE.Group>(null)
   const live = useRef<Live>({ index: 0, bottom: H, colour: smokeColour(0) })
   const ready = useRef(false)
-  const { size } = useThree()
 
   useFrame(({ clock }, dt) => {
     const L = live.current
     const step = Math.min(dt, 0.05)
+    dawn.current += (morning - dawn.current) * Math.min(Math.min(dt, 0.5) * 4, 1)
+    if (sun.current) {
+      sun.current.color.copy(sunTint[0]).lerp(sunTint[1], dawn.current)
+      sun.current.intensity = 2.4 + 1.9 * dawn.current
+    }
     L.index += (state.index - L.index) * Math.min(Math.min(dt, 0.5) * response, 1)
     const v = Math.max(L.index, 0)
     L.bottom = H - 0.08 - (H - 0.08 - FACE) * Math.min(v / 100, 1.3)
@@ -1264,16 +1408,21 @@ function Scene({
 
   return (
     <>
-      <Camera frame={frame} cinematic={cinematic || day} motionGroup={motionGroup} scrollTurn={scrollTurn} />
-      {cinematic && <color attach="background" args={['#05070d']} />}
-      {cinematic && <Backglow live={live} tex={tex} />}
-      <ambientLight intensity={day ? 0.55 : 0.16} color={day ? '#e6efff' : '#7086c0'} />
-      <hemisphereLight args={day ? ['#eef6ff', '#d8c4a6', 1.15] : ['#9fb4ff', '#3a281c', 0.42]} />
-      <directionalLight position={[6, 7, 9]} intensity={day ? 1.25 : 0.32} color={day ? '#fff1da' : '#c7d3ff'} />
+      <Camera frame={frame} moving={outside} progress={progress} motionGroup={motionGroup} scrollTurn={scrollTurn} />
+      {outside ? (
+        <Daylight dawn={dawn} />
+      ) : (
+        <>
+          <ambientLight intensity={0.16} color="#7086c0" />
+          <hemisphereLight args={['#9fb4ff', '#3a281c', 0.42]} />
+          <directionalLight position={[6, 7, 9]} intensity={0.32} color="#c7d3ff" />
+        </>
+      )}
       <group ref={motionGroup}>
         <PresentationControls global snap cursor={labels} enabled={labels} polar={[-0.12, 0.18]} azimuth={[-0.6, 0.6]} speed={1.4}>
           <group ref={room}>
             <directionalLight
+              ref={sun}
               position={[-4.3, 6, -7.5]}
               intensity={2.4}
               color="#a9bfff"
@@ -1289,9 +1438,10 @@ function Scene({
               shadow-camera-far={30}
             />
             <Shell tex={tex} />
-            {day && <Snow tex={tex} />}
-            <Window state={state} tex={tex} labels={labels} />
-            <Moonbeam tex={tex} />
+            {outside && <Mohalla dawn={dawn} />}
+            {outside && <Kites dawn={dawn} />}
+            <Window state={state} tex={tex} labels={labels} dawn={dawn} />
+            <Moonbeam tex={tex} dawn={dawn} />
             <Bed sleepers={state.sleepers ?? 3} tex={tex} />
             <Almirah />
             <Door />
@@ -1308,23 +1458,11 @@ function Scene({
           </group>
         </PresentationControls>
       </group>
-      {cinematic && (
-        <EffectComposer multisampling={4}>
-          <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.8} luminanceSmoothing={0.25} />
-          <TiltShift2 blur={size.width >= 1024 ? 0.06 : 0} taper={0.6} start={[0, 0.5]} end={[1, 0.5]} samples={8} />
-          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          <Vignette offset={0.32} darkness={0.55} />
-          <Noise opacity={0.028} />
-        </EffectComposer>
-      )}
     </>
   )
 }
 
-/**
- * The 3D room. "cinematic" is an opaque hero backdrop with lens effects and motion; pass `frameRef` to place
- * the model inside that element's box. "interactive" is transparent, labelled and draggable.
- */
+/** The 3D room. Pass `frameRef` to place the model inside that element's box within a larger scene. */
 export function Room3D({
   state,
   height = 440,
@@ -1332,6 +1470,8 @@ export function Room3D({
   frameRef,
   scrollTurn = true,
   response = 0.9,
+  morning = 0,
+  progress,
 }: {
   state: RoomState
   height?: number | string
@@ -1341,6 +1481,10 @@ export function Room3D({
   scrollTurn?: boolean
   /** how quickly the smoke follows the index, per second */
   response?: number
+  /** 0 = night, 1 = the sun is up (mohalla mode) */
+  morning?: number
+  /** 0 to 1 along a story: the camera walks slowly round the house */
+  progress?: number
 }) {
   const box = useRef<HTMLDivElement>(null)
   const frame = useRef<Frame>(null)
@@ -1384,9 +1528,9 @@ export function Room3D({
         frameloop={visible ? 'always' : 'never'}
         resize={{ scroll: false, debounce: 0 }}
         camera={{ position: [10, 9.2, 10], zoom: 90, near: -50, far: 100 }}
-        gl={{ antialias: mode !== 'cinematic', alpha: mode !== 'cinematic', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: mode === 'backdrop' ? 1.05 : 1.15, powerPreference: 'high-performance' }}
+        gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15, powerPreference: 'high-performance' }}
       >
-        <Scene state={state} mode={mode} frame={frame} onReady={() => setReady(true)} scrollTurn={scrollTurn} response={response} />
+        <Scene state={state} mode={mode} frame={frame} onReady={() => setReady(true)} scrollTurn={scrollTurn} response={response} morning={morning} progress={progress} />
       </Canvas>
       {mode === 'interactive' && <p className="pointer-events-none absolute right-3 bottom-2 text-[11px] text-slate-400/70">Drag to turn the room</p>}
     </div>

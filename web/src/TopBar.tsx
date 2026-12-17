@@ -1,17 +1,19 @@
 import clsx from 'clsx'
+import { Menu } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { RoomView } from './api.ts'
 
+/** An arched window with the sun coming up in it, and the name in its own language first. */
 export function Logo() {
   return (
-    <a href="/" className="flex shrink-0 items-center gap-2.5">
-      <svg width="26" height="26" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden>
-        <path d="M0 0h16v16H0z" fill="#1b5fd6" />
-        <path d="M6 4h4v1h1v1h1v4H4V6h1V5h1z" fill="#f7c23e" />
-        <path d="M7 1h2v2H7zM2 4h2v1H2zM12 4h2v1h-2z" fill="#f7c23e" />
-        <path d="M0 11h3v-1h5v1h4v-1h4v6H0z" fill="#e3f0fc" />
+    <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Subah Tak, home">
+      <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden>
+        <path d="M2 31V15a13 13 0 0 1 26 0v16z" fill="#ffb52e" />
+        <path d="M6 31V15a9 9 0 0 1 18 0v16z" fill="#0f6b63" />
+        <path d="M6 27a9 9 0 0 1 18 0z" fill="#fff1de" />
+        <path d="M0 30h30v4H0z" fill="currentColor" />
       </svg>
-      <span className="title !text-[1.0625rem] text-ink">Subah Tak</span>
+      <span className="title text-[1.625rem] leading-none whitespace-nowrap">सुबह तक</span>
     </a>
   )
 }
@@ -26,63 +28,59 @@ export function LivePill({ room }: { room?: RoomView }) {
   const age = room?.state ? Math.max(0, Math.round((now - room.state.updatedAt) / 1000)) : undefined
   const live = age !== undefined && age < 30
   return (
-    <span
-      className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-[0.75rem] whitespace-nowrap text-muted max-sm:hidden"
-      title="Readings arrive through AWS IoT Core; the figure is how long ago the last one was scored."
-    >
-      <span className={clsx('h-1.5 w-1.5 rounded-full', live ? 'pulse-soft bg-ok' : 'bg-muted')} aria-hidden />
-      Live from AWS · {age === undefined ? '—' : age < 60 ? `${age} s ago` : 'paused'}
+    <span className="tnum inline-flex items-center gap-2 text-[0.9375rem] font-semibold whitespace-nowrap max-sm:hidden" title="Readings arrive through AWS IoT Core; the figure is how long ago the last one was scored.">
+      <span className={clsx('h-2.5 w-2.5 rounded-full', live ? 'pulse-soft bg-[#4fd3bd]' : 'bg-current opacity-50')} aria-hidden />
+      {age === undefined ? 'Connecting' : age < 60 ? `Live, ${age} s ago` : 'Paused'}
     </span>
   )
 }
 
 const PAGES = [
-  ['/', 'Overview'],
   ['/family/demo', 'Live room'],
   ['/plan', 'Plan tonight'],
-  ['/system', 'System'],
+  ['/system', 'How it runs'],
   ['/safety', 'Safety'],
   ['/room/demo', 'Room phone'],
 ] as const
 
+/** Sits on the page's own colour and borrows its ink. */
 export function TopBar({ room, live = true }: { room?: RoomView; live?: boolean }) {
   const path = window.location.pathname
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg/95 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-[1300px] items-center gap-8 border-x border-dashed border-line px-5 sm:px-10 lg:px-16">
-        <Logo />
-        <nav className="hidden items-center gap-6 lg:flex" aria-label="Pages">
-          {PAGES.map(([href, label]) => {
-            const active = href === '/' ? path === '/' : path.startsWith(href.split('/demo')[0])
-            return (
-              <a
-                key={href}
-                href={href}
-                aria-current={active ? 'page' : undefined}
-                className={clsx(
-                  'border-b-2 py-1 font-mono text-[0.8125rem] tracking-[0.06em] whitespace-nowrap uppercase transition-colors',
-                  active ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink',
-                )}
-              >
-                {label}
-              </a>
-            )
-          })}
-        </nav>
-        <div className="ml-auto flex items-center gap-2.5">
-          {live && <LivePill room={room} />}
-          <details className="group relative lg:hidden">
-            <summary className="btn btn-ghost cursor-pointer list-none !px-3 !py-2 !text-[0.8125rem]">Menu</summary>
-            <div className="absolute top-11 right-0 z-50 grid w-52 gap-0.5 rounded-md border border-line bg-bg p-1.5 shadow-2xl">
-              {PAGES.map(([href, label]) => (
-                <a key={href} href={href} className="rounded px-3 py-2.5 text-[0.875rem] text-muted hover:bg-surface hover:text-ink">
-                  {label}
-                </a>
-              ))}
-            </div>
-          </details>
+    <header className="wrap no-print relative z-30 flex h-[76px] items-center gap-8">
+      <Logo />
+      <nav className="ml-auto hidden items-center gap-7 lg:flex" aria-label="Pages">
+        {PAGES.map(([href, label]) => {
+          const active = path.startsWith(href.split('/demo')[0])
+          return (
+            <a
+              key={href}
+              href={href}
+              aria-current={active ? 'page' : undefined}
+              className={clsx('text-[1.0625rem] font-semibold whitespace-nowrap decoration-[3px] underline-offset-8 hover:underline', active && 'underline')}
+            >
+              {label}
+            </a>
+          )
+        })}
+      </nav>
+      {live && (
+        <span className="max-lg:ml-auto">
+          <LivePill room={room} />
+        </span>
+      )}
+      <details className={clsx('relative lg:hidden', !live && 'ml-auto')}>
+        <summary className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-full border-2 border-current" aria-label="Menu">
+          <Menu size={20} />
+        </summary>
+        <div className="absolute top-[52px] right-0 z-50 grid w-56 rounded-2xl bg-white p-2 text-[#24104a] shadow-2xl">
+          {PAGES.map(([href, label]) => (
+            <a key={href} href={href} className="rounded-xl px-4 py-3 text-[1.0625rem] font-semibold hover:bg-[#efe8f9]">
+              {label}
+            </a>
+          ))}
         </div>
-      </div>
+      </details>
     </header>
   )
 }

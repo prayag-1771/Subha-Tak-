@@ -2,8 +2,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { Toaster } from 'sonner'
-import Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
+import { startSmoothScroll } from './scroll.ts'
 import { Home } from './pages/Home.tsx'
 import { RoomPage } from './pages/Room.tsx'
 import { FamilyPage } from './pages/Family.tsx'
@@ -21,8 +21,7 @@ function App() {
   return <Home />
 }
 
-// Smooth, eased scrolling (left off for people who ask for less motion).
-if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) new Lenis({ autoRaf: true, lerp: 0.085 })
+startSmoothScroll()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

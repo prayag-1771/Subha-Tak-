@@ -5,7 +5,7 @@ import type { Mode, RoomState } from './Room3D.tsx'
 
 const Inner = lazy(() => import('./Room3D.tsx').then((m) => ({ default: m.Room3D })))
 
-export function Room3D(props: { state: RoomState; height?: number | string; mode?: Mode; frameRef?: RefObject<HTMLElement | null>; scrollTurn?: boolean; response?: number }) {
+export function Room3D(props: { state: RoomState; height?: number | string; mode?: Mode; frameRef?: RefObject<HTMLElement | null>; scrollTurn?: boolean; response?: number; morning?: number; progress?: number }) {
   return (
     <Suspense
       fallback={

@@ -6,7 +6,7 @@ import { clockEn } from '../../core/src/index.ts'
 import type { ReadingRow } from './api.ts'
 
 const HOUR = 3_600_000
-const mono = { fontFamily: 'Geist Mono, monospace', fontSize: 11, fill: 'var(--faint)' }
+const mono = { fontFamily: 'Mukta, sans-serif', fontSize: 13, fill: 'var(--faint)' }
 
 interface Point {
   t: number
@@ -64,8 +64,8 @@ export function NightChart({ rows, forecast, now: clock }: { rows: ReadingRow[];
           <YAxis domain={[0, yMax]} ticks={[0, 25, 50, 75, 100, 125]} tick={mono} axisLine={false} tickLine={false} />
           <ReferenceArea y1={100} y2={yMax} fill="var(--danger)" fillOpacity={0.07} />
           {forecast?.status === 'danger-soon' && forecast.window && <ReferenceArea x1={forecast.window[0]} x2={Math.max(forecast.window[1], forecast.window[0] + 60_000)} fill="var(--danger)" fillOpacity={0.14} />}
-          <ReferenceLine y={100} stroke="var(--danger)" strokeDasharray="6 4" label={{ value: 'DANGER LINE', position: 'insideTopRight', ...mono, fill: 'var(--bad)' }} />
-          <ReferenceLine x={now} stroke="var(--text)" strokeOpacity={0.3} label={{ value: 'NOW', position: 'insideTopLeft', ...mono }} />
+          <ReferenceLine y={100} stroke="var(--danger)" strokeDasharray="6 4" label={{ value: 'danger line', position: 'insideTopRight', ...mono, fill: 'var(--bad)' }} />
+          <ReferenceLine x={now} stroke="var(--text)" strokeOpacity={0.3} label={{ value: 'now', position: 'insideTopLeft', ...mono }} />
           <Tooltip content={<Tip />} cursor={{ stroke: 'var(--border-strong)' }} />
           <Area type="monotone" dataKey="measured" stroke="var(--line-measured)" strokeWidth={2.2} fill="url(#measured)" connectNulls isAnimationActive animationDuration={900} dot={false} activeDot={{ r: 4, fill: 'var(--line-measured)', stroke: 'var(--bg)' }} />
           <Line type="monotone" dataKey="forecast" stroke="var(--faint)" strokeWidth={2} strokeDasharray="5 6" dot={false} connectNulls isAnimationActive animationDuration={900} activeDot={{ r: 4, fill: 'var(--faint)' }} />

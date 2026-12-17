@@ -7,22 +7,23 @@ import type { ReactNode } from 'react'
 import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { config, get, usePoll, type Incident, type ReadingRow, type RoomView, type SensorCheck, type ValidationRun } from '../api.ts'
 import { NightChart } from '../NightChart.tsx'
-import { Hero, Rise } from '../Hero.tsx'
 import { useLiveToasts } from '../useLiveToasts.tsx'
 import NumberFlow from '@number-flow/react'
 import { motion } from 'motion/react'
 import { Experiments } from '../Experiments.tsx'
 import { Lcd, lcdLines } from '../Lcd.tsx'
 import { TopBar } from '../TopBar.tsx'
-import { FRAME, Foot, PageHead, SnowCap, SnowTitle } from '../winter.tsx'
-import { Card, Label, Pill, StatusPill, duration, realTime } from '../ui.tsx'
+import { Foot, PageBand, Rise } from '../kit.tsx'
+import { hourOf, skyAt } from '../Sky.tsx'
+import { Stage } from '../Stage.tsx'
+import { Card, Label, Pill, duration, realTime } from '../ui.tsx'
 
 function Row({ k, v, note }: { k: ReactNode; v: ReactNode; note?: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3 border-t border-line py-2 first:border-t-0">
       <span className="text-[0.8125rem] text-muted">
         {k}
-        {note && <span className="block text-[0.6875rem] text-faint">{note}</span>}
+        {note && <span className="block text-[0.8125rem] text-faint">{note}</span>}
       </span>
       <span className="tnum shrink-0 text-right text-[0.875rem] text-ink">{v}</span>
     </div>
@@ -42,7 +43,7 @@ function ForecastPanel({ room }: { room: RoomView }) {
             {f.status === 'danger-soon' && f.at ? (
               <>
                 <p className="micro text-bad">Crosses the danger line at</p>
-                <p className="tnum mt-1 text-[3.25rem] leading-none font-semibold tracking-[-0.03em]">
+                <p className="tnum mt-1 title text-[3.25rem] leading-none">
                   {clockEn(f.at).replace(/ (AM|PM)$/, '')}
                   <span className="ml-1.5 text-xl font-medium text-muted">{clockEn(f.at).slice(-2)}</span>
                   <Label kind="estimate" />
@@ -58,25 +59,25 @@ function ForecastPanel({ room }: { room: RoomView }) {
                 <p className="hindi mt-1 text-[0.875rem] text-muted">हवा आज लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>
               </>
             ) : f.status === 'danger-now' ? (
-              <p className="text-[2rem] leading-tight font-semibold text-bad">Above the danger line now</p>
+              <p className="title text-[2rem] leading-tight text-bad">Above the danger line now</p>
             ) : f.status === 'safe' || f.status === 'clear' ? (
               <>
                 <p className="micro text-ok">Settles below the line</p>
-                <p className="mt-1 text-[2.25rem] leading-none font-semibold tracking-[-0.02em]">Safe till morning</p>
+                <p className="mt-1 title text-[2.25rem] leading-none">Safe till morning</p>
                 <p className="hindi mt-2 text-[0.875rem] text-muted">आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।</p>
               </>
             ) : (
               <>
                 <p className="micro text-muted">Fitting the curve</p>
-                <p className="mt-1 text-[2rem] leading-none font-semibold">Learning the room</p>
+                <p className="mt-1 title text-[2rem] leading-none">Learning the room</p>
                 <p className="mt-2 text-[0.8125rem] text-muted">The forecast needs about eight minutes of build-up.</p>
               </>
             )}
           </div>
           {f.fit && f.fit.r2 < 0.6 ? (
-            <p className="rounded-[6px] border border-line bg-surface-2 px-3 py-2.5 text-[0.8125rem] text-muted">The air is near clean, so there is no build-up curve to fit right now.</p>
+            <p className="rounded-xl bg-surface-2 px-3 py-2.5 text-[0.8125rem] text-muted">The air is near clean, so there is no build-up curve to fit right now.</p>
           ) : (
-          <div className="rounded-[6px] border border-line bg-surface-2 px-3 py-2.5 font-mono text-[0.78rem]">
+          <div className="rounded-xl bg-surface-2 px-3 py-2.5 font-mono text-[0.9375rem]">
             <p className="text-muted">
               C(t) = A + B·e<sup>−k·t</sup>
             </p>
@@ -106,7 +107,7 @@ function ForecastPanel({ room }: { room: RoomView }) {
           </div>
           )}
           {f.freshAirNeeded && <Row k="Fresh air needed to stay under 80" v={`${f.freshAirNeeded.toFixed(1)}×`} note="a window a little open roughly does it" />}
-          {room.learned && <p className="text-[0.6875rem] text-faint">k learned from {room.learned.source} · r² {room.learned.r2.toFixed(3)}</p>}
+          {room.learned && <p className="text-[0.8125rem] text-faint">k learned from {room.learned.source} · r² {room.learned.r2.toFixed(3)}</p>}
         </div>
       )}
     </Card>
@@ -135,8 +136,8 @@ function ChainPanel({ incident }: { incident?: Incident }) {
         <p className="text-[0.8125rem] text-muted">No alert tonight. If the room crosses the danger line, each step appears here as it runs.</p>
       ) : (
         <>
-          <p className="truncate font-mono text-[0.75rem] text-ink" title={incident.incidentId}>subahtak-night-alert</p>
-          <p className="mb-3 font-mono text-[0.6875rem] text-faint">
+          <p className="truncate font-mono text-[0.875rem] text-ink" title={incident.incidentId}>subahtak-night-alert</p>
+          <p className="mb-3 font-mono text-[0.8125rem] text-faint">
             started {realTime(incident.openedAt)}
             {incident.closedAt && ` · ended ${realTime(incident.closedAt)}`}
           </p>
@@ -152,7 +153,7 @@ function ChainPanel({ incident }: { incident?: Incident }) {
                     {STEP[s.step]?.label ?? s.step}
                     {s.by && <span className="text-muted"> · {s.by}</span>}
                   </span>
-                  <span className="block font-mono text-[0.6875rem] text-faint">
+                  <span className="block font-mono text-[0.8125rem] text-faint">
                     {realTime(s.at)} · {STEP[s.step]?.service ?? 'Step Functions'}
                     {typeof s.sent === 'number' && ` · ${s.sent ? `${s.sent} reached` : 'nobody linked'}`}
                   </span>
@@ -184,7 +185,7 @@ function VoicePanel({ room }: { room: RoomView }) {
           <p className="hindi text-[1.0625rem] leading-relaxed text-ink">{m.hi}</p>
           <p className="text-[0.8125rem] leading-relaxed text-muted">{m.en}</p>
           {m.audioUrl && <audio controls preload="none" src={m.audioUrl} className="h-9 w-full" />}
-          <p className="text-[0.6875rem] text-faint">
+          <p className="text-[0.8125rem] text-faint">
             Read by Amazon Polly (neural voice Kajal), stored in S3 · worded by {m.by === 'bedrock' ? 'Amazon Bedrock, checked against the template' : 'the fixed template'}.
           </p>
         </div>
@@ -206,7 +207,7 @@ function SensorsPanel({ room }: { room: RoomView }) {
       ]
     : []
   return (
-    <Card title="Sensors · raw readings" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
+    <Card title="Raw sensor readings" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
       {!r ? (
         <p className="text-[0.8125rem] text-muted">No readings yet.</p>
       ) : (
@@ -215,7 +216,7 @@ function SensorsPanel({ room }: { room: RoomView }) {
             const driving = room.state?.driver === key
             return (
               <div key={name} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
-                <span className={clsx('grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border font-mono text-sm', driving ? 'border-warn/50 bg-warn/10 text-warn' : 'border-line text-muted')}>{letter}</span>
+                <span className={clsx('grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border font-mono text-sm', driving ? 'border-warn/50 bg-warn/10 text-warn' : 'border-transparent bg-surface-2 text-muted')}>{letter}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-2">
                     <span className="text-[0.875rem] text-ink">{name}</span>
@@ -226,14 +227,14 @@ function SensorsPanel({ room }: { room: RoomView }) {
                       <span className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
                         <span className={clsx('block h-full rounded-full', part >= 1 ? 'bg-bad' : part >= 0.6 ? 'bg-warn' : 'bg-ok')} style={{ width: `${Math.min(part, 1) * 100}%` }} />
                       </span>
-                      <span className="tnum w-24 text-right font-mono text-[0.6875rem] text-faint">{Math.round(part * 100)}% of line{driving ? ' ·  lead' : ''}</span>
+                      <span className="tnum w-24 text-right font-mono text-[0.8125rem] text-faint">{Math.round(part * 100)}% of line{driving ? ' ·  lead' : ''}</span>
                     </span>
                   ) : null}
                 </span>
               </div>
             )
           })}
-          <p className="mt-2 text-[0.6875rem] text-faint">Values are measured. Each is compared with this room's own clean air, so cheap sensors that drift still agree on the trend.</p>
+          <p className="mt-2 text-[0.8125rem] text-faint">Values are measured. Each is compared with this room's own clean air, so cheap sensors that drift still agree on the trend.</p>
         </div>
       )}
     </Card>
@@ -245,29 +246,29 @@ function ValidationPanel({ runs }: { runs: ValidationRun[] }) {
   const abs = done.map((r) => Math.abs(r.errorMin!)).sort((a, b) => a - b)
   const hm = (ms?: number) => (ms ? new Date(ms).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—')
   return (
-    <Card title="Forecast vs reality · sealed-box runs" service="DynamoDB">
+    <Card title="Forecast against reality" service="DynamoDB">
       {!runs.length ? (
         <p className="text-[0.8125rem] text-muted">Each test run locks the first bedtime forecast, then records when the box really crosses the danger line. Results appear here.</p>
       ) : (
         <div className="space-y-3">
           <div className="flex gap-8">
             <div>
-              <p className="tnum text-[2rem] leading-none font-semibold">{abs.length ? `${abs[abs.length >> 1]} min` : '—'}</p>
+              <p className="tnum title text-[2rem] leading-none">{abs.length ? `${abs[abs.length >> 1]} min` : '—'}</p>
               <p className="micro mt-1 text-faint">median error</p>
             </div>
             <div>
-              <p className="tnum text-[2rem] leading-none font-semibold">
+              <p className="tnum title text-[2rem] leading-none">
                 {done.filter((r) => r.insideWindow).length}/{done.length}
               </p>
               <p className="micro mt-1 text-faint">inside window</p>
             </div>
           </div>
-          <table className="tnum w-full font-mono text-[0.75rem]">
+          <table className="tnum w-full font-mono text-[0.875rem]">
             <thead className="text-faint">
               <tr>
-                <th className="py-1 text-left font-normal">FORECAST</th>
-                <th className="py-1 text-left font-normal">ACTUAL</th>
-                <th className="py-1 text-right font-normal">ERROR</th>
+                <th className="py-1 text-left font-semibold">Forecast</th>
+                <th className="py-1 text-left font-semibold">Actual</th>
+                <th className="py-1 text-right font-semibold">Error</th>
               </tr>
             </thead>
             <tbody>
@@ -289,13 +290,13 @@ function ValidationPanel({ runs }: { runs: ValidationRun[] }) {
 function SensorCheckPanel({ checks }: { checks: SensorCheck[] }) {
   const abs = checks.map((c) => Math.abs(c.differencePct)).sort((a, b) => a - b)
   return (
-    <Card title="Dust sensor vs reference monitor" service="DynamoDB" source="SENSOR">
+    <Card title="Dust sensor check" service="DynamoDB" source="SENSOR">
       {!checks.length ? (
         <p className="text-[0.8125rem] text-muted">The box sits next to a reference monitor (the nearest government station or a calibrated meter) and both PM2.5 readings are saved together.</p>
       ) : (
         <div className="space-y-3">
           <div>
-            <p className="tnum text-[2rem] leading-none font-semibold">{abs[abs.length >> 1]}%</p>
+            <p className="tnum title text-[2rem] leading-none">{abs[abs.length >> 1]}%</p>
             <p className="micro mt-1 text-faint">median difference · {checks.length} checks</p>
           </div>
           {checks.slice(0, 5).map((c) => (
@@ -311,7 +312,7 @@ function PeoplePanel({ room }: { room: RoomView }) {
   const { data: cfg } = usePoll(config, 60_000)
   const bot = cfg?.botUsername
   return (
-    <Card title="Who gets told · in order" service="Telegram">
+    <Card title="Who gets told, in order" service="Telegram">
       <ol className="space-y-0">
         <Row k="1 · The room" v={<Pill tone="muted">alarm + voice</Pill>} note="the phone in the room, then 60 s to respond" />
         <Row k="2 · Family" v={<Pill tone="muted">{room.contacts.filter((c) => c.role === 'family').length} linked</Pill>} note="Hindi voice note on Telegram, 2 min to respond" />
@@ -320,15 +321,15 @@ function PeoplePanel({ room }: { room: RoomView }) {
       </ol>
       {bot && room.linkCode ? (
         <div className="mt-3 flex flex-wrap gap-2">
-          <a href={`https://t.me/${bot}?start=${room.linkCode}`} target="_blank" rel="noreferrer" className="micro inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3 py-2 text-accent-ink">
+          <a href={`https://t.me/${bot}?start=${room.linkCode}`} target="_blank" rel="noreferrer" className="micro inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2.5 text-accent-ink">
             Join as family <ArrowRight size={12} />
           </a>
-          <a href={`https://t.me/${bot}?start=n_${room.linkCode}`} target="_blank" rel="noreferrer" className="micro inline-flex items-center rounded-[4px] border border-line-strong px-3 py-2 text-ink">
+          <a href={`https://t.me/${bot}?start=n_${room.linkCode}`} target="_blank" rel="noreferrer" className="micro inline-flex items-center rounded-full border-2 border-line-strong px-4 py-2 text-ink">
             Join as neighbour
           </a>
         </div>
       ) : (
-        <p className="mt-3 font-mono text-[0.6875rem] text-faint">telegram bot · not connected yet</p>
+        <p className="mt-3 font-mono text-[0.8125rem] text-faint">The Telegram bot is not connected yet.</p>
       )}
     </Card>
   )
@@ -348,13 +349,11 @@ export function FamilyPage({ roomId }: { roomId: string }) {
 
   if (!room?.state)
     return (
-      <div className="min-h-dvh">
-        <TopBar room={room} />
-        <PageHead label="Live room" title="Opening the room…" />
+      <div className="min-h-dvh bg-night">
+        <PageBand field="#24104a" room={room} live title="Opening the room…" />
       </div>
     )
 
-  const danger = f?.status === 'danger-soon' || f?.status === 'danger-now'
   const minutesLeft = f?.status === 'danger-soon' && f.at ? Math.max(0, Math.round((f.at - now) / 60_000)) : undefined
   const room3d = {
     index: room.state.index,
@@ -367,95 +366,77 @@ export function FamilyPage({ roomId }: { roomId: string }) {
   }
   const title =
     f?.status === 'danger-soon' && f.at
-      ? ['POISONOUS', `BY ${clockEn(f.at)}`]
+      ? `Poisonous by ${clockEn(f.at)}`
       : f?.status === 'danger-now'
-        ? ['DANGER', 'RIGHT NOW']
+        ? 'Dangerous right now'
         : f?.status === 'safe' || f?.status === 'clear'
-          ? ['SAFE TILL', 'MORNING']
-          : ['LEARNING', 'THE ROOM']
-  const figure = 'title tnum block text-[2.25rem] leading-none'
+          ? 'Safe till morning'
+          : 'Learning the room'
+  const hour = hourOf(now)
+  const sky = skyAt(hour)
+  const figure = 'title tnum block text-[clamp(2.5rem,min(5vw,8vh),4.25rem)] leading-none'
+  const figures: [ReactNode, string][] = [
+    [<NumberFlow key="now" value={Math.round(room.state.index)} className={figure} />, 'air now'],
+    ...(f?.settle !== undefined ? ([[<NumberFlow key="to" value={Math.round(f.settle)} className={figure} />, 'heading to']] as [ReactNode, string][]) : []),
+    ...(minutesLeft !== undefined ? ([[<NumberFlow key="left" value={minutesLeft} className={figure} />, 'minutes left']] as [ReactNode, string][]) : []),
+  ]
 
   return (
     <div className="min-h-dvh bg-bg">
-      <TopBar room={room} />
-      <Hero
-        state={room3d}
-        aside={
-          <Rise delay={0.4} className="relative">
-            <SnowCap seed={17} />
-            <div className="frost rounded-lg p-6">
-              <div className="flex items-center justify-between gap-3">
-                {f && <StatusPill status={f.status} />}
-                <a href={`/room/${roomId}`} className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold whitespace-nowrap text-accent">
-                  Phone <ArrowRight size={13} />
+      <section className="relative isolate flex min-h-dvh flex-col overflow-hidden transition-colors duration-700" style={{ color: sky.day ? '#24104a' : '#fff1de' }}>
+        <Stage hour={hour} state={room3d} frame="inset-x-[-4%] top-[44%] bottom-[16%] lg:top-[8%] lg:right-[-4%] lg:bottom-[5%] lg:left-[38%]" />
+        <TopBar room={room} />
+        <div className="wrap flex flex-1 flex-col justify-between gap-10 pt-4 pb-8 lg:gap-5 lg:pt-0 lg:pb-[min(2.5rem,3vh)]">
+          <div className="max-w-[600px] lg:my-auto">
+            <Rise>
+              <p className={clsx('title text-[1.5rem] lg:text-[1.875rem]', !sky.day && 'text-sun')}>
+                {room.person}'s room, {clockEn(now)}
+              </p>
+              <h1 className="title mt-2 text-[clamp(2.75rem,7vw,6.25rem)] lg:text-[clamp(2.75rem,min(7vw,11vh),6.25rem)]">{title}</h1>
+            </Rise>
+            <Rise delay={0.12}>
+              {f?.status === 'danger-soon' && f.at && <p className="mt-5 max-w-[26rem] text-[1.375rem] leading-snug font-semibold text-balance">इस कमरे की हवा आज लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>}
+              <p className="mt-4 max-w-[44ch] text-[1.1875rem] leading-relaxed">
+                {f?.status === 'danger-soon'
+                  ? `${f.window && clockEn(f.window[0]) !== clockEn(f.window[1]) ? `Likely ${clockEn(f.window[0])} to ${clockEn(f.window[1])}. ` : ''}A window a little open before sleeping keeps the night safe.`
+                  : f?.status === 'danger-now'
+                    ? 'The alarm is sounding in the room and the family is being told until someone answers.'
+                    : f?.status === 'safe' || f?.status === 'clear'
+                      ? 'The air settles below the danger line before it can do harm.'
+                      : 'Watching how fast the room fills and how fast it breathes.'}
+              </p>
+              <div className="mt-[min(1.75rem,2.6vh)] flex flex-wrap gap-3 max-lg:hidden">
+                <a href="#tonight" className={clsx('btn', sky.day ? 'btn-night' : 'btn-sun')}>
+                  See tonight's curve
+                </a>
+                <a href={`/room/${roomId}`} className="btn btn-line">
+                  Open the room phone <ArrowRight size={17} />
                 </a>
               </div>
-              <div className="mt-5 grid grid-cols-3 gap-3">
-                <div>
-                  <NumberFlow value={Math.round(room.state.index)} className={figure} />
-                  <p className="mt-1.5 text-[0.75rem] text-muted">air now</p>
-                </div>
-                <div>
-                  <NumberFlow value={Math.round(f?.settle ?? 0)} className={figure} />
-                  <p className="mt-1.5 text-[0.75rem] text-muted">heading to</p>
-                </div>
-                <div>
-                  <NumberFlow value={minutesLeft ?? 0} className={`${figure} ${danger ? 'text-bad' : ''}`} />
-                  <p className="mt-1.5 text-[0.75rem] text-muted">{minutesLeft !== undefined ? 'minutes left' : 'not crossing'}</p>
-                </div>
+            </Rise>
+          </div>
+          <Rise delay={0.25} className="grid grid-cols-3 items-end gap-x-4 gap-y-4 sm:flex sm:flex-wrap sm:gap-x-12">
+            {figures.map(([n, label]) => (
+              <div key={label}>
+                {n}
+                <p className="text-[1rem] leading-tight font-semibold">{label}</p>
               </div>
-              <div className="relative mt-5 h-2 bg-ink/10">
-                <div
-                  className="h-full transition-all duration-700"
-                  style={{ width: `${Math.min(room.state.index, 150) / 1.5}%`, background: room.state.index >= 100 ? 'var(--bad)' : room.state.index >= 60 ? '#e8912a' : 'var(--ok)' }}
-                />
-                <span className="absolute -top-1 h-4 w-0.5 bg-ink" style={{ left: '66.6%' }} title="danger line" />
-              </div>
-              <p className="mt-2.5 text-[0.75rem] text-muted">100 is the danger line. Estimated from the box's sensors.</p>
-            </div>
+            ))}
+            <p className="max-w-[30ch] text-[0.9375rem] leading-snug opacity-90 max-sm:hidden">
+              100 is the danger line, estimated from the box's sensors.{room.sim && ` This is a simulated night at ${room.sim.speed}× speed.`}
+            </p>
           </Rise>
-        }
-      >
-        <Rise className="flex flex-wrap gap-2">
-          <span className="chip">{room.person}'s room</span>
-          <span className="chip">
-            Room clock <span className="tnum text-accent">{clockEn(now)}</span>
-          </span>
-          {room.sim && <span className="chip">Simulated night · {room.sim.speed}×</span>}
-        </Rise>
-        <Rise delay={0.08}>
-          <SnowTitle key={title.join()} lines={title} className="mt-12 text-[clamp(2.75rem,6.4vw,5.6rem)]" />
-        </Rise>
-        <Rise delay={0.2}>
-          {f?.status === 'danger-soon' && f.at && <p className="hindi mt-7 text-[1.25rem] leading-relaxed font-semibold text-ink">इस कमरे की हवा आज लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>}
-          <p className="mt-3 max-w-xl text-[1.0625rem] leading-relaxed text-[#2b3a57]">
-            {f?.status === 'danger-soon'
-              ? `${f.window ? `Likely ${clockEn(f.window[0])} to ${clockEn(f.window[1])}. ` : ''}A window a little open before sleeping keeps the night safe.`
-              : f?.status === 'danger-now'
-                ? 'The alarm is sounding in the room and the family is being told until someone answers.'
-                : f?.status === 'safe' || f?.status === 'clear'
-                  ? 'The air settles below the danger line before it can do harm.'
-                  : 'Watching how fast the room fills and how fast it breathes.'}
-          </p>
-        </Rise>
-        <Rise delay={0.3} className="mt-8 flex flex-wrap gap-3">
-          <a href="#tonight" className="btn btn-primary">
-            See tonight's curve
-          </a>
-          <a href="/plan" className="btn btn-ghost">
-            Try another room
-          </a>
-        </Rise>
-      </Hero>
+        </div>
+      </section>
 
-      <main id="tonight" className={`${FRAME} scroll-mt-20 space-y-5 pt-10 pb-20`}>
+      <main id="tonight" className="wrap space-y-6 pt-14 pb-24 lg:pt-20">
         <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }}>
           <Card title="Tonight, measured and forecast" service={['DynamoDB', 'Lambda']}>
             <NightChart rows={rows ?? []} forecast={f} now={now} />
           </Card>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }} className="grid gap-5 lg:grid-cols-3">
+        <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }} className="grid gap-6 lg:grid-cols-3">
           <ForecastPanel room={room} />
           <VoicePanel room={room} />
           <div className="grid content-start gap-5">
@@ -466,7 +447,7 @@ export function FamilyPage({ roomId }: { roomId: string }) {
           </div>
         </motion.div>
 
-        <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }} id="validation" className="grid scroll-mt-20 gap-5 lg:grid-cols-3">
+        <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }} id="validation" className="grid scroll-mt-8 gap-6 lg:grid-cols-3">
           <SensorsPanel room={room} />
           <PeoplePanel room={room} />
           <div className="grid gap-5">
@@ -495,7 +476,7 @@ export function FamilyPage({ roomId }: { roomId: string }) {
         </div>
 
         {admin && <Experiments room={room} runs={runs} onChange={refresh} />}
-        <p className="pt-2 text-center text-[0.75rem] text-faint">Subah Tak is not a certified CO alarm. It warns early so people can act while they are awake.</p>
+        <p className="pt-2 text-center text-[0.875rem] text-faint">Subah Tak is not a certified CO alarm. It warns early so people can act while they are awake.</p>
       </main>
       <Foot />
     </div>

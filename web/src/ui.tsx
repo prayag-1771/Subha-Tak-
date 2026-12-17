@@ -23,7 +23,7 @@ const SERVICE_ROLE: Record<string, string> = {
 export function ServiceChip({ name }: { name: string }) {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] leading-4 whitespace-nowrap text-muted"
+      className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-0.5 text-[0.8125rem] leading-5 whitespace-nowrap text-muted"
       title={SERVICE_ROLE[name] ?? name}
     >
       <Cloud size={10} aria-hidden />
@@ -36,7 +36,7 @@ export type Source = 'SENSOR' | 'SIM'
 export function SourceChip({ kind }: { kind: Source }) {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted"
+      className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-0.5 text-[0.8125rem] leading-5 text-muted"
       title={kind === 'SENSOR' ? 'Measured by the room box' : 'From the simulated room (same pipeline as the box)'}
     >
       {kind === 'SENSOR' ? <Cpu size={10} className="text-accent" aria-hidden /> : <FlaskConical size={10} aria-hidden />}
@@ -70,8 +70,8 @@ export function Card({
       )}
     >
       {(title || service || source || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-5 pt-4 pb-1">
-          <h3 className="min-w-0 truncate text-[0.95rem] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-5 pt-5 pb-0 sm:px-6">
+          <h3 className="min-w-0 truncate title text-[1.375rem] text-ink">{title}</h3>
           <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {actions}
             {(Array.isArray(service) ? service : service ? [service] : []).map((s) => (
@@ -81,7 +81,7 @@ export function Card({
           </div>
         </header>
       )}
-      <div className={bodyClass ?? 'p-5'}>{children}</div>
+      <div className={bodyClass ?? 'p-5 sm:px-6'}>{children}</div>
     </section>
   )
 }
@@ -90,12 +90,12 @@ export function Pill({ tone, children, icon }: { tone: 'ok' | 'warn' | 'bad' | '
   return (
     <span
       className={clsx(
-        'micro inline-flex items-center gap-1 rounded-full border px-2 py-[2px] text-[0.625rem] leading-4 whitespace-nowrap',
-        tone === 'ok' && 'border-ok/40 bg-ok/10 text-ok',
-        tone === 'warn' && 'border-warn/40 bg-warn/10 text-warn',
-        tone === 'bad' && 'border-bad/40 bg-bad/10 text-bad',
-        tone === 'muted' && 'border-line-strong text-muted',
-        tone === 'accent' && 'border-accent/40 bg-accent/10 text-accent',
+        'micro inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 leading-5 whitespace-nowrap',
+        tone === 'ok' && 'bg-ok/12 text-ok',
+        tone === 'warn' && 'bg-warn/12 text-warn',
+        tone === 'bad' && 'bg-bad/12 text-bad',
+        tone === 'muted' && 'bg-surface-2 text-muted',
+        tone === 'accent' && 'bg-accent/12 text-accent',
       )}
     >
       {icon}
@@ -109,7 +109,7 @@ export function Label({ kind }: { kind: 'measured' | 'estimate' | 'learned' }) {
   return (
     <span
       className={clsx(
-        'micro ml-1.5 inline-block rounded-[3px] px-1 align-middle text-[0.5625rem] leading-4',
+        'micro ml-1.5 inline-block rounded-md px-1.5 align-middle font-sans text-[0.75rem] leading-5 tracking-normal',
         kind === 'measured' && 'bg-ok/10 text-ok',
         kind === 'estimate' && 'bg-warn/10 text-warn',
         kind === 'learned' && 'bg-accent/10 text-accent',
@@ -134,22 +134,6 @@ export function StatusPill({ status }: { status: Forecast['status'] }) {
     <Pill tone={s.tone} icon={s.icon}>
       {s.label}
     </Pill>
-  )
-}
-
-/** Numbered section with a large title, for the home page. */
-export function Section({ num, label, title, lead, children }: { num: string; label: string; title: ReactNode; lead?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="py-12 sm:py-16">
-      <div className="mb-8 max-w-3xl">
-        <p className="micro mb-3 text-accent">
-          {num} / {label}
-        </p>
-        <h2 className="text-[1.75rem] leading-[1.1] font-semibold tracking-[-0.025em] text-balance sm:text-[2.5rem]">{title}</h2>
-        {lead && <p className="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-pretty text-muted">{lead}</p>}
-      </div>
-      {children}
-    </section>
   )
 }
 

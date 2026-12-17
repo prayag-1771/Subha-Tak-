@@ -31,7 +31,7 @@ function Segmented<T extends string>({ value, options, onPick }: { value: T; opt
   return (
     <div className="inline-flex rounded-[6px] border border-line p-0.5">
       {options.map(([v, label]) => (
-        <button key={v} onClick={() => onPick(v)} className={clsx('hindi rounded-[4px] px-3 py-1 text-[0.8125rem]', value === v ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink')}>
+        <button key={v} onClick={() => onPick(v)} className={clsx('hindi rounded-full px-3 py-1 text-[0.8125rem]', value === v ? 'bg-accent text-accent-ink' : 'text-muted hover:text-ink')}>
           {label}
         </button>
       ))}
@@ -118,17 +118,17 @@ export function RoomPage({ roomId }: { roomId: string }) {
         <div className="flex items-center justify-between gap-2">
           <LivePill room={room} />
           {!sound && (
-            <button onClick={enableSound} className="micro inline-flex items-center gap-1.5 rounded-[4px] bg-accent px-3 py-1.5 text-accent-ink">
+            <button onClick={enableSound} className="micro inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-accent-ink">
               <Volume2 size={13} /> Turn on voice
             </button>
           )}
         </div>
 
-        <Card title={`${room.name} · tonight`} service="Lambda" bodyClass="p-5">
+        <Card title={`${room.name}, tonight`} service="Lambda" bodyClass="p-5">
           {status === 'danger-soon' && f?.at ? (
             <div className="space-y-3">
-              <p className="micro text-bad">ख़तरा · danger line at</p>
-              <p className="tnum text-[4.5rem] leading-[0.9] font-semibold tracking-[-0.04em]">
+              <p className="micro text-bad">ख़तरा: danger line at</p>
+              <p className="title tnum text-[4.75rem] leading-[0.95]">
                 {clockEn(f.at).replace(/ (AM|PM)$/, '')}
                 <span className="ml-2 text-2xl font-medium text-muted">{clockEn(f.at).slice(-2)}</span>
               </p>
@@ -164,7 +164,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
           </div>
         )}
 
-        <Card title="Your room · live" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'} bodyClass="p-0">
+        <Card title="Your room, live" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'} bodyClass="p-0">
           <Room3D
             height={300}
             state={{ index: room.state?.index ?? 0, heater: c?.heater ?? room.heater, window: c?.window ?? 'unknown', fan: Boolean(c?.fan ?? room.state?.reading?.fan), hasFan: room.hasFan, sleepers: c?.sleepers, time: room.state?.t }}
@@ -187,7 +187,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
         )}
 
         {sim && c && (
-          <Card title="Demo controls · simulated room" bodyClass="space-y-3 p-4">
+          <Card title="Demo controls" bodyClass="space-y-3 p-4">
             <div className="flex items-center justify-between gap-3">
               <span className="micro text-muted">Window</span>
               <Segmented value={c.window} onPick={(window) => control({ window })} options={[['closed', 'बंद'], ['crack', 'थोड़ी'], ['open', 'पूरी']]} />
