@@ -1,0 +1,109 @@
+import { LINES, mqAdcFor } from './risk.ts'
+import type { Baseline, Reading } from './types.ts'
+
+/**
+ * A simulated bedroom on a winter night, for the always-on demo room and for tests.
+ * Same well-mixed box model the forecast assumes: each pollutant settles at source / ventilation.
+ * Levels are kept as fractions of each sensor's danger line, then turned into raw sensor
+ * values so the simulated room flows through exactly the same code as real hardware.
+ */
+
+export type Heater = 'gas-heater' | 'angithi' | 'off'
+
+export interface RoomControls {
+  heater: Heater
+  window: 'closed' | 'crack' | 'open'
+  door: 'closed' | 'ajar'
+  fan: boolean
+  /** People sleeping in the room (their breath adds CO₂). */
+  sleepers: number
+}
+
+export const DEFAULT_CONTROLS: RoomControls = { heater: 'gas-heater', window: 'closed', door: 'closed', fan: false, sleepers: 3 }
+
+/** Air changes per hour for a small bedroom (rough, documented estimates). */
+export const ACH = { sealed: 0.25, crack: 1.5, open: 6, doorAjar: 1, fan: 5 }
+
+/** Source strength per heater: the level (× danger line) it would hold the room at with 1 air change per hour. */
+const SOURCE: Record<Heater, { smoke: number; gas: number; air: number; heat: number; moisture: number }> = {
+  'gas-heater': { smoke: 0.03, gas: 0.45, air: 0.3, heat: 8, moisture: 12 },
+  angithi: { smoke: 0.5, gas: 0.4, air: 0.25, heat: 6, moisture: 2 },
+  off: { smoke: 0, gas: 0, air: 0, heat: 0, moisture: 0 },
+}
+
+export const DEFAULT_BASELINE: Baseline = { pm25: 35, gas: 180, air: 210 }
+
+export function airChanges(c: RoomControls): number {
+  let ach = ACH.sealed
+  if (c.window === 'crack') ach += ACH.crack
+  if (c.window === 'open') ach += ACH.open
+  if (c.door === 'ajar') ach += ACH.doorAjar
+  if (c.fan) ach += ACH.fan
+  return ach
+}
+
+/** Small seeded PRNG so a simulated night is reproducible. */
+export function rng(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+export interface RoomState {
+  t: number
+  smoke: number
+  gas: number
+  air: number
+  temp: number
+  rh: number
+}
+
+export class RoomSim {
+  state: RoomState
+  readonly base: Baseline
+  readonly outdoor: { temp: number; rh: number }
+  private rand: () => number
+  constructor(start: number, base: Baseline = DEFAULT_BASELINE, seed = 7, outdoor = { temp: 8, rh: 70 }) {
+    this.base = base
+    this.outdoor = outdoor
+    this.state = { t: start, smoke: 0, gas: 0, air: 0, temp: outdoor.temp + 5, rh: 55 }
+    this.rand = rng(seed)
+  }
+
+  private noise(scale: number): number {
+    return (this.rand() + this.rand() + this.rand() - 1.5) * scale
+  }
+
+  /** Advance the room by dtMs under the given controls and return what the sensors would read. */
+  step(dtMs: number, c: RoomControls): Reading {
+    const h = dtMs / 3_600_000
+    const ach = airChanges(c)
+    const src = SOURCE[c.heater]
+    const decay = Math.exp(-ach * h)
+    const settle = (s: number) => s / ach
+    const s = this.state
+    s.smoke = settle(src.smoke) + (s.smoke - settle(src.smoke)) * decay
+    s.gas = settle(src.gas) + (s.gas - settle(src.gas)) * decay
+    s.air = settle(src.air + 0.03 * c.sleepers) + (s.air - settle(src.air + 0.03 * c.sleepers)) * decay
+    const tempTarget = this.outdoor.temp + 5 + src.heat / (1 + ach / 2)
+    const rhTarget = Math.min(95, 55 + src.moisture / (1 + ach / 2) + 2 * c.sleepers)
+    const thermal = Math.exp(-h / 0.7)
+    s.temp = tempTarget + (s.temp - tempTarget) * thermal
+    s.rh = rhTarget + (s.rh - rhTarget) * thermal
+    s.t += dtMs
+    return {
+      t: s.t,
+      pm25: Math.max(0, Math.round(this.base.pm25 + s.smoke * LINES.pm25 + this.noise(3))),
+      gas: Math.round(mqAdcFor(1 + s.gas * (LINES.gasRise - 1), this.base.gas) + this.noise(4)),
+      air: Math.round(mqAdcFor(1 + s.air * (LINES.airRise - 1), this.base.air) + this.noise(4)),
+      temp: Math.round(s.temp * 10) / 10,
+      rh: Math.round(s.rh),
+      fan: c.fan,
+    }
+  }
+}

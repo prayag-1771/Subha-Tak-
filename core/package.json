@@ -1,0 +1,13 @@
+{
+  "name": "@subahtak/core",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Forecast engine, smoke-gas index, simulated room and messages shared by the cloud and the web app",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/forecast.test.ts"
+  }
+}
