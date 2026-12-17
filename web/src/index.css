@@ -3,10 +3,10 @@
 /* ── tokens: an instrument panel for one bedroom ─────────────────── */
 :root {
   color-scheme: dark;
-  --bg: #0a0e13;
-  --surface: #0f151c;
-  --surface-2: #141c25;
-  --border: #1d2733;
+  --bg: #05070d;
+  --surface: #0c111c;
+  --surface-2: #121a28;
+  --border: #1a2333;
   --border-strong: #2a3848;
   --text: #e8edf2;
   --muted: #8693a4;

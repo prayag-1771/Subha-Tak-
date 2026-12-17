@@ -23,7 +23,7 @@ const SERVICE_ROLE: Record<string, string> = {
 export function ServiceChip({ name }: { name: string }) {
   return (
     <span
-      className="micro inline-flex items-center gap-1 rounded-[4px] border border-line px-1.5 py-[1px] text-[0.625rem] leading-4 whitespace-nowrap text-muted"
+      className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] leading-4 whitespace-nowrap text-muted"
       title={SERVICE_ROLE[name] ?? name}
     >
       <Cloud size={10} aria-hidden />
@@ -36,11 +36,11 @@ export type Source = 'SENSOR' | 'SIM'
 export function SourceChip({ kind }: { kind: Source }) {
   return (
     <span
-      className="micro inline-flex items-center gap-1 rounded-[4px] border border-line px-1.5 py-[1px] text-[0.625rem] leading-4 text-muted"
+      className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted"
       title={kind === 'SENSOR' ? 'Measured by the room box' : 'From the simulated room (same pipeline as the box)'}
     >
       {kind === 'SENSOR' ? <Cpu size={10} className="text-accent" aria-hidden /> : <FlaskConical size={10} aria-hidden />}
-      {kind}
+      {kind === 'SENSOR' ? 'Sensor' : 'Simulated'}
     </span>
   )
 }
@@ -63,10 +63,15 @@ export function Card({
   bodyClass?: string
 }) {
   return (
-    <section className={clsx('relative min-w-0 rounded-card border border-line bg-surface', className)}>
+    <section
+      className={clsx(
+        'relative min-w-0 overflow-hidden rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.015] shadow-[0_30px_60px_-34px_rgba(0,0,0,0.9)] backdrop-blur-xl',
+        className,
+      )}
+    >
       {(title || service || source || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line px-4 py-2.5">
-          <h3 className="micro min-w-0 truncate text-muted">{title}</h3>
+        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-5 pt-4 pb-1">
+          <h3 className="min-w-0 truncate text-[0.95rem] font-semibold tracking-[-0.01em] text-ink">{title}</h3>
           <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {actions}
             {(Array.isArray(service) ? service : service ? [service] : []).map((s) => (
@@ -76,7 +81,7 @@ export function Card({
           </div>
         </header>
       )}
-      <div className={bodyClass ?? 'p-4'}>{children}</div>
+      <div className={bodyClass ?? 'p-5'}>{children}</div>
     </section>
   )
 }

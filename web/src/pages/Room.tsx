@@ -167,7 +167,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
         <Card title="Your room · live" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'} bodyClass="p-0">
           <Room3D
             height={300}
-            state={{ index: room.state?.index ?? 0, heater: c?.heater ?? room.heater, window: c?.window ?? 'unknown', fan: Boolean(c?.fan ?? room.state?.reading?.fan), hasFan: room.hasFan, sleepers: c?.sleepers }}
+            state={{ index: room.state?.index ?? 0, heater: c?.heater ?? room.heater, window: c?.window ?? 'unknown', fan: Boolean(c?.fan ?? room.state?.reading?.fan), hasFan: room.hasFan, sleepers: c?.sleepers, time: room.state?.t }}
           />
           <div className="flex items-baseline justify-between border-t border-line px-4 py-3">
             <span className="micro text-faint">Air now · 100 is the danger line</span>

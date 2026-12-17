@@ -26,11 +26,11 @@ export function LivePill({ room }: { room?: RoomView }) {
   const live = age !== undefined && age < 30
   return (
     <span
-      className="micro inline-flex items-center gap-1.5 rounded-full border border-line px-2 py-1 text-[0.625rem] whitespace-nowrap text-muted"
+      className="inline-flex items-center gap-1.5 rounded-full bg-black/30 px-3 py-1 text-[0.75rem] whitespace-nowrap text-muted backdrop-blur"
       title="Readings arrive through AWS IoT Core; the figure is how long ago the last one was scored."
     >
       <span className={clsx('h-1.5 w-1.5 rounded-full', live ? 'pulse-soft bg-ok' : 'bg-muted')} aria-hidden />
-      AWS IoT Core · us-east-1 · {age === undefined ? '—' : age < 60 ? `${age} s` : 'idle'}
+      Live from AWS · {age === undefined ? '—' : age < 60 ? `${age} s ago` : 'paused'}
     </span>
   )
 }
@@ -41,17 +41,17 @@ const PAGES = [
   ['/room/demo', 'Room phone'],
 ] as const
 
-export function TopBar({ room }: { room?: RoomView }) {
+export function TopBar({ room, overlay = false }: { room?: RoomView; overlay?: boolean }) {
   const path = window.location.pathname
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-bg/85 backdrop-blur">
+    <header className={overlay ? 'absolute inset-x-0 top-0 z-40' : 'sticky top-0 z-40 border-b border-white/[0.06] bg-bg/80 backdrop-blur-xl'}>
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-6 px-4 sm:px-6">
         <Logo />
         <nav className="hidden items-center gap-1 md:flex">
           {PAGES.map(([href, label]) => {
             const active = href === '/' ? path === '/' : path.startsWith(href.split('/demo')[0])
             return (
-              <a key={href} href={href} className={clsx('micro rounded-[4px] px-2.5 py-1.5', active ? 'bg-surface-2 text-ink' : 'text-muted hover:text-ink')}>
+              <a key={href} href={href} className={clsx('rounded-full px-3 py-1.5 text-[0.875rem]', active ? 'bg-white/10 text-ink' : 'text-muted hover:text-ink')}>
                 {label}
               </a>
             )
