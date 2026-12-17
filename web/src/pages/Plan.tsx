@@ -57,7 +57,7 @@ const NightPlot = memo(function NightPlot({ night, alt, onPick }: { night: Night
         margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
         onClick={(e) => {
           const t = Number((e as { activeLabel?: number }).activeLabel)
-          if (Number.isFinite(t)) onPick(Math.round((t - night.points[0].t) / MIN))
+          if (Number.isFinite(t) && t > 0) onPick(Math.round((t - night.points[0].t) / MIN))
         }}
       >
         <defs>
@@ -106,7 +106,8 @@ function Player({ plan, night, alt }: { plan: Plan; night: Night; alt?: { label:
     if (!playing) return
     let prev = performance.now()
     const tick = (now: number) => {
-      const step = ((now - prev) / 14_000) * last
+      // the first frame's timestamp can be earlier than the moment this effect ran
+      const step = (Math.max(0, now - prev) / 14_000) * last
       prev = now
       setCursor((c) => {
         const n = Math.min(c + step, last)
@@ -123,7 +124,7 @@ function Player({ plan, night, alt }: { plan: Plan; night: Night; alt?: { label:
     setCursor(minute)
   }, [])
 
-  const i = Math.min(Math.round(cursor), last)
+  const i = Math.max(0, Math.min(Math.round(cursor), last))
   const at = night.points[i]
   const heaterOnNow = plan.hours === null || at.t < night.points[0].t + plan.hours * HOUR
   const frac = i / last
