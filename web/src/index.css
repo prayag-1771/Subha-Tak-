@@ -1,53 +1,104 @@
 @import "tailwindcss";
 
 @theme {
-  --color-night: #0b1020;
-  --color-ink: #10183a;
-  --color-panel: #141d40;
-  --color-line: #263161;
-  --color-moon: #c9d4ff;
-  --color-ember: #f6b94a;
-  --color-danger: #ff5a5f;
-  --color-safe: #3ddc97;
-  --color-muted: #8f99c2;
+  --color-night: #070b1f;
+  --color-ink: #0d1330;
+  --color-cream: #f4f1ea;
+  --color-muted: #9aa3c7;
+  --color-faint: #5d6690;
+  --color-moon: #c7d2fe;
+  --color-sunrise: #ff9f43;
+  --color-sun: #ffcd6b;
+  --color-danger: #ff4d5e;
+  --color-safe: #34d399;
   --font-sans: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
-  --font-hindi: "Noto Sans Devanagari", "Inter", ui-sans-serif, sans-serif;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-hindi: "Tiro Devanagari Hindi", "Noto Sans Devanagari", serif;
 }
 
 html,
 body {
   background: var(--color-night);
-  color: #e8ecff;
+  color: var(--color-cream);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* night sky: deep indigo, a faint horizon glow, a few stars */
+.sky {
+  background:
+    radial-gradient(1px 1px at 8% 12%, #ffffffb0 50%, transparent),
+    radial-gradient(1px 1px at 22% 30%, #ffffff70 50%, transparent),
+    radial-gradient(1px 1px at 71% 8%, #ffffffa0 50%, transparent),
+    radial-gradient(1.2px 1.2px at 88% 22%, #ffffff90 50%, transparent),
+    radial-gradient(1px 1px at 55% 18%, #ffffff60 50%, transparent),
+    radial-gradient(90% 55% at 50% 115%, #3a1f4a 0%, transparent 60%),
+    linear-gradient(180deg, #070b1f 0%, #0b1236 55%, #141a44 100%);
+  background-attachment: fixed;
+}
+.sky-danger {
+  background:
+    radial-gradient(70% 50% at 50% 40%, #5c0f1f 0%, transparent 70%),
+    linear-gradient(180deg, #1a0510 0%, #2a0716 100%);
+}
+
+/* surfaces: quiet glass, no heavy borders */
+.surface {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.03));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.07),
+    0 20px 40px -24px rgb(0 0 0 / 0.6);
+  border-radius: 1.25rem;
 }
 
 .hindi {
   font-family: var(--font-hindi);
-  line-height: 1.55;
+  line-height: 1.45;
+}
+.display {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  letter-spacing: -0.015em;
+}
+.eyebrow {
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
-@keyframes pulse-danger {
+@keyframes breathe {
   0%,
   100% {
-    background-color: #3a0d18;
+    opacity: 0.55;
+    transform: scale(1);
   }
   50% {
-    background-color: #7a1424;
+    opacity: 1;
+    transform: scale(1.06);
   }
 }
-.alarm-bg {
-  animation: pulse-danger 1s ease-in-out infinite;
+.breathe {
+  animation: breathe 3.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
-/* a night sky behind every page */
-.night-sky {
-  background:
-    radial-gradient(1px 1px at 12% 18%, #c9d4ff 60%, transparent),
-    radial-gradient(1px 1px at 78% 9%, #c9d4ff 60%, transparent),
-    radial-gradient(1.5px 1.5px at 62% 32%, #c9d4ff 60%, transparent),
-    radial-gradient(1px 1px at 34% 6%, #c9d4ff 60%, transparent),
-    radial-gradient(1px 1px at 90% 40%, #c9d4ff 60%, transparent),
-    radial-gradient(120% 70% at 50% -10%, #1b2660 0%, #0b1020 60%);
+@keyframes ring-out {
+  from {
+    transform: scale(0.85);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.ring-out {
+  animation: ring-out 1.6s ease-out infinite;
 }
 
 @keyframes spin {
@@ -55,70 +106,14 @@ body {
     transform: rotate(360deg);
   }
 }
-.fan-spin {
-  animation: spin 0.6s linear infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-@keyframes flow {
-  from {
-    stroke-dashoffset: 60;
-    opacity: 0;
-  }
-  30% {
-    opacity: 0.8;
-  }
-  to {
-    stroke-dashoffset: 0;
-    opacity: 0;
-  }
-}
-.air-flow {
-  stroke-dasharray: 18 12;
-  animation: flow 2.2s linear infinite;
-}
-
-@keyframes rise {
-  from {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  40% {
-    opacity: 1;
-  }
-  to {
-    transform: translateY(-26px);
-    opacity: 0;
-  }
-}
-.wisp {
-  animation: rise 2.6s ease-out infinite;
-}
-
-@keyframes glow {
-  0%,
-  100% {
-    opacity: 0.75;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.heater-glow {
-  animation: glow 2.4s ease-in-out infinite;
-}
-.danger-flash {
-  animation: glow 1s ease-in-out infinite;
+.spin {
+  animation: spin 0.7s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fan-spin,
-  .air-flow,
-  .wisp,
-  .heater-glow,
-  .danger-flash,
-  .alarm-bg {
+  .breathe,
+  .ring-out,
+  .spin {
     animation: none;
   }
 }

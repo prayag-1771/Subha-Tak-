@@ -7,6 +7,7 @@ import { ddb, env, getRoom, log, patchRoom, publish, recentReadings, type Room }
 
 const FRAME_SIM_MS = 30_000
 const RUN_MS = 54_000
+const IDLE_MS = 20 * 60_000
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 const istHour = (t: number) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t)))
@@ -55,11 +56,18 @@ async function takeLease(roomId: string): Promise<boolean> {
 async function nextNight(room: Room, now: number) {
   const sim = room.sim!
   const rows = await recentReadings(room.roomId, sim.nightStartedAt, 5000, now)
-  let peak = 0
-  rows.forEach((r, i) => {
-    if (r.index > rows[peak].index) peak = i
-  })
-  const learned = learnAirChanges(rows.slice(0, peak + 1).map((r) => ({ t: r.t, v: r.index })))
+  // learn only from the first clean build-up: stop at the danger line, or as soon as the curve turns
+  // (a window opened, the fan came on), because after that the room is no longer breathing as it does sealed
+  let end = rows.length
+  let top = 0
+  for (let i = 0; i < rows.length; i++) {
+    top = Math.max(top, rows[i].index)
+    if (rows[i].index >= 100 || (top > 20 && rows[i].index < 0.9 * top)) {
+      end = i
+      break
+    }
+  }
+  const learned = learnAirChanges(rows.slice(0, end).map((r) => ({ t: r.t, v: r.index })))
   if (learned) {
     await patchRoom(room.roomId, {
       knownAirChanges: learned.airChangesPerHour,
@@ -88,6 +96,8 @@ export async function handler(): Promise<void> {
   const roomId = 'demo'
   let room = await getRoom(roomId)
   if (!room?.sim?.running) return
+  // nobody has looked at the demo for a while: let the night wait (saves credits); a page view wakes it
+  if (Date.now() - (room.viewedAt ?? 0) > IDLE_MS) return log('sim-idle', { lastViewed: room.viewedAt ?? null })
   if (!(await takeLease(roomId))) return log('sim-skipped', { reason: 'another run is playing the night' })
   room = (await getRoom(roomId))!
   const night = room.sim!.epoch

@@ -61,6 +61,8 @@ export interface Room {
   }
   /** Step Functions task token while the alert chain waits for someone to respond (written by notify only). */
   waiting?: { token: string; step: string; since: number; incidentId: string }
+  /** Last time a page looked at this room (the simulated room only plays while someone is watching). */
+  viewedAt?: number
   /** Set by the alert chain when it closes an incident; ingest reads it to end the incident (avoids a write race). */
   closedIncidentId?: string
   /** The last thing the room's phone should say or show; the room page polls it. */

@@ -57,7 +57,11 @@ export async function handler(event: APIGatewayProxyEventV2) {
 
   if (method === 'GET') {
     if (!room) return json(404, { error: 'room not found' })
-    if (action === '') return json(200, publicRoom(room, admin))
+    if (action === '') {
+      // keep the simulated night playing while someone is watching (one write a minute at most)
+      if (room.kind === 'sim' && Date.now() - (room.viewedAt ?? 0) > 60_000) await patchRoom(roomId, { viewedAt: Date.now() })
+      return json(200, publicRoom(room, admin))
+    }
     if (action === 'readings') {
       const minutes = Math.min(Number(event.queryStringParameters?.minutes ?? 120), 12 * 60)
       const until = room.state?.t ?? Date.now()
