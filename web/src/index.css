@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --color-night: #0b1020;
+  --color-ink: #10183a;
+  --color-panel: #141d40;
+  --color-line: #263161;
+  --color-moon: #c9d4ff;
+  --color-ember: #f6b94a;
+  --color-danger: #ff5a5f;
+  --color-safe: #3ddc97;
+  --color-muted: #8f99c2;
+  --font-sans: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-hindi: "Noto Sans Devanagari", "Inter", ui-sans-serif, sans-serif;
+}
+
+html,
+body {
+  background: var(--color-night);
+  color: #e8ecff;
+  -webkit-font-smoothing: antialiased;
+}
+
+.hindi {
+  font-family: var(--font-hindi);
+  line-height: 1.55;
+}
+
+@keyframes pulse-danger {
+  0%,
+  100% {
+    background-color: #3a0d18;
+  }
+  50% {
+    background-color: #7a1424;
+  }
+}
+.alarm-bg {
+  animation: pulse-danger 1s ease-in-out infinite;
+}

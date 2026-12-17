@@ -16,7 +16,8 @@ function publicRoom(room: Room, admin: boolean) {
     ...rest,
     contacts: (contacts ?? []).map((c) => ({ name: c.name, role: c.role })),
     waiting: waiting ? { step: waiting.step, since: waiting.since } : undefined,
-    linkCode: admin ? linkCode : undefined,
+    // the demo room's code is public so anyone can try the Telegram alerts; a real room's needs the PIN
+    linkCode: admin || room.kind === 'sim' ? linkCode : undefined,
   }
 }
 
