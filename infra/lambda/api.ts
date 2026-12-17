@@ -1,0 +1,164 @@
+// HTTP API for the two web pages (the phone in the room and the family's dashboard) and for setup.
+// Reads are open; setup, calibration and experiment routes need the admin PIN kept in SSM.
+import { QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import type { APIGatewayProxyEventV2 } from 'aws-lambda'
+import { DEFAULT_BASELINE, DEFAULT_CONTROLS, learnAirChanges, type RoomControls } from '../../core/src/index.ts'
+import { acknowledge } from './ack.ts'
+import { ddb, env, getRoom, json, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
+import { param } from './voice.ts'
+import { tenPmIst } from './simulator.ts'
+
+const MIN = 60_000
+
+function publicRoom(room: Room, admin: boolean) {
+  const { contacts, waiting, calibration, closedIncidentId, linkCode, ...rest } = room
+  return {
+    ...rest,
+    contacts: (contacts ?? []).map((c) => ({ name: c.name, role: c.role })),
+    waiting: waiting ? { step: waiting.step, since: waiting.since } : undefined,
+    linkCode: admin ? linkCode : undefined,
+  }
+}
+
+/** Update fields inside `sim` one by one, so the simulator's own writes to sim.levels are never overwritten. */
+async function setSim(roomId: string, fields: Record<string, unknown>) {
+  const keys = Object.keys(fields)
+  if (!keys.length) return
+  await ddb.send(
+    new UpdateCommand({
+      TableName: env.rooms,
+      Key: { roomId },
+      UpdateExpression: `SET ${keys.map((_, i) => `sim.#f${i} = :v${i}`).join(', ')}`,
+      ExpressionAttributeNames: Object.fromEntries(keys.map((k, i) => [`#f${i}`, k])),
+      ExpressionAttributeValues: Object.fromEntries(keys.map((k, i) => [`:v${i}`, fields[k]])),
+    }),
+  )
+}
+
+async function query(table: string, roomId: string, limit: number) {
+  const r = await ddb.send(
+    new QueryCommand({ TableName: table, KeyConditionExpression: 'roomId = :r', ExpressionAttributeValues: { ':r': roomId }, ScanIndexForward: false, Limit: limit }),
+  )
+  return r.Items ?? []
+}
+
+export async function handler(event: APIGatewayProxyEventV2) {
+  const method = event.requestContext.http.method
+  const parts = event.rawPath.split('/').filter(Boolean) // rooms/{id}/...
+  if (method === 'OPTIONS') return json(204, {})
+  if (parts[0] !== 'rooms' || !parts[1] || !/^[a-z0-9-]{1,32}$/.test(parts[1])) return json(404, { error: 'not found' })
+  const roomId = parts[1]
+  const action = parts.slice(2).join('/')
+  const body = event.body ? JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : event.body) : {}
+  const pin = await param('/subahtak/admin-pin', true)
+  const admin = Boolean(pin) && event.headers?.['x-admin-pin'] === pin
+  const room = await getRoom(roomId)
+
+  if (method === 'GET') {
+    if (!room) return json(404, { error: 'room not found' })
+    if (action === '') return json(200, publicRoom(room, admin))
+    if (action === 'readings') {
+      const minutes = Math.min(Number(event.queryStringParameters?.minutes ?? 120), 12 * 60)
+      const until = room.state?.t ?? Date.now()
+      const rows = await recentReadings(roomId, until - minutes * MIN, 3000)
+      return json(200, rows.map(({ t, index, driver, pm25, gas, air, temp, rh, fan }) => ({ t, index, driver, pm25, gas, air, temp, rh, fan })))
+    }
+    if (action === 'incidents') return json(200, await query(env.incidents, roomId, 10))
+    if (action === 'validation') return json(200, await query(env.validation, roomId, 50))
+    return json(404, { error: 'not found' })
+  }
+
+  if (method !== 'POST') return json(405, { error: 'method not allowed' })
+
+  // ── open to anyone with the room link ──
+  if (action === 'ack') return json(200, { released: await acknowledge(roomId, String(body.by ?? 'room')) })
+  if (action === 'controls') {
+    if (room?.kind !== 'sim' || !room.sim) return json(400, { error: 'controls only apply to the simulated room' })
+    const allowed: Partial<RoomControls> = {}
+    if (['closed', 'crack', 'open'].includes(body.window)) allowed.window = body.window
+    if (['closed', 'ajar'].includes(body.door)) allowed.door = body.door
+    if (['gas-heater', 'angithi', 'off'].includes(body.heater)) allowed.heater = body.heater
+    if (typeof body.fan === 'boolean') allowed.fan = body.fan
+    const controls = { ...room.sim.controls, ...allowed }
+    await setSim(roomId, { controls })
+    if (typeof body.hasFan === 'boolean') await patchRoom(roomId, { hasFan: body.hasFan })
+    return json(200, { controls })
+  }
+
+  // ── setup and experiments need the admin PIN ──
+  if (!admin) return json(403, { error: 'admin PIN required' })
+
+  if (action === 'setup') {
+    const kind = body.kind === 'sim' ? 'sim' : 'device'
+    const now = Date.now()
+    const keep = room && !body.reset
+    const next: Room = {
+      roomId,
+      kind,
+      name: String(body.name ?? room?.name ?? 'Sunita ji ka kamra'),
+      person: String(body.person ?? room?.person ?? 'Sunita ji'),
+      heater: ['gas-heater', 'angithi'].includes(body.heater) ? body.heater : (room?.heater ?? 'gas-heater'),
+      hasFan: typeof body.hasFan === 'boolean' ? body.hasFan : (room?.hasFan ?? true),
+      linkCode: room?.linkCode ?? newLinkCode(),
+      contacts: room?.contacts ?? [],
+      baseline: kind === 'sim' ? DEFAULT_BASELINE : keep ? room?.baseline : undefined,
+      knownAirChanges: keep ? room?.knownAirChanges : undefined,
+      learned: keep ? room?.learned : undefined,
+    }
+    if (kind === 'sim') {
+      const start = tenPmIst(now)
+      next.sim = {
+        running: body.running !== false,
+        speed: Math.min(Math.max(Number(body.speed ?? 20), 1), 60),
+        night: 1,
+        nightStartedAt: start,
+        controls: { ...DEFAULT_CONTROLS, heater: next.heater },
+        levels: { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55 },
+      }
+    }
+    await putRoom(next)
+    return json(200, publicRoom(next, true))
+  }
+  if (!room) return json(404, { error: 'room not found' })
+
+  if (action === 'sim') {
+    if (!room.sim) return json(400, { error: 'not a simulated room' })
+    const change: Record<string, unknown> = {}
+    if (body.action === 'pause') change.running = false
+    if (body.action === 'start') change.running = true
+    if (body.speed) change.speed = Math.min(Math.max(Number(body.speed), 1), 60)
+    await setSim(roomId, change)
+    return json(200, { ...room.sim, ...change })
+  }
+  if (action === 'calibrate') {
+    // the next ten readings, taken in clean air, become this box's baseline
+    await patchRoom(roomId, { baseline: undefined, calibration: [] })
+    return json(200, { calibrating: true })
+  }
+  if (action === 'learn') {
+    const from = Number(body.from)
+    const to = Number(body.to ?? room.state?.t ?? Date.now())
+    const rows = (await recentReadings(roomId, from, 5000)).filter((r) => r.t <= to)
+    const learned = learnAirChanges(
+      rows.map((r) => ({ t: r.t, v: r.index })),
+      { minMinutes: Number(body.minMinutes ?? 10) },
+    )
+    if (!learned) return json(422, { error: 'that stretch does not pin the room down (needs a long, clean curve)' })
+    await patchRoom(roomId, { knownAirChanges: learned.airChangesPerHour, learned: { at: Date.now(), r2: learned.r2, minutes: learned.minutes, source: 'calibration run' } })
+    return json(200, learned)
+  }
+  if (action === 'forget') {
+    await patchRoom(roomId, { knownAirChanges: undefined, learned: undefined })
+    return json(200, { forgotten: true })
+  }
+  if (action === 'validation/start') {
+    const validation = { active: true, runId: new Date().toISOString(), startedAt: room.state?.t ?? Date.now() }
+    await patchRoom(roomId, { validation })
+    return json(200, validation)
+  }
+  if (action === 'validation/stop') {
+    await patchRoom(roomId, { validation: room.validation ? { ...room.validation, active: false } : undefined })
+    return json(200, { stopped: true })
+  }
+  return json(404, { error: 'not found' })
+}

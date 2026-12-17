@@ -1,0 +1,81 @@
+// The always-on demo room. Once a minute EventBridge starts this function; it plays the next stretch
+// of a winter night at `speed`× and publishes each reading to AWS IoT Core on the same topic a real
+// box uses, so the simulated room goes through exactly the same rule, forecast and alert chain.
+import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { DEFAULT_BASELINE, DEFAULT_CONTROLS, RoomSim, learnAirChanges } from '../../core/src/index.ts'
+import { ddb, env, getRoom, log, patchRoom, publish, recentReadings, type Room } from './shared.ts'
+
+const FRAME_SIM_MS = 30_000
+const RUN_MS = 54_000
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+const istHour = (t: number) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hourCycle: 'h23' }).format(new Date(t)))
+
+/** 10 PM IST on the evening of the given instant's IST date. */
+export function tenPmIst(t: number): number {
+  const ist = new Date(t + 5.5 * 3_600_000)
+  return Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), 22, 0) - 5.5 * 3_600_000
+}
+
+async function saveLevels(roomId: string, levels: NonNullable<Room['sim']>['levels']) {
+  await ddb.send(
+    new UpdateCommand({ TableName: env.rooms, Key: { roomId }, UpdateExpression: 'SET sim.levels = :l', ExpressionAttributeValues: { ':l': levels } }),
+  )
+}
+
+/** Morning: learn the room from last night's sealed build-up, then set the room up for the next night. */
+async function nextNight(room: Room, now: number) {
+  const sim = room.sim!
+  const rows = await recentReadings(room.roomId, sim.nightStartedAt)
+  let peak = 0
+  rows.forEach((r, i) => {
+    if (r.index > rows[peak].index) peak = i
+  })
+  const learned = learnAirChanges(rows.slice(0, peak + 1).map((r) => ({ t: r.t, v: r.index })))
+  if (learned) {
+    await patchRoom(room.roomId, {
+      knownAirChanges: learned.airChangesPerHour,
+      learned: { at: Date.now(), r2: learned.r2, minutes: learned.minutes, source: `night ${sim.night}` },
+    })
+    log('learned', { roomId: room.roomId, ...learned })
+  }
+  const start = tenPmIst(now)
+  await ddb.send(
+    new UpdateCommand({
+      TableName: env.rooms,
+      Key: { roomId: room.roomId },
+      UpdateExpression: 'SET sim.night = :n, sim.nightStartedAt = :s, sim.controls = :c, sim.levels = :l',
+      ExpressionAttributeValues: {
+        ':n': sim.night + 1,
+        ':s': start,
+        ':c': { ...DEFAULT_CONTROLS, heater: sim.controls.heater === 'off' ? DEFAULT_CONTROLS.heater : sim.controls.heater },
+        ':l': { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55 },
+      },
+    }),
+  )
+}
+
+export async function handler(): Promise<void> {
+  const roomId = 'demo'
+  let room = await getRoom(roomId)
+  if (!room?.sim?.running) return
+  const sim = new RoomSim(room.sim.levels.t, room.baseline ?? DEFAULT_BASELINE, Date.now() & 0xffff)
+  sim.state = { ...room.sim.levels }
+  const end = Date.now() + RUN_MS
+  for (let i = 0; Date.now() < end; i++) {
+    if (i > 0 && i % 6 === 0) {
+      room = await getRoom(roomId)
+      if (!room?.sim?.running) break
+    }
+    const s = room!.sim!
+    const reading = sim.step(FRAME_SIM_MS, s.controls)
+    await publish(`subahtak/${roomId}/telemetry`, reading)
+    const hour = istHour(reading.t)
+    if (hour >= 7 && hour < 12 && reading.t - s.nightStartedAt > 3 * 3_600_000) {
+      await nextNight(room!, reading.t)
+      return
+    }
+    await sleep(FRAME_SIM_MS / Math.max(1, s.speed))
+  }
+  await saveLevels(roomId, { ...sim.state })
+}
