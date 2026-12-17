@@ -1,8 +1,9 @@
 // The family's view (for the son or daughter in another city): tonight's forecast, how the room
 // breathes, the alert chain as it happens, and how close past forecasts came to reality.
 import { clockEn, clockHi } from '../../../core/src/index.ts'
-import { config, get, usePoll, type Incident, type ReadingRow, type RoomView, type ValidationRun } from '../api.ts'
+import { config, get, usePoll, type Incident, type ReadingRow, type RoomView, type SensorCheck, type ValidationRun } from '../api.ts'
 import { NightChart } from '../Chart.tsx'
+import { Experiments } from '../Experiments.tsx'
 import { Card, Label, Meter, STATUS, duration } from '../ui.tsx'
 
 const STEP: Record<string, string> = {
@@ -124,6 +125,33 @@ function Timeline({ incident }: { incident?: Incident }) {
   )
 }
 
+function SensorChecks({ checks }: { checks: SensorCheck[] }) {
+  if (!checks.length) return <p className="text-sm text-muted">No sensor checks yet: put the box next to a reference monitor and compare PM2.5.</p>
+  const abs = checks.map((c) => Math.abs(c.differencePct)).sort((a, b) => a - b)
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="text-white">
+        Median difference <b>{abs[abs.length >> 1]}%</b> over {checks.length} check{checks.length === 1 ? '' : 's'}
+        <Label kind="measured" />
+      </p>
+      <ul className="space-y-1">
+        {checks.map((c) => (
+          <li key={c.runId} className="flex flex-wrap justify-between gap-2 border-t border-line pt-1">
+            <span className="text-muted">{c.source}</span>
+            <span>
+              ours {c.oursPm25} vs {c.referencePm25} µg/m³{' '}
+              <b className={Math.abs(c.differencePct) <= 20 ? 'text-safe' : 'text-ember'}>
+                ({c.differencePct > 0 ? '+' : ''}
+                {c.differencePct}%)
+              </b>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function Validation({ runs }: { runs: ValidationRun[] }) {
   const done = runs.filter((r) => r.errorMin !== null)
   if (!runs.length) return <p className="text-sm text-muted">No test runs yet. Each run locks the bedtime forecast, then waits for the real crossing.</p>
@@ -195,11 +223,14 @@ export function FamilyPage({ roomId }: { roomId: string }) {
   const { data: room } = usePoll(() => get<RoomView>(`/rooms/${roomId}`), 3000, roomId)
   const { data: rows } = usePoll(() => get<ReadingRow[]>(`/rooms/${roomId}/readings?minutes=180`), 6000, roomId)
   const { data: incidents } = usePoll(() => get<Incident[]>(`/rooms/${roomId}/incidents`), 5000, roomId)
-  const { data: runs } = usePoll(() => get<ValidationRun[]>(`/rooms/${roomId}/validation`), 20_000, roomId)
+  const { data: results, refresh: reloadResults } = usePoll(() => get<(ValidationRun | SensorCheck)[]>(`/rooms/${roomId}/validation`), 20_000, roomId)
+  const admin = new URLSearchParams(window.location.search).has('admin')
 
   if (!room) return <div className="grid min-h-dvh place-items-center text-muted">Loading…</div>
   const now = room.state?.t ?? Date.now()
   const latest = incidents?.[0]
+  const runs = (results ?? []).filter((r): r is ValidationRun => r.type !== 'sensor')
+  const checks = (results ?? []).filter((r): r is SensorCheck => r.type === 'sensor')
 
   return (
     <main className="mx-auto max-w-5xl space-y-4 px-4 py-6">
@@ -252,9 +283,16 @@ export function FamilyPage({ roomId }: { roomId: string }) {
         </Card>
       </div>
 
-      <Card title="Forecast vs reality" aside="sealed-box test runs">
-        <Validation runs={runs ?? []} />
-      </Card>
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <Card title="Forecast vs reality" aside="sealed-box test runs">
+          <Validation runs={runs} />
+        </Card>
+        <Card title="Sensor vs reference" aside="dust sensor accuracy">
+          <SensorChecks checks={checks} />
+        </Card>
+      </div>
+
+      {admin && <Experiments room={room} runs={runs} onChange={reloadResults} />}
 
       <p className="pb-6 text-xs text-muted">
         The Smoke-Gas Index compares each sensor with this room's own clean air. It estimates how much combustion gas and smoke have built up; it does not measure carbon

@@ -23,6 +23,7 @@ export interface RoomView {
   }
   episode?: { startedAt: number; warnedAt?: number; warnedFor?: number; safeAt?: number; incidentId?: string }
   waiting?: { step: string; since: number }
+  validation?: { active: boolean; runId: string; startedAt: number; forecastMadeAt?: number; forecastAt?: number; window?: [number, number] }
   lastMessage?: { id: string; kind: string; hi: string; en: string; audioUrl?: string; at: number; alarm: boolean; by?: string }
   sim?: { running: boolean; speed: number; night: number; nightStartedAt: number; controls: RoomControls }
 }
@@ -50,7 +51,19 @@ export interface Incident {
   steps: { at: number; step: string; sent?: number; fan?: boolean; by?: string }[]
 }
 
+export interface SensorCheck {
+  runId: string
+  type: 'sensor'
+  at: number
+  oursPm25: number
+  referencePm25: number
+  differencePct: number
+  source: string
+  samples: number
+}
+
 export interface ValidationRun {
+  type?: undefined
   runId: string
   startedAt: number
   forecastMadeAt?: number
@@ -83,11 +96,16 @@ export async function get<T>(path: string): Promise<T> {
   return r.json()
 }
 
-export async function post<T>(path: string, body: unknown = {}): Promise<T> {
+export async function post<T>(path: string, body: unknown = {}, pin?: string): Promise<T> {
   const { apiUrl } = await config()
-  const r = await fetch(`${apiUrl}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-  if (!r.ok) throw new Error(`${r.status}`)
-  return r.json()
+  const r = await fetch(`${apiUrl}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(pin ? { 'x-admin-pin': pin } : {}) },
+    body: JSON.stringify(body),
+  })
+  const data = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error((data as { error?: string }).error ?? `${r.status}`)
+  return data as T
 }
 
 /** Poll an endpoint; keeps the last good value through a failed request. */

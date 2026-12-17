@@ -1,6 +1,6 @@
 // HTTP API for the two web pages (the phone in the room and the family's dashboard) and for setup.
 // Reads are open; setup, calibration and experiment routes need the admin PIN kept in SSM.
-import { QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { DEFAULT_BASELINE, DEFAULT_CONTROLS, learnAirChanges, type RoomControls } from '../../core/src/index.ts'
 import { acknowledge } from './ack.ts'
@@ -156,6 +156,30 @@ export async function handler(event: APIGatewayProxyEventV2) {
     const validation = { active: true, runId: new Date().toISOString(), startedAt: room.state?.t ?? Date.now() }
     await patchRoom(roomId, { validation })
     return json(200, validation)
+  }
+  if (action === 'sensor-check') {
+    // independent check of the dust sensor: our median PM2.5 over the last 3 minutes next to a
+    // reference reading taken at the same time (a government station, or a calibrated monitor)
+    const reference = Number(body.referencePm25)
+    if (!(reference > 0)) return json(400, { error: 'referencePm25 must be a positive number' })
+    const until = room.state?.t ?? Date.now()
+    const rows = await recentReadings(roomId, until - 3 * MIN)
+    if (rows.length < 5) return json(422, { error: 'need at least 5 readings from the last 3 minutes' })
+    const sorted = rows.map((r) => r.pm25).sort((a, b) => a - b)
+    const ours = sorted[sorted.length >> 1]
+    const item = {
+      roomId,
+      runId: `check#${new Date().toISOString()}`,
+      type: 'sensor',
+      at: until,
+      oursPm25: ours,
+      referencePm25: reference,
+      differencePct: Math.round(((ours - reference) / reference) * 1000) / 10,
+      source: String(body.source ?? 'reference monitor').slice(0, 80),
+      samples: rows.length,
+    }
+    await ddb.send(new PutCommand({ TableName: env.validation, Item: item }))
+    return json(200, item)
   }
   if (action === 'validation/stop') {
     await patchRoom(roomId, { validation: room.validation ? { ...room.validation, active: false } : undefined })

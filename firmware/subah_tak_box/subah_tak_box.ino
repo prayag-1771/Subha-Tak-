@@ -1,0 +1,145 @@
+// Subah Tak room box: Arduino Mega 2560
+//
+// Reads the room every 2 s and prints one JSON line on USB serial (115200 baud) for the bridge,
+// which forwards it to AWS IoT Core. Takes commands back on the same line:
+//   F1 / F0        exhaust fan on / off (from the cloud alert chain)
+//   L<text>        second LCD line (the forecast or alert, max 16 characters)
+//
+// Works without the internet too: the box keeps its own clean-air baseline and, if the air crosses
+// the danger line while no command arrives, switches the fan on by itself and shows a warning.
+//
+// Wiring (unchanged kit): DHT11 D8 · MQ-2 AO→A0 · MQ-135 AO→A1 (move each jumper from DO to AO)
+// PMS7003 TX→D11, RX←D12 · LCD RS,EN,D4..D7 = 2,3,4,5,6,7 · relays active-low: fan D26,
+// ozone D53 and D51 (held OFF: Subah Tak never runs ozone generators).
+
+#include <SoftwareSerial.h>
+#include <LiquidCrystal.h>
+#include <DHT.h>
+
+const uint8_t PIN_DHT = 8, PIN_GAS = A0, PIN_AIR = A1, PIN_FAN = 26, PIN_OZONE_1 = 53, PIN_OZONE_2 = 51;
+const unsigned long PERIOD_MS = 2000, WARMUP_MS = 120000UL;
+
+DHT dht(PIN_DHT, DHT11);
+SoftwareSerial pms(11, 12);
+LiquidCrystal lcd(2, 3, 4, 5, 6, 7);
+
+struct Pm { uint16_t pm1, pm25, pm10; bool fresh; } pm = {0, 0, 0, false};
+
+// local safety net: same lines as the cloud's Smoke-Gas Index
+const float LINE_PM25 = 250.0, LINE_GAS = 2.5, LINE_AIR = 2.0;
+float baseGas = 0, baseAir = 0, basePm = 0;
+uint16_t baseCount = 0;
+bool cloudFan = false, localDanger = false;
+unsigned long lastSend = 0, clearSince = 0;
+char line2[17] = "Subah Tak";
+
+// PMS7003 frame: 0x42 0x4D, length (28), 13 data words, checksum; the "atmospheric" PM values are words 4..6
+bool readPms() {
+  static uint8_t buf[32];
+  static uint8_t n = 0;
+  while (pms.available()) {
+    uint8_t b = pms.read();
+    if (n == 0 && b != 0x42) continue;
+    if (n == 1 && b != 0x4D) { n = 0; continue; }
+    buf[n++] = b;
+    if (n == 32) {
+      n = 0;
+      uint16_t sum = 0;
+      for (uint8_t i = 0; i < 30; i++) sum += buf[i];
+      if (sum != ((buf[30] << 8) | buf[31])) continue;
+      pm.pm1 = (buf[10] << 8) | buf[11];
+      pm.pm25 = (buf[12] << 8) | buf[13];
+      pm.pm10 = (buf[14] << 8) | buf[15];
+      pm.fresh = true;
+      return true;
+    }
+  }
+  return false;
+}
+
+int averaged(uint8_t pin) {
+  long s = 0;
+  for (uint8_t i = 0; i < 16; i++) { s += analogRead(pin); delay(2); }
+  return s / 16;
+}
+
+// how far an MQ sensor's resistance fell since clean air (baseline / now), as in core/src/risk.ts
+float mqRise(int adc, float base) {
+  if (base <= 0) return 1;
+  float a = constrain(adc, 1, 1022), b = constrain(base, 1, 1022);
+  return (1023.0 / b - 1.0) / (1023.0 / a - 1.0);
+}
+
+void setFan() {
+  bool on = cloudFan || localDanger;
+  digitalWrite(PIN_FAN, on ? LOW : HIGH);
+}
+
+void handleCommand(String cmd) {
+  cmd.trim();
+  if (cmd == "F1") cloudFan = true;
+  else if (cmd == "F0") cloudFan = false;
+  else if (cmd.startsWith("L")) {
+    cmd.substring(1, 17).toCharArray(line2, sizeof(line2));
+  }
+  setFan();
+}
+
+void setup() {
+  const uint8_t relays[] = {PIN_FAN, PIN_OZONE_1, PIN_OZONE_2};
+  for (uint8_t i = 0; i < 3; i++) { pinMode(relays[i], OUTPUT); digitalWrite(relays[i], HIGH); } // all off
+  Serial.begin(115200);
+  pms.begin(9600);
+  dht.begin();
+  lcd.begin(16, 2);
+  lcd.print("Subah Tak");
+  lcd.setCursor(0, 1);
+  lcd.print("Garam ho raha...");
+}
+
+void loop() {
+  readPms();
+  if (Serial.available()) handleCommand(Serial.readStringUntil('\n'));
+  if (millis() - lastSend < PERIOD_MS) return;
+  lastSend = millis();
+
+  int gas = averaged(PIN_GAS), air = averaged(PIN_AIR);
+  float t = dht.readTemperature(), h = dht.readHumidity();
+
+  // clean-air baseline: running mean of the first readings after the MQ heaters warm up
+  if (millis() > WARMUP_MS && baseCount < 30 && pm.fresh) {
+    baseCount++;
+    baseGas += (gas - baseGas) / baseCount;
+    baseAir += (air - baseAir) / baseCount;
+    basePm += (pm.pm25 - basePm) / baseCount;
+  }
+  if (baseCount >= 30) {
+    float level = max(max((pm.pm25 - basePm) / LINE_PM25, (mqRise(gas, baseGas) - 1) / (LINE_GAS - 1)), (mqRise(air, baseAir) - 1) / (LINE_AIR - 1));
+    if (level >= 1.0) { localDanger = true; clearSince = 0; }
+    else if (localDanger && level < 0.5) {
+      if (!clearSince) clearSince = millis();
+      if (millis() - clearSince > 120000UL) localDanger = false;
+    }
+  }
+  setFan();
+
+  Serial.print(F("{\"pm1\":")); Serial.print(pm.pm1);
+  Serial.print(F(",\"pm25\":")); Serial.print(pm.pm25);
+  Serial.print(F(",\"pm10\":")); Serial.print(pm.pm10);
+  Serial.print(F(",\"gas\":")); Serial.print(gas);
+  Serial.print(F(",\"air\":")); Serial.print(air);
+  Serial.print(F(",\"temp\":")); Serial.print(isnan(t) ? -99 : t, 1);
+  Serial.print(F(",\"rh\":")); Serial.print(isnan(h) ? -1 : h, 0);
+  Serial.print(F(",\"fan\":")); Serial.print((cloudFan || localDanger) ? 1 : 0);
+  Serial.print(F(",\"localDanger\":")); Serial.print(localDanger ? 1 : 0);
+  Serial.print(F(",\"warm\":")); Serial.print(baseCount >= 30 ? 1 : 0);
+  Serial.println(F("}"));
+
+  lcd.clear();
+  lcd.print(F("PM2.5 ")); lcd.print(pm.pm25);
+  lcd.print((cloudFan || localDanger) ? F(" FAN") : F(""));
+  lcd.setCursor(0, 1);
+  if (localDanger) lcd.print(F("KHATRA! KHIDKI!"));
+  else if (baseCount < 30) lcd.print(F("Garam ho raha..."));
+  else lcd.print(line2);
+}

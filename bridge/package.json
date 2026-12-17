@@ -1,0 +1,15 @@
+{
+  "name": "@subahtak/bridge",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Forwards the room box's readings from USB serial to AWS IoT Core and brings commands back",
+  "scripts": {
+    "start": "node bridge.mjs"
+  },
+  "dependencies": {
+    "@serialport/parser-readline": "^13.0.0",
+    "mqtt": "^5.18.0",
+    "serialport": "^13.0.0"
+  }
+}
