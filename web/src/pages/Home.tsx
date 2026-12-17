@@ -5,8 +5,7 @@ import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { clockEn } from '../../../core/src/index.ts'
 import { get, usePoll, type RoomView } from '../api.ts'
-import { Room3D } from '../Room3DLazy.tsx'
-import { TopBar } from '../TopBar.tsx'
+import { Hero, Rise, Words } from '../Hero.tsx'
 import { StatusPill } from '../ui.tsx'
 
 const FACTS = [
@@ -51,70 +50,62 @@ export function Home() {
   const { data: demo } = usePoll(() => get<RoomView>('/rooms/demo'), 4000)
   const f = demo?.state?.forecast
   const t = demo?.state?.t ?? Date.now()
-  const danger = f?.status === 'danger-soon' || f?.status === 'danger-now'
-  const glow = f?.status === 'danger-now' ? 'rgba(255,64,64,0.2)' : danger ? 'rgba(255,128,48,0.18)' : 'rgba(80,140,255,0.15)'
   return (
     <div className="min-h-dvh bg-bg">
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 transition-[background] duration-1000" style={{ background: `radial-gradient(55% 65% at 70% 50%, ${glow} 0%, transparent 72%)` }} />
-        <TopBar room={demo} overlay />
-        <div className="relative mx-auto grid max-w-[1400px] items-center gap-4 px-5 pt-16 pb-10 sm:px-8 lg:min-h-[min(100dvh,900px)] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
-          <motion.div
-            className="relative order-1 h-[420px] sm:h-[540px] lg:order-2 lg:h-[min(74dvh,690px)]"
-            initial={{ opacity: 0, scale: 0.94, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 1.2, ease: [0.2, 0.8, 0.2, 1] }}
+      <Hero
+        room={demo}
+        state={{
+          index: demo?.state?.index ?? 0,
+          heater: demo?.sim?.controls.heater ?? 'gas-heater',
+          window: demo?.sim?.controls.window ?? 'closed',
+          fan: Boolean(demo?.sim?.controls.fan),
+          hasFan: demo?.hasFan ?? true,
+          sleepers: demo?.sim?.controls.sleepers,
+          time: t,
+        }}
+        caption={
+          <a
+            href="/family/demo"
+            className={`group mx-auto flex w-max max-w-[92%] items-center gap-3 px-4 py-2.5 text-[0.875rem] shadow-2xl hover:border-white/20 ${glass}`}
           >
-            <Room3D
-              mode="cinematic"
-              height="100%"
-              state={{
-                index: demo?.state?.index ?? 0,
-                heater: demo?.sim?.controls.heater ?? 'gas-heater',
-                window: demo?.sim?.controls.window ?? 'closed',
-                fan: Boolean(demo?.sim?.controls.fan),
-                hasFan: demo?.hasFan ?? true,
-                sleepers: demo?.sim?.controls.sleepers,
-                time: t,
-              }}
-            />
-            <a
-              href="/family/demo"
-              className={`group absolute bottom-2 left-1/2 flex w-max max-w-[92%] -translate-x-1/2 items-center gap-3 px-4 py-2.5 text-[0.875rem] shadow-2xl hover:border-white/20 ${glass}`}
-            >
-              {f && <StatusPill status={f.status} />}
-              <span className="truncate text-muted">
-                Live demo room ·{' '}
-                <span className="text-ink">
-                  {f?.status === 'danger-soon' && f.at ? `poisonous at ${clockEn(f.at)}` : f?.status === 'danger-now' ? 'alert chain running' : f?.status === 'safe' || f?.status === 'clear' ? 'safe till morning' : 'learning the room'}
-                </span>{' '}
-                · room clock <span className="tnum">{demo?.state ? clockEn(t) : '—'}</span>
-              </span>
-              <ArrowRight size={14} className="shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-ink" />
-            </a>
-          </motion.div>
-
-          <motion.div className="order-2 lg:order-1" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }}>
-            <p className="text-[0.9375rem] text-muted">
-              Subah Tak <span className="hindi text-ink">सुबह तक</span> · till morning
-            </p>
-            <h1 className="mt-4 text-[clamp(2.6rem,4.6vw,4.5rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-balance text-white">A forecast for your bedroom tonight.</h1>
-            <p className="mt-6 max-w-xl text-[1.0625rem] leading-relaxed text-pretty text-muted">
-              On winter nights, families warm closed bedrooms with an LPG heater or a coal angithi. The room fills with gas no one can see or smell, and an alarm only sounds once
-              people are too drowsy to get up. <span className="text-ink">Subah Tak warns them at bedtime</span>, while they can still open a window.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <a href="/family/demo" className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-[0.9375rem] font-semibold text-accent-ink shadow-[0_8px_30px_-8px_rgba(245,181,68,0.6)] hover:brightness-105">
-                Open the family view <ArrowRight size={16} />
-              </a>
-              <a href="/room/demo" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-[0.9375rem] font-medium text-ink hover:bg-white/[0.08]">
-                The phone in the room
-              </a>
-            </div>
-            <p className="mt-8 text-[0.8125rem] text-faint">Running live on AWS IoT Core, Lambda, EventBridge, Step Functions, Polly and DynamoDB.</p>
-          </motion.div>
-        </div>
-      </section>
+            {f && <StatusPill status={f.status} />}
+            <span className="truncate text-muted">
+              Live demo room ·{' '}
+              <span className="text-ink">
+                {f?.status === 'danger-soon' && f.at ? `poisonous at ${clockEn(f.at)}` : f?.status === 'danger-now' ? 'alert chain running' : f?.status === 'safe' || f?.status === 'clear' ? 'safe till morning' : 'learning the room'}
+              </span>{' '}
+              · room clock <span className="tnum">{demo?.state ? clockEn(t) : '—'}</span>
+            </span>
+            <ArrowRight size={14} className="shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-ink" />
+          </a>
+        }
+      >
+        <Rise>
+          <p className="text-[0.9375rem] text-muted">
+            Subah Tak <span className="hindi text-ink">सुबह तक</span> · till morning
+          </p>
+        </Rise>
+        <h1 className="mt-4 text-[clamp(2.6rem,4.6vw,4.5rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-white">
+          <Words text="A forecast for your bedroom tonight." delay={0.1} />
+        </h1>
+        <Rise delay={0.7}>
+          <p className="mt-6 max-w-xl text-[1.0625rem] leading-relaxed text-pretty text-muted">
+            On winter nights, families warm closed bedrooms with an LPG heater or a coal angithi. The room fills with gas no one can see or smell, and an alarm only sounds once
+            people are too drowsy to get up. <span className="text-ink">Subah Tak warns them at bedtime</span>, while they can still open a window.
+          </p>
+        </Rise>
+        <Rise delay={0.9} className="mt-8 flex flex-wrap gap-3">
+          <a href="/family/demo" className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-[0.9375rem] font-semibold text-accent-ink shadow-[0_8px_30px_-8px_rgba(245,181,68,0.6)] hover:brightness-105">
+            Open the family view <ArrowRight size={16} />
+          </a>
+          <a href="/plan" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-[0.9375rem] font-medium text-ink hover:bg-white/[0.08]">
+            Plan tonight for your room
+          </a>
+        </Rise>
+        <Rise delay={1.05}>
+          <p className="mt-8 text-[0.8125rem] text-faint">Running live on AWS IoT Core, Lambda, EventBridge, Step Functions, Polly and DynamoDB.</p>
+        </Rise>
+      </Hero>
 
       <main className="mx-auto max-w-[1400px] px-5 sm:px-8">
         <Block label="The problem" title="Every winter, families do not wake up." lead="It happens in small towns, villages and the hills, where night power cuts mean a fuel heater in a closed room. The gas has no smell; the people at risk are asleep.">

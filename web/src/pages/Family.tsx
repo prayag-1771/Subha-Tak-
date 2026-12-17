@@ -7,7 +7,7 @@ import type { ReactNode } from 'react'
 import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { config, get, usePoll, type Incident, type ReadingRow, type RoomView, type SensorCheck, type ValidationRun } from '../api.ts'
 import { NightChart } from '../NightChart.tsx'
-import { Room3D } from '../Room3DLazy.tsx'
+import { Hero, Rise, Words } from '../Hero.tsx'
 import { useLiveToasts } from '../useLiveToasts.tsx'
 import NumberFlow from '@number-flow/react'
 import { motion } from 'motion/react'
@@ -364,99 +364,85 @@ export function FamilyPage({ roomId }: { roomId: string }) {
     sleepers: room.sim?.controls.sleepers,
     time: now,
   }
-  const glow = f?.status === 'danger-now' ? 'rgba(255,64,64,0.22)' : danger ? 'rgba(255,128,48,0.2)' : 'rgba(80,140,255,0.16)'
+  const grad = 'bg-gradient-to-r bg-clip-text text-transparent'
   const big =
     f?.status === 'danger-soon' && f.at ? (
       <>
-        Air turns poisonous
+        <Words text="Air turns poisonous" />
         <br />
-        at <span className="bg-gradient-to-r from-[#ffd27a] via-[#ff9a4d] to-[#ff4d4d] bg-clip-text text-transparent">{clockEn(f.at)}</span>
+        <Words text="at" delay={0.3} /> <Words text={clockEn(f.at)} delay={0.4} className={`${grad} from-[#ffd27a] to-[#ff6a3d]`} />
       </>
     ) : f?.status === 'danger-now' ? (
-      <span className="text-[#ff6b6b]">The air is dangerous now</span>
+      <Words text="The air is dangerous now" className="text-[#ff6b6b]" />
     ) : f?.status === 'safe' || f?.status === 'clear' ? (
       <>
-        Safe till <span className="bg-gradient-to-r from-[#7ef0d8] to-[#5ec8ff] bg-clip-text text-transparent">morning</span>
+        <Words text="Safe till" /> <Words text="morning" delay={0.2} className={`${grad} from-[#7ef0d8] to-[#5ec8ff]`} />
       </>
     ) : (
-      <>Learning the room</>
+      <Words text="Learning the room" />
     )
 
   return (
     <div className="min-h-dvh bg-bg">
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 transition-[background] duration-1000" style={{ background: `radial-gradient(55% 65% at 70% 50%, ${glow} 0%, transparent 72%)` }} />
-        <TopBar room={room} overlay />
-        <div className="relative mx-auto grid max-w-[1400px] items-center gap-4 px-5 pt-16 pb-10 sm:px-8 lg:min-h-[min(100dvh,900px)] lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:pb-14">
-          <motion.div
-            className="relative order-1 h-[420px] sm:h-[540px] lg:order-2 lg:h-[min(74dvh,690px)]"
-            initial={{ opacity: 0, scale: 0.94, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 1.2, ease: [0.2, 0.8, 0.2, 1] }}
-          >
-            <Room3D mode="cinematic" height="100%" state={room3d} />
-            <p className="pointer-events-none absolute inset-x-6 bottom-2 text-center text-[0.75rem] text-faint">
-              Live model of the room. Smoke gathers under the ceiling and sinks as the air gets worse; at the <span className="text-[#ff7a70]">dashed line</span> it reaches sleeping faces.
-            </p>
-          </motion.div>
-          <div className="order-2 lg:order-1">
-            <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.2, 0.8, 0.2, 1] }}>
-              <p className="text-[0.9375rem] text-muted">
-                {room.person}'s room · tonight · room clock <span className="tnum text-ink">{clockEn(now)}</span>
-                {room.sim && <span className="text-faint"> · simulated night at {room.sim.speed}×</span>}
-              </p>
-              <h1 className="mt-4 text-[clamp(2.5rem,4.3vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-white">{big}</h1>
-              {f?.status === 'danger-soon' && f.at && (
-                <p className="hindi mt-5 text-[1.125rem] leading-relaxed text-white/85">इस कमरे की हवा आज लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>
-              )}
-              <p className="mt-2 max-w-xl text-[1rem] text-muted">
-                {f?.status === 'danger-soon'
-                  ? `${f.window ? `Likely ${clockEn(f.window[0])}–${clockEn(f.window[1])}. ` : ''}A window a little open before sleeping keeps the night safe.`
-                  : f?.status === 'danger-now'
-                    ? 'The alarm is sounding in the room and the family is being told until someone answers.'
-                    : f?.status === 'safe' || f?.status === 'clear'
-                      ? 'The air settles below the danger line before it can do harm.'
-                      : 'Watching how fast the room fills and how fast it breathes.'}
-              </p>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.8, delay: 0.15, ease: [0.2, 0.8, 0.2, 1] }}
-              className="mt-9 max-w-lg rounded-2xl border border-white/10 bg-white/[0.035] p-5 shadow-2xl backdrop-blur-xl"
-            >
-              <div className="flex items-center justify-between">
-                {f && <StatusPill status={f.status} />}
-                <a href={`/room/${roomId}`} className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted hover:text-ink">
-                  Room phone <ArrowRight size={13} />
-                </a>
-              </div>
-              <div className="mt-4 grid grid-cols-3 gap-4">
-                <div>
-                  <NumberFlow value={Math.round(room.state.index)} className="tnum text-[2.4rem] leading-none font-semibold tracking-[-0.04em]" />
-                  <p className="mt-1 text-[0.75rem] text-muted">air now</p>
-                </div>
-                <div>
-                  <NumberFlow value={Math.round(f?.settle ?? 0)} className="tnum text-[2.4rem] leading-none font-semibold tracking-[-0.04em]" />
-                  <p className="mt-1 text-[0.75rem] text-muted">heading to</p>
-                </div>
-                <div>
-                  <NumberFlow value={minutesLeft ?? 0} className={`tnum text-[2.4rem] leading-none font-semibold tracking-[-0.04em] ${danger ? 'text-[#ff9a4d]' : ''}`} />
-                  <p className="mt-1 text-[0.75rem] text-muted">{minutesLeft !== undefined ? 'minutes left' : 'not crossing'}</p>
-                </div>
-              </div>
-              <div className="relative mt-4 h-1.5 rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full transition-all duration-700"
-                  style={{ width: `${Math.min(room.state.index, 150) / 1.5}%`, background: 'linear-gradient(90deg,#46d3c8,#ffc23d 55%,#ff5a36)' }}
-                />
-                <span className="absolute -top-1 h-3.5 w-0.5 rounded bg-white/80" style={{ left: '66.6%' }} title="danger line" />
-              </div>
-              <p className="mt-2 text-[0.6875rem] text-faint">100 is the danger line · estimate from the box's sensors</p>
-            </motion.div>
+      <Hero
+        state={room3d}
+        room={room}
+        caption={
+          <p className="px-4 text-center text-[0.75rem] text-faint">
+            Live model of the room. Smoke gathers under the ceiling and sinks as the air gets worse; at the <span className="text-[#ff7a70]">dashed line</span> it reaches sleeping faces.
+          </p>
+        }
+      >
+        <Rise>
+          <p className="text-[0.9375rem] text-muted">
+            {room.person}'s room · tonight · room clock <span className="tnum text-ink">{clockEn(now)}</span>
+            {room.sim && <span className="text-faint"> · simulated night at {room.sim.speed}×</span>}
+          </p>
+        </Rise>
+        <h1 className="mt-4 text-[clamp(2.5rem,4.3vw,4.25rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-white">{big}</h1>
+        <Rise delay={0.6}>
+          {f?.status === 'danger-soon' && f.at && <p className="hindi mt-5 text-[1.125rem] leading-relaxed text-white/85">इस कमरे की हवा आज लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>}
+          <p className="mt-2 max-w-xl text-[1rem] text-muted">
+            {f?.status === 'danger-soon'
+              ? `${f.window ? `Likely ${clockEn(f.window[0])}–${clockEn(f.window[1])}. ` : ''}A window a little open before sleeping keeps the night safe.`
+              : f?.status === 'danger-now'
+                ? 'The alarm is sounding in the room and the family is being told until someone answers.'
+                : f?.status === 'safe' || f?.status === 'clear'
+                  ? 'The air settles below the danger line before it can do harm.'
+                  : 'Watching how fast the room fills and how fast it breathes.'}
+          </p>
+        </Rise>
+        <Rise delay={0.85} className="mt-9 max-w-lg rounded-2xl border border-white/10 bg-black/30 p-5 shadow-2xl backdrop-blur-xl">
+          <div className="flex items-center justify-between">
+            {f && <StatusPill status={f.status} />}
+            <a href={`/room/${roomId}`} className="inline-flex items-center gap-1.5 text-[0.8125rem] text-muted hover:text-ink">
+              Room phone <ArrowRight size={13} />
+            </a>
           </div>
-        </div>
-      </section>
+          <div className="mt-4 grid grid-cols-3 gap-4">
+            <div>
+              <NumberFlow value={Math.round(room.state.index)} className="tnum text-[2.4rem] leading-none font-semibold tracking-[-0.04em]" />
+              <p className="mt-1 text-[0.75rem] text-muted">air now</p>
+            </div>
+            <div>
+              <NumberFlow value={Math.round(f?.settle ?? 0)} className="tnum text-[2.4rem] leading-none font-semibold tracking-[-0.04em]" />
+              <p className="mt-1 text-[0.75rem] text-muted">heading to</p>
+            </div>
+            <div>
+              <NumberFlow value={minutesLeft ?? 0} className={`tnum text-[2.4rem] leading-none font-semibold tracking-[-0.04em] ${danger ? 'text-[#ff9a4d]' : ''}`} />
+              <p className="mt-1 text-[0.75rem] text-muted">{minutesLeft !== undefined ? 'minutes left' : 'not crossing'}</p>
+            </div>
+          </div>
+          <div className="relative mt-4 h-1.5 rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full transition-all duration-700"
+              style={{ width: `${Math.min(room.state.index, 150) / 1.5}%`, background: 'linear-gradient(90deg,#46d3c8,#ffc23d 55%,#ff5a36)' }}
+            />
+            <span className="absolute -top-1 h-3.5 w-0.5 rounded bg-white/80" style={{ left: '66.6%' }} title="danger line" />
+          </div>
+          <p className="mt-2 text-[0.6875rem] text-faint">100 is the danger line · estimate from the box's sensors</p>
+        </Rise>
+      </Hero>
 
       <main className="mx-auto max-w-[1400px] space-y-5 px-5 pb-16 sm:px-8">
         <motion.div initial={{ opacity: 0, y: 16 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.6 }}>

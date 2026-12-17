@@ -38,10 +38,11 @@ export function LivePill({ room }: { room?: RoomView }) {
 const PAGES = [
   ['/', 'Overview'],
   ['/family/demo', 'Family view'],
+  ['/plan', 'Plan tonight'],
   ['/room/demo', 'Room phone'],
 ] as const
 
-export function TopBar({ room, overlay = false }: { room?: RoomView; overlay?: boolean }) {
+export function TopBar({ room, overlay = false, live = true }: { room?: RoomView; overlay?: boolean; live?: boolean }) {
   const path = window.location.pathname
   return (
     <header className={overlay ? 'absolute inset-x-0 top-0 z-40' : 'sticky top-0 z-40 border-b border-white/[0.06] bg-bg/80 backdrop-blur-xl'}>
@@ -58,7 +59,7 @@ export function TopBar({ room, overlay = false }: { room?: RoomView; overlay?: b
           })}
         </nav>
         <div className="ml-auto flex items-center gap-2">
-          <LivePill room={room} />
+          {live && <LivePill room={room} />}
         </div>
       </div>
     </header>

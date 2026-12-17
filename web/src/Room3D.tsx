@@ -5,7 +5,9 @@
 // hero shot; "interactive" can be dragged and names the parts.
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Html, Line, PresentationControls, RoundedBox } from '@react-three/drei'
-import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { Bloom, EffectComposer, Noise, TiltShift2, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { ToneMappingMode } from 'postprocessing'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import * as THREE from 'three'
 import type { Heater } from '../../core/src/index.ts'
 
@@ -335,7 +337,7 @@ function Block({ size, at, faces }: { size: [number, number, number]; at: [numbe
   )
 }
 
-function Shell({ tex }: { tex: Tex }) {
+const Shell = memo(function Shell({ tex }: { tex: Tex }) {
   const l = WIN.x - WIN.w / 2
   const rt = WIN.x + WIN.w / 2
   const b = WIN.y - WIN.h / 2
@@ -385,7 +387,8 @@ function Shell({ tex }: { tex: Tex }) {
       ))}
     </group>
   )
-}
+})
+
 
 function Window({ state, tex, labels }: { state: RoomState; tex: Tex; labels: boolean }) {
   const left = useRef<THREE.Group>(null)
@@ -479,7 +482,7 @@ function Window({ state, tex, labels }: { state: RoomState; tex: Tex; labels: bo
 }
 
 /** A faint shaft of moonlight from the window to the floor. */
-function Moonbeam({ tex }: { tex: Tex }) {
+const Moonbeam = memo(function Moonbeam({ tex }: { tex: Tex }) {
   const geometry = useMemo(() => {
     const l = WIN.x - WIN.w / 2 + 0.08
     const r = WIN.x + WIN.w / 2 - 0.08
@@ -507,9 +510,10 @@ function Moonbeam({ tex }: { tex: Tex }) {
       <meshBasicMaterial color="#9db8ff" alphaMap={tex.beam} transparent opacity={0.11} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
     </mesh>
   )
-}
+})
 
-function Bed({ sleepers, tex }: { sleepers: number; tex: Tex }) {
+
+const Bed = memo(function Bed({ sleepers, tex }: { sleepers: number; tex: Tex }) {
   const z0 = -D
   const n = Math.min(Math.max(sleepers, 0), 3)
   const xs = n === 1 ? [0] : n === 2 ? [-0.42, 0.42] : n === 3 ? [-0.6, 0, 0.6] : []
@@ -570,9 +574,10 @@ function Bed({ sleepers, tex }: { sleepers: number; tex: Tex }) {
       ))}
     </group>
   )
-}
+})
 
-function Almirah() {
+
+const Almirah = memo(function Almirah() {
   const x = -W + 0.29
   return (
     <group position={[x, 0, -1.33]}>
@@ -605,9 +610,10 @@ function Almirah() {
       ))}
     </group>
   )
-}
+})
 
-function Door() {
+
+const Door = memo(function Door() {
   return (
     <group position={[-W, 0, 1.25]} rotation={[0, Math.PI / 2, 0]}>
       {(
@@ -642,10 +648,11 @@ function Door() {
       </mesh>
     </group>
   )
-}
+})
+
 
 /** The blue zero-watt night bulb above the door. */
-function NightBulb({ tex }: { tex: Tex }) {
+const NightBulb = memo(function NightBulb({ tex }: { tex: Tex }) {
   return (
     <group position={[-W + 0.1, 2.38, 1.25]}>
       <mesh>
@@ -658,7 +665,8 @@ function NightBulb({ tex }: { tex: Tex }) {
       <pointLight color="#7fb2ff" intensity={0.9} distance={4} decay={2} />
     </group>
   )
-}
+})
+
 
 function WallClock({ time }: { time?: number }) {
   const d = new Date((time ?? Date.now()) + 5.5 * 3_600_000)
@@ -696,23 +704,25 @@ function WallClock({ time }: { time?: number }) {
   )
 }
 
-function Calendar({ tex }: { tex: Tex }) {
+const Calendar = memo(function Calendar({ tex }: { tex: Tex }) {
   return (
     <mesh position={[-W + 0.012, 1.5, -0.32]} rotation={[0, Math.PI / 2, 0]} castShadow>
       <planeGeometry args={[0.34, 0.48]} />
       <M map={tex.calendar} r={0.9} />
     </mesh>
   )
-}
+})
 
-function Rug({ tex }: { tex: Tex }) {
+
+const Rug = memo(function Rug({ tex }: { tex: Tex }) {
   return (
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[BED.x, 0.008, 0.95]} receiveShadow>
       <planeGeometry args={[1.8, 1.05]} />
       <M map={tex.rug} r={1} />
     </mesh>
   )
-}
+})
+
 
 /** The Subah Tak box on a stool by the bed: the LCD glows and the light shows the state of the air. */
 function SensorBox({ live, labels }: { live: RefObject<Live>; labels: boolean }) {
@@ -752,7 +762,7 @@ function SensorBox({ live, labels }: { live: RefObject<Live>; labels: boolean })
   )
 }
 
-function LpgCylinder() {
+const LpgCylinder = memo(function LpgCylinder() {
   const body = useMemo(() => {
     const pts = [
       [0, 0],
@@ -789,7 +799,8 @@ function LpgCylinder() {
       </mesh>
     </group>
   )
-}
+})
+
 
 /** Where a point on the heater (in its own frame) sits in the room. */
 function onHeater(x: number, y: number, z: number) {
@@ -798,7 +809,7 @@ function onHeater(x: number, y: number, z: number) {
   return new THREE.Vector3(HEATER.x + x * c + z * s, y, HEATER.z - x * s + z * c)
 }
 
-function Hose() {
+const Hose = memo(function Hose() {
   const geometry = useMemo(() => {
     const start = new THREE.Vector3(CYL.x, 0.86, CYL.z)
     const end = onHeater(0.22, 0.2, -0.17)
@@ -816,7 +827,8 @@ function Hose() {
       <M c="#e0782c" r={0.55} />
     </mesh>
   )
-}
+})
+
 
 function HeaterModel({ state, tex, labels }: { state: RoomState; tex: Tex; labels: boolean }) {
   const light = useRef<THREE.PointLight>(null)
@@ -957,7 +969,7 @@ function ExhaustFan({ state, labels }: { state: RoomState; labels: boolean }) {
 }
 
 /** Head height on the bed. When the smoke layer reaches it, the air is past the danger line. */
-function DangerLine({ labels }: { labels: boolean }) {
+const DangerLine = memo(function DangerLine({ labels }: { labels: boolean }) {
   const props = { color: '#ff5d52', lineWidth: 1.6, dashed: true, dashSize: 0.09, gapSize: 0.06, transparent: true, opacity: 0.75 }
   return (
     <group>
@@ -970,7 +982,8 @@ function DangerLine({ labels }: { labels: boolean }) {
       )}
     </group>
   )
-}
+})
+
 
 type Live = { index: number; bottom: number; colour: THREE.Color }
 
@@ -999,7 +1012,8 @@ function SmokeClouds({ state, live, tex }: { state: RoomState; live: RefObject<L
       if (!s) return
       const k = seeds[i]
       const mat = s.material as THREE.SpriteMaterial
-      mat.color.copy(L.colour).offsetHSL(0, -0.04, 0.16)
+      mat.color.copy(L.colour).offsetHSL(0, -0.04, 0.08)
+      mat.rotation = i * 1.7 + t * 0.06 * (k.b - 0.5)
       if (i < PLUME) {
         const p = (t * 0.11 + k.a) % 1
         const top = Math.max(L.bottom + 0.25, 1.4)
@@ -1052,30 +1066,124 @@ function Tag({ children, on = false }: { children: ReactNode; on?: boolean }) {
   )
 }
 
-/** Fits the whole model in the canvas, whatever its shape. */
-function Fit() {
+type Frame = { x: number; y: number; w: number; h: number } | null
+
+/**
+ * Places the model inside `frame` (a box in canvas pixels, or the whole canvas) by zoom and view offset, and adds
+ * the cinematic motion: an opening move, a slow turn with the pointer, and a turn as the page scrolls.
+ */
+function Camera({ frame, cinematic, motionGroup, scrollTurn }: { frame: RefObject<Frame>; cinematic: boolean; motionGroup: RefObject<THREE.Group | null>; scrollTurn: boolean }) {
   const { camera, size } = useThree()
+  const pointer = useRef({ x: 0, y: 0 })
+  const cur = useRef({ rx: 0, ry: 0 })
+  const start = useRef<number | null>(null)
   useLayoutEffect(() => {
+    camera.position.set(10, 9.2, 10)
+    camera.lookAt(0, 1.22, 0)
+  }, [camera])
+  useLayoutEffect(() => {
+    if (!cinematic) return
+    const move = (e: PointerEvent) => {
+      pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1
+      pointer.current.y = (e.clientY / window.innerHeight) * 2 - 1
+    }
+    window.addEventListener('pointermove', move, { passive: true })
+    return () => window.removeEventListener('pointermove', move)
+  }, [cinematic])
+
+  useFrame(({ clock }, dt) => {
     const cam = camera as THREE.OrthographicCamera
-    cam.zoom = Math.min(size.width / 7.3, size.height / 6.7)
-    cam.position.set(10, 9.2, 10)
-    cam.lookAt(0, 1.22, 0)
+    const W = size.width
+    const Hh = size.height
+    const f = frame.current ?? { x: 0, y: 0, w: W, h: Hh }
+    let zoom = Math.min(f.w / 7.3, f.h / 6.7)
+    if (cinematic && motionGroup.current) {
+      start.current ??= clock.elapsedTime
+      const k = Math.min((clock.elapsedTime - start.current) / 3.4, 1)
+      const intro = 1 - Math.pow(1 - k, 3)
+      const scroll = scrollTurn ? Math.min(Math.max(window.scrollY / (window.innerHeight * 0.9), 0), 1) : 0
+      const ease = 1 - Math.exp(-dt * 2.5)
+      cur.current.ry += (pointer.current.x * 0.14 - cur.current.ry) * ease
+      cur.current.rx += (pointer.current.y * 0.05 - cur.current.rx) * ease
+      const g = motionGroup.current
+      g.rotation.y = cur.current.ry - (1 - intro) * 0.85 + scroll * 0.5 + Math.sin(clock.elapsedTime * 0.12) * 0.035
+      g.rotation.x = cur.current.rx
+      g.position.y = -(1 - intro) * 0.5
+      zoom *= (0.8 + 0.2 * intro) * (1 + scroll * 0.16)
+    }
+    cam.zoom = zoom
+    const dx = f.x + f.w / 2 - W / 2
+    const dy = f.y + f.h / 2 - Hh / 2
+    cam.setViewOffset(W, Hh, -dx, -dy, W, Hh)
     cam.updateProjectionMatrix()
-  }, [camera, size])
+  })
   return null
 }
 
-function Scene({ state, mode }: { state: RoomState; mode: 'cinematic' | 'interactive' }) {
+/** Two soft pools of light behind the model: moonlight above, and an ember glow that grows (and reddens) with the danger. */
+function Backglow({ live, tex }: { live: RefObject<Live>; tex: Tex }) {
+  const moon = useRef<THREE.SpriteMaterial>(null)
+  const ember = useRef<THREE.SpriteMaterial>(null)
+  const warm = useMemo(() => new THREE.Color('#d9692a'), [])
+  const hot = useMemo(() => new THREE.Color('#d42a2a'), [])
+  useFrame(() => {
+    const v = live.current.index
+    const a = Math.min(Math.max((v - 20) / 70, 0), 1)
+    if (moon.current) moon.current.opacity = 0.3 * (1 - 0.7 * a)
+    if (ember.current) {
+      ember.current.opacity = 0.08 + 0.3 * a
+      ember.current.color.copy(warm).lerp(hot, Math.min(Math.max((v - 80) / 40, 0), 1))
+    }
+  })
+  return (
+    <group>
+      <sprite position={[-9.6, -4.6, -7.4]} scale={[15, 15, 1]} renderOrder={-2}>
+        <spriteMaterial ref={moon} map={tex.glow} color="#2f5bd6" transparent depthWrite={false} depthTest={false} toneMapped={false} />
+      </sprite>
+      <sprite position={[-7.6, -8.6, -8.0]} scale={[16, 16, 1]} renderOrder={-1}>
+        <spriteMaterial ref={ember} map={tex.glow} color="#d9692a" transparent depthWrite={false} depthTest={false} toneMapped={false} />
+      </sprite>
+    </group>
+  )
+}
+
+/** A red light that pulses in the room while the air is past the danger line. */
+function Beacon({ live }: { live: RefObject<Live> }) {
+  const light = useRef<THREE.PointLight>(null)
+  useFrame(({ clock }) => {
+    if (light.current) light.current.intensity = live.current.index >= 100 ? 3.5 * (0.5 + 0.5 * Math.sin(clock.elapsedTime * 5)) : 0
+  })
+  return <pointLight ref={light} position={[0.2, 2.3, -0.4]} color="#ff2a2a" distance={0} decay={2} />
+}
+
+function Scene({
+  state,
+  mode,
+  frame,
+  onReady,
+  scrollTurn,
+  response,
+}: {
+  state: RoomState
+  mode: 'cinematic' | 'interactive'
+  frame: RefObject<Frame>
+  onReady: () => void
+  scrollTurn: boolean
+  response: number
+}) {
   const tex = useTextures()
   const labels = mode === 'interactive'
+  const cinematic = mode === 'cinematic'
   const room = useRef<THREE.Group>(null)
-  const sway = useRef<THREE.Group>(null)
+  const motionGroup = useRef<THREE.Group>(null)
   const live = useRef<Live>({ index: 0, bottom: H, colour: smokeColour(0) })
+  const ready = useRef(false)
+  const { size } = useThree()
 
   useFrame(({ clock }, dt) => {
     const L = live.current
     const step = Math.min(dt, 0.05)
-    L.index += (state.index - L.index) * Math.min(Math.min(dt, 0.5) * 0.9, 1)
+    L.index += (state.index - L.index) * Math.min(Math.min(dt, 0.5) * response, 1)
     const v = Math.max(L.index, 0)
     L.bottom = H - 0.08 - (H - 0.08 - FACE) * Math.min(v / 100, 1.3)
     L.colour.lerp(smokeColour(v), Math.min(step * 2, 1))
@@ -1084,21 +1192,26 @@ function Scene({ state, mode }: { state: RoomState; mode: 'cinematic' | 'interac
     smoke.uHaze.value = 0.02 + 0.16 * Math.min(v / 120, 1)
     smoke.uColor.value.copy(L.colour)
     smoke.uTime.value = clock.elapsedTime
-    if (sway.current && mode === 'cinematic') sway.current.rotation.y = Math.sin(clock.elapsedTime * 0.16) * 0.1
     if (room.current) smoke.uRoomInv.value.copy(room.current.matrixWorld).invert()
+    if (!ready.current) {
+      ready.current = true
+      onReady()
+    }
   })
 
   return (
     <>
-      <Fit />
+      <Camera frame={frame} cinematic={cinematic} motionGroup={motionGroup} scrollTurn={scrollTurn} />
+      {cinematic && <color attach="background" args={['#05070d']} />}
+      {cinematic && <Backglow live={live} tex={tex} />}
       <ambientLight intensity={0.16} color="#7086c0" />
       <hemisphereLight args={['#9fb4ff', '#3a281c', 0.42]} />
       <directionalLight position={[6, 7, 9]} intensity={0.32} color="#c7d3ff" />
-      <PresentationControls global snap cursor={labels} enabled={labels} polar={[-0.12, 0.18]} azimuth={[-0.6, 0.6]} speed={1.4}>
-        <group ref={sway}>
+      <group ref={motionGroup}>
+        <PresentationControls global snap cursor={labels} enabled={labels} polar={[-0.12, 0.18]} azimuth={[-0.6, 0.6]} speed={1.4}>
           <group ref={room}>
             <directionalLight
-              position={[-4.3 + 0, 6, -7.5]}
+              position={[-4.3, 6, -7.5]}
               intensity={2.4}
               color="#a9bfff"
               castShadow
@@ -1126,25 +1239,90 @@ function Scene({ state, mode }: { state: RoomState; mode: 'cinematic' | 'interac
             <HeaterModel state={state} tex={tex} labels={labels} />
             <ExhaustFan state={state} labels={labels} />
             <DangerLine labels={labels} />
+            <Beacon live={live} />
             <SmokeClouds state={state} live={live} tex={tex} />
           </group>
-        </group>
-      </PresentationControls>
+        </PresentationControls>
+      </group>
+      {cinematic && (
+        <EffectComposer multisampling={4}>
+          <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.8} luminanceSmoothing={0.25} />
+          <TiltShift2 blur={size.width >= 1024 ? 0.06 : 0} taper={0.6} start={[0, 0.5]} end={[1, 0.5]} samples={8} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+          <Vignette offset={0.32} darkness={0.55} />
+          <Noise opacity={0.028} />
+        </EffectComposer>
+      )}
     </>
   )
 }
 
-export function Room3D({ state, height = 440, mode = 'interactive' }: { state: RoomState; height?: number | string; mode?: 'cinematic' | 'interactive' }) {
+/**
+ * The 3D room. "cinematic" is an opaque hero backdrop with lens effects and motion; pass `frameRef` to place
+ * the model inside that element's box. "interactive" is transparent, labelled and draggable.
+ */
+export function Room3D({
+  state,
+  height = 440,
+  mode = 'interactive',
+  frameRef,
+  scrollTurn = true,
+  response = 0.9,
+}: {
+  state: RoomState
+  height?: number | string
+  mode?: 'cinematic' | 'interactive'
+  frameRef?: RefObject<HTMLElement | null>
+  /** turn the model as the page scrolls (for the opening screen) */
+  scrollTurn?: boolean
+  /** how quickly the smoke follows the index, per second */
+  response?: number
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const frame = useRef<Frame>(null)
+  const [ready, setReady] = useState(false)
+  const [visible, setVisible] = useState(true)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const update = () => {
+      const target = frameRef?.current
+      if (!target) return void (frame.current = null)
+      const a = target.getBoundingClientRect()
+      const b = el.getBoundingClientRect()
+      frame.current = { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }
+    }
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    if (frameRef?.current) ro.observe(frameRef.current)
+    window.addEventListener('resize', update)
+    update()
+    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { rootMargin: '100px' })
+    io.observe(el)
+    return () => {
+      ro.disconnect()
+      io.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [frameRef])
   return (
-    <div className="relative h-full w-full" style={{ height }} aria-label={`3D model of the room: air at ${Math.round(state.index)}, the danger line is 100`} role="img">
+    <div
+      ref={box}
+      className="relative h-full w-full transition-opacity duration-[1400ms] ease-out"
+      style={{ height, opacity: ready ? 1 : 0 }}
+      aria-label={`3D model of the room: air at ${Math.round(state.index)}, the danger line is 100`}
+      role="img"
+    >
       <Canvas
         orthographic
         shadows="soft"
         dpr={[1, 2]}
+        frameloop={visible ? 'always' : 'never'}
+        resize={{ scroll: false, debounce: 0 }}
         camera={{ position: [10, 9.2, 10], zoom: 90, near: -50, far: 100 }}
-        gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15 }}
+        gl={{ antialias: mode !== 'cinematic', alpha: mode !== 'cinematic', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15, powerPreference: 'high-performance' }}
       >
-        <Scene state={state} mode={mode} />
+        <Scene state={state} mode={mode} frame={frame} onReady={() => setReady(true)} scrollTurn={scrollTurn} response={response} />
       </Canvas>
       {mode === 'interactive' && <p className="pointer-events-none absolute right-3 bottom-2 text-[11px] text-slate-400/70">Drag to turn the room</p>}
     </div>

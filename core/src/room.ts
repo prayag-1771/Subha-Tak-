@@ -17,6 +17,8 @@ export interface RoomControls {
   fan: boolean
   /** People sleeping in the room (their breath adds CO₂). */
   sleepers: number
+  /** Floor area relative to a small 10 × 10 ft bedroom (1). A bigger room dilutes the same heater. */
+  size?: number
 }
 
 export const DEFAULT_CONTROLS: RoomControls = { heater: 'gas-heater', window: 'closed', door: 'closed', fan: false, sleepers: 3 }
@@ -85,7 +87,7 @@ export class RoomSim {
     const ach = airChanges(c)
     const src = SOURCE[c.heater]
     const decay = Math.exp(-ach * h)
-    const settle = (s: number) => s / ach
+    const settle = (s: number) => s / (ach * (c.size ?? 1))
     const s = this.state
     s.smoke = settle(src.smoke) + (s.smoke - settle(src.smoke)) * decay
     s.gas = settle(src.gas) + (s.gas - settle(src.gas)) * decay

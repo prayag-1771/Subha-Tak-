@@ -139,3 +139,15 @@ body {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* the line under "Scroll" on the opening screen */
+@keyframes scroll-cue {
+  0% { transform: translateY(-100%); }
+  100% { transform: translateY(300%); }
+}
+.scroll-cue {
+  animation: scroll-cue 1.8s cubic-bezier(0.6, 0, 0.4, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-cue { animation: none; }
+}
