@@ -46,7 +46,7 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
     }),
   )
 
-  const rows = await recentReadings(roomId, reading.t - 40 * MIN)
+  const rows = await recentReadings(roomId, reading.t - 40 * MIN, 1500, reading.t)
   const f = forecast(
     rows.map((r) => ({ t: r.t, v: r.index, driver: r.driver })),
     { knownAirChanges: room.knownAirChanges },
@@ -66,15 +66,21 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
     Object.assign(ep, { startedAt: reading.t, warnedAt: undefined, warnedFor: undefined, safeAt: undefined })
   }
 
+  // Hysteresis: early in a build-up the fit can wobble between "danger" and "safe". A warning needs
+  // the forecast to hold for four readings with a good fit; "safe" needs it to hold for six and settle
+  // clearly below the line. If a room called safe turns dangerous again, it is warned again.
+  ep.soonStreak = f.status === 'danger-soon' ? (ep.soonStreak ?? 0) + 1 : 0
+  ep.calmStreak = f.status === 'safe' || f.status === 'clear' ? (ep.calmStreak ?? 0) + 1 : 0
   const who = { roomId, person: room.person, heater: room.heater }
-  if (f.status === 'danger-soon' && !ep.warnedAt && !ep.incidentId) {
+  const steadyDanger = ep.soonStreak >= 4 && (f.fit?.r2 ?? 0) >= 0.9
+  if (steadyDanger && (!ep.warnedAt || ep.safeAt) && !ep.incidentId) {
     await emit('BedtimeWarning', { ...who, at: f.at, window: f.window, airChangesPerHour: f.airChangesPerHour, r2: f.fit?.r2 })
     ep.warnedAt = reading.t
     ep.warnedFor = f.at
     delete ep.safeAt
     log('bedtime-warning', { roomId, at: f.at, window: f.window })
   }
-  if (ep.warnedAt && !ep.safeAt && !ep.incidentId && f.status === 'safe') {
+  if (ep.warnedAt && !ep.safeAt && !ep.incidentId && ep.calmStreak >= 6 && (f.settle ?? 0) < 85) {
     await emit('ForecastSafe', { ...who, settle: f.settle })
     ep.safeAt = reading.t
   }

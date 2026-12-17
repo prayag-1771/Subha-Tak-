@@ -122,7 +122,7 @@ export class SubahTakStack extends cdk.Stack {
     bus.grantPutEventsTo(ingest)
 
     rooms.grantReadWriteData(api)
-    readings.grantReadData(api)
+    readings.grantReadWriteData(api) // a room reset clears its readings
     incidents.grantReadWriteData(api)
     validation.grantReadData(api)
 

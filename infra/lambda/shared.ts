@@ -1,5 +1,5 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
+import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { IoTDataPlaneClient, PublishCommand } from '@aws-sdk/client-iot-data-plane'
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge'
 import type { Baseline, Forecast, Heater, Reading, RoomControls } from '../../core/src/index.ts'
@@ -56,6 +56,8 @@ export interface Room {
     incidentId?: string
     clearSince?: number
     cleanSince?: number
+    soonStreak?: number
+    calmStreak?: number
   }
   /** Step Functions task token while the alert chain waits for someone to respond (written by notify only). */
   waiting?: { token: string; step: string; since: number; incidentId: string }
@@ -122,15 +124,15 @@ export interface StoredReading extends Reading {
   expires: number
 }
 
-export async function recentReadings(roomId: string, sinceT: number, limit = 1500): Promise<StoredReading[]> {
+export async function recentReadings(roomId: string, sinceT: number, limit = 1500, untilT = Number.MAX_SAFE_INTEGER): Promise<StoredReading[]> {
   const out: StoredReading[] = []
   let start: Record<string, unknown> | undefined
   do {
     const r = await ddb.send(
       new QueryCommand({
         TableName: env.readings,
-        KeyConditionExpression: 'roomId = :r AND t >= :s',
-        ExpressionAttributeValues: { ':r': roomId, ':s': sinceT },
+        KeyConditionExpression: 'roomId = :r AND t BETWEEN :s AND :e',
+        ExpressionAttributeValues: { ':r': roomId, ':s': sinceT, ':e': untilT },
         ExclusiveStartKey: start,
       }),
     )
@@ -138,6 +140,19 @@ export async function recentReadings(roomId: string, sinceT: number, limit = 150
     start = r.LastEvaluatedKey
   } while (start && out.length < limit)
   return out
+}
+
+/** Remove every stored reading of a room (a reset starts its night from a clean slate). */
+export async function clearReadings(roomId: string): Promise<number> {
+  const rows = await recentReadings(roomId, 0, 100_000)
+  for (let i = 0; i < rows.length; i += 25) {
+    await ddb.send(
+      new BatchWriteCommand({
+        RequestItems: { [env.readings]: rows.slice(i, i + 25).map((r) => ({ DeleteRequest: { Key: { roomId, t: r.t } } })) },
+      }),
+    )
+  }
+  return rows.length
 }
 
 export async function publish(topic: string, payload: unknown): Promise<void> {

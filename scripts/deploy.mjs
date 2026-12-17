@@ -24,7 +24,8 @@ run('node build.mjs', INFRA)
 
 step('Deploy the SubahTak stack')
 const email = arg('alert-email')
-run(`npx cdk deploy SubahTak --require-approval never --outputs-file cdk-outputs.json${email ? ` -c alertEmail=${email}` : ''}`, INFRA)
+// --hotswap swaps Lambda code in place (seconds instead of minutes) while iterating
+run(`npx cdk deploy SubahTak --require-approval never --outputs-file cdk-outputs.json${email ? ` -c alertEmail=${email}` : ''}${flag('hotswap') ? ' --hotswap-fallback' : ''}`, INFRA)
 const out = outputs()
 
 step('Secrets (kept in SSM Parameter Store, never in git)')
@@ -69,8 +70,10 @@ const token = getParam('/subahtak/telegram/token')
 if (token) run('node scripts/telegram.mjs --skip-store', ROOT)
 else warn('no bot token yet: create a bot with @BotFather, then run  node scripts/telegram.mjs --token <token>')
 
-step('Publish the web pages')
-run('node scripts/publish-web.mjs', ROOT)
+if (!flag('skip-web')) {
+  step('Publish the web pages')
+  run('node scripts/publish-web.mjs', ROOT)
+}
 
 console.log(`
   Site         ${out.SiteUrl}

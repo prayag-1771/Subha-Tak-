@@ -4,7 +4,7 @@ import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
 import { DEFAULT_BASELINE, DEFAULT_CONTROLS, learnAirChanges, type RoomControls } from '../../core/src/index.ts'
 import { acknowledge } from './ack.ts'
-import { ddb, env, getRoom, json, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
+import { clearReadings, ddb, env, getRoom, json, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
 import { param } from './voice.ts'
 import { tenPmIst } from './simulator.ts'
 
@@ -61,7 +61,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
     if (action === 'readings') {
       const minutes = Math.min(Number(event.queryStringParameters?.minutes ?? 120), 12 * 60)
       const until = room.state?.t ?? Date.now()
-      const rows = await recentReadings(roomId, until - minutes * MIN, 3000)
+      const rows = await recentReadings(roomId, until - minutes * MIN, 3000, until)
       return json(200, rows.map(({ t, index, driver, pm25, gas, air, temp, rh, fan }) => ({ t, index, driver, pm25, gas, air, temp, rh, fan })))
     }
     if (action === 'incidents') return json(200, await query(env.incidents, roomId, 10))
@@ -117,6 +117,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
         levels: { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55 },
       }
     }
+    if (body.reset) await clearReadings(roomId)
     await putRoom(next)
     return json(200, publicRoom(next, true))
   }

@@ -99,8 +99,8 @@ export class RoomSim {
     return {
       t: s.t,
       pm25: Math.max(0, Math.round(this.base.pm25 + s.smoke * LINES.pm25 + this.noise(3))),
-      gas: Math.round(mqAdcFor(1 + s.gas * (LINES.gasRise - 1), this.base.gas) + this.noise(4)),
-      air: Math.round(mqAdcFor(1 + s.air * (LINES.airRise - 1), this.base.air) + this.noise(4)),
+      gas: Math.round(mqAdcFor(1 + s.gas * (LINES.gasRise - 1), this.base.gas) + this.noise(2.5)),
+      air: Math.round(mqAdcFor(1 + s.air * (LINES.airRise - 1), this.base.air) + this.noise(2.5)),
       temp: Math.round(s.temp * 10) / 10,
       rh: Math.round(s.rh),
       fan: c.fan,

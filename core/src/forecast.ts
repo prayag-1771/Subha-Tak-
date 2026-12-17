@@ -42,7 +42,9 @@ export interface ForecastOptions {
 
 const CLEAN = 5 // index below this counts as clean air
 const HOUR = 3_600_000
-const K_GRID = Array.from({ length: 90 }, (_, i) => 0.02 * Math.pow(120 / 0.02, i / 89)) // 0.02 … 120 per hour
+// 0.08 … 120 air changes per hour. Even a "sealed" bedroom leaks (around 0.1–0.5 per hour), so slower
+// values are not physical; allowing them only lets an early, nearly straight curve wander.
+const K_GRID = Array.from({ length: 90 }, (_, i) => 0.08 * Math.pow(120 / 0.08, i / 89))
 
 interface Fit {
   k: number

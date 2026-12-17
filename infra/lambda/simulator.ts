@@ -26,7 +26,7 @@ async function saveLevels(roomId: string, levels: NonNullable<Room['sim']>['leve
 /** Morning: learn the room from last night's sealed build-up, then set the room up for the next night. */
 async function nextNight(room: Room, now: number) {
   const sim = room.sim!
-  const rows = await recentReadings(room.roomId, sim.nightStartedAt)
+  const rows = await recentReadings(room.roomId, sim.nightStartedAt, 5000, now)
   let peak = 0
   rows.forEach((r, i) => {
     if (r.index > rows[peak].index) peak = i
