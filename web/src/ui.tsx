@@ -23,7 +23,7 @@ const SERVICE_ROLE: Record<string, string> = {
 export function ServiceChip({ name }: { name: string }) {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] leading-4 whitespace-nowrap text-muted"
+      className="inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] leading-4 whitespace-nowrap text-muted"
       title={SERVICE_ROLE[name] ?? name}
     >
       <Cloud size={10} aria-hidden />
@@ -36,7 +36,7 @@ export type Source = 'SENSOR' | 'SIM'
 export function SourceChip({ kind }: { kind: Source }) {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted"
+      className="inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] leading-4 text-muted"
       title={kind === 'SENSOR' ? 'Measured by the room box' : 'From the simulated room (same pipeline as the box)'}
     >
       {kind === 'SENSOR' ? <Cpu size={10} className="text-accent" aria-hidden /> : <FlaskConical size={10} aria-hidden />}
@@ -65,7 +65,7 @@ export function Card({
   return (
     <section
       className={clsx(
-        'relative min-w-0 overflow-hidden rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.015] shadow-[0_30px_60px_-34px_rgba(0,0,0,0.9)] backdrop-blur-xl',
+        'panel relative min-w-0 overflow-hidden',
         className,
       )}
     >

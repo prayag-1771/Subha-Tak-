@@ -9,6 +9,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { clockEn } from '../../../core/src/index.ts'
 import { get, usePoll, type Incident, type RoomView } from '../api.ts'
 import { TopBar } from '../TopBar.tsx'
+import { PixelHouse } from '../NightStrip.tsx'
+import { FRAME, Foot, PageHead } from '../winter.tsx'
 
 type NodeId = 'box' | 'bridge' | 'sim' | 'iot' | 'ingest' | 'ddb' | 'bus' | 'sfn' | 'polly' | 'telegram' | 'api'
 
@@ -35,7 +37,7 @@ function edgePath(id: EdgeId): string {
   const A = NODES[a]
   const B = NODES[b]
   if (id === 'box-bridge') return `M ${A.x} ${A.y + 34} L ${B.x} ${B.y - 34}`
-  if (id === 'sfn-iot') return `M ${A.x} ${A.y + 34} C ${A.x} ${VH + 10}, ${B.x} ${VH + 10}, ${B.x} ${B.y + 34}`
+  if (id === 'sfn-iot') return `M ${A.x - 60} ${A.y + 34} V ${A.y + 82} H ${B.x} V ${B.y + 34}`
   if (id === 'sfn-telegram') return `M ${A.x} ${A.y + 34} L ${B.x} ${B.y - 34}`
   const x1 = A.x + (B.x > A.x ? W2 : B.x < A.x ? -W2 : 0)
   const x2 = B.x + (B.x > A.x ? -W2 : B.x < A.x ? W2 : 0)
@@ -102,7 +104,7 @@ export function SystemPage() {
   const counter = useRef(0)
   const timers = useRef<number[]>([])
 
-  const fire = useCallback((chain: EdgeId[], colour = '#7dd3fc') => {
+  const fire = useCallback((chain: EdgeId[], colour = '#1b5fd6') => {
     chain.forEach((edge, i) => {
       timers.current.push(window.setTimeout(() => setPulses((p) => [...p, { key: ++counter.current, edge, colour }]), i * 420))
     })
@@ -128,12 +130,12 @@ export function SystemPage() {
       const ev = s.forecast.status === 'danger-soon' ? 'BedtimeWarning' : s.forecast.status === 'danger-now' ? 'AirDangerous' : s.forecast.status === 'safe' || s.forecast.status === 'clear' ? 'ForecastSafe' : null
       say('Lambda ingest', `forecast is now ${s.forecast.status}${s.forecast.at ? `, crossing about ${clockEn(s.forecast.at)}` : ''}`, s.forecast.status.startsWith('danger') ? 'warn' : 'ok')
       if (ev) {
-        fire(['ingest-bus', 'bus-sfn'], '#fbbf24')
+        fire(['ingest-bus', 'bus-sfn'], '#e08a00')
         timers.current.push(window.setTimeout(() => say('EventBridge', `${ev} event`, 'warn'), 500))
       }
     }
     if (!first && room.lastMessage && room.lastMessage.id !== p.msg) {
-      fire(['sfn-polly'], '#c4b5fd')
+      fire(['sfn-polly'], '#7c4fd0')
       say('Polly', `spoke "${room.lastMessage.kind}" in Hindi and saved it to S3`, 'ok')
     }
     prev.current = { updatedAt: s.updatedAt, status: s.forecast.status, msg: room.lastMessage?.id, steps: p.steps }
@@ -144,9 +146,9 @@ export function SystemPage() {
     const p = prev.current
     if (p.steps !== undefined && n > p.steps && inc) {
       const last = inc.status === 'closed' && n === inc.steps.length + 1 ? 'close' : inc.steps[inc.steps.length - 1]?.step
-      if (last === 'room-alarm') fire(['bus-sfn', 'sfn-iot'], '#f87171')
-      else if (last === 'family' || last === 'neighbour' || last === 'everyone') fire(['sfn-telegram'], '#f87171')
-      else fire(['bus-sfn'], '#34d399')
+      if (last === 'room-alarm') fire(['bus-sfn', 'sfn-iot'], '#d0352b')
+      else if (last === 'family' || last === 'neighbour' || last === 'everyone') fire(['sfn-telegram'], '#d0352b')
+      else fire(['bus-sfn'], '#128043')
       say('Step Functions', STEP_TEXT[last ?? ''] ?? last ?? 'step', last === 'close' || last === 'ack' ? 'ok' : 'bad')
     }
     prev.current.steps = n
@@ -169,45 +171,40 @@ export function SystemPage() {
   return (
     <div className="min-h-dvh bg-bg">
       <TopBar room={room} />
-      <main className="mx-auto max-w-[1400px] px-5 pt-10 pb-20 sm:px-8">
-        <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="max-w-3xl">
-          <p className="text-[0.875rem] font-medium text-accent">System</p>
-          <h1 className="mt-2 text-[clamp(2.2rem,4vw,3.5rem)] leading-[1.02] font-semibold tracking-[-0.035em]">One reading, all the way to a knock on the door.</h1>
-          <p className="mt-4 text-[1.0625rem] leading-relaxed text-muted">
-            The real AWS pipeline behind the demo room, live. Each reading this page receives runs along the path it took; forecast changes and alert steps light up EventBridge and
-            Step Functions. Select a service to see what it does.
-          </p>
-        </motion.header>
+      <PageHead label="System" title="One reading, all the way to a knock on the door" art={<PixelHouse level={room?.state?.index ?? 0} window="closed" size={208} />}>
+        The real AWS pipeline behind the demo room, live. Each reading this page receives runs along the path it took; forecast changes and alert steps light up EventBridge and Step Functions. Select a service to see what it does.
+      </PageHead>
+      <main className={`${FRAME} pt-10 pb-20`}>
 
-        <div className="mt-8 grid gap-5">
-          <section className="overflow-x-auto rounded-3xl border border-white/[0.07] bg-gradient-to-b from-white/[0.04] to-transparent">
+        <div className="grid gap-5">
+          <section className="overflow-x-auto panel">
             <div className="relative min-w-[900px]" style={{ aspectRatio: `${VW} / ${VH + 30}` }}>
               <svg viewBox={`0 0 ${VW} ${VH + 30}`} className="absolute inset-0 h-full w-full" aria-hidden>
                 <defs>
                   <pattern id="sys-dots" width="24" height="24" patternUnits="userSpaceOnUse">
-                    <circle cx="1" cy="1" r="1" fill="rgba(255,255,255,0.05)" />
+                    <circle cx="1" cy="1" r="1" fill="#d5e2ef" />
                   </pattern>
                 </defs>
                 <rect width={VW} height={VH + 30} fill="url(#sys-dots)" />
-                <text x={110} y={40} textAnchor="middle" fill="#566375" fontSize="13">
+                <text x={110} y={40} textAnchor="middle" fill="var(--faint)" fontSize="13">
                   In the room
                 </text>
-                <text x={580} y={40} textAnchor="middle" fill="#566375" fontSize="13">
+                <text x={580} y={40} textAnchor="middle" fill="var(--faint)" fontSize="13">
                   AWS · us-east-1
                 </text>
-                <line x1={228} y1={30} x2={228} y2={VH + 10} stroke="rgba(255,255,255,0.08)" strokeDasharray="4 6" />
+                <line x1={228} y1={30} x2={228} y2={VH + 10} stroke="#b7c8dc" strokeDasharray="4 6" />
                 {EDGES.map((id) => (
                   <path
                     key={id}
                     ref={(el) => void (paths.current[id] = el)}
                     d={edgePath(id)}
                     fill="none"
-                    stroke={id === 'sfn-iot' ? 'rgba(248,113,113,0.28)' : 'rgba(255,255,255,0.14)'}
+                    stroke={id === 'sfn-iot' ? 'rgba(208,53,43,0.45)' : '#b7c8dc'}
                     strokeWidth={1.6}
                     strokeDasharray={id === 'sfn-iot' || id === 'box-bridge' ? '5 5' : undefined}
                   />
                 ))}
-                <text x={(NODES.sfn.x + NODES.iot.x) / 2} y={VH + 2} textAnchor="middle" fill="#a8676b" fontSize="12">
+                <text x={(NODES.ingest.x + NODES.iot.x) / 2} y={NODES.sfn.y + 74} textAnchor="middle" fill="#b1483f" fontSize="12">
                   fan on and alarm, back to the room
                 </text>
                 {pulses.map((p) => (
@@ -223,13 +220,13 @@ export function SystemPage() {
                     key={id}
                     onClick={() => setSelected(id)}
                     className={clsx(
-                      'absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left backdrop-blur-md transition duration-300',
-                      selected === id ? 'border-accent/60 bg-accent/[0.08]' : 'border-white/[0.09] bg-[#0c111c]/90 hover:border-white/20',
-                      glowing && 'shadow-[0_0_28px_-2px_rgba(125,211,252,0.55)]',
+                      'absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-md border px-3 py-2.5 text-left transition duration-300',
+                      selected === id ? 'border-accent bg-[#eaf2fe] shadow-[inset_0_0_0_1px_var(--accent)]' : 'border-line-strong bg-white hover:border-ink',
+                      glowing && '!border-accent shadow-[0_0_0_4px_rgba(27,95,214,0.16)]',
                     )}
                     style={{ left: `${(n.x / VW) * 100}%`, top: `${(n.y / (VH + 30)) * 100}%`, width: `${((W2 * 2) / VW) * 100}%` }}
                   >
-                    <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-xl transition', glowing ? 'bg-sky-300/20 text-sky-200' : 'bg-white/[0.06] text-ink')}>
+                    <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-[4px] transition', glowing ? 'bg-accent text-white' : 'bg-ink/[0.06] text-ink')}>
                       <Icon size={17} />
                     </span>
                     <span className="min-w-0">
@@ -250,10 +247,10 @@ export function SystemPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.25 }}
-                className="rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.015] p-5"
+                className="panel p-5"
               >
                 <div className="flex items-center gap-3">
-                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-accent/15 text-accent">
+                  <span className="grid h-10 w-10 place-items-center rounded-[4px] bg-accent/10 text-accent">
                     <node.icon size={18} />
                   </span>
                   <div>
@@ -264,7 +261,7 @@ export function SystemPage() {
                 <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted">{node.what}</p>
                 <div className="mt-4 flex flex-wrap gap-1.5">
                   {node.res.map((r) => (
-                    <span key={r} className="rounded-full bg-white/[0.06] px-2.5 py-1 font-mono text-[0.6875rem] text-ink/80">
+                    <span key={r} className="rounded-[3px] border border-line bg-surface px-2 py-1 font-mono text-[0.6875rem] text-ink/80">
                       {r}
                     </span>
                   ))}
@@ -272,7 +269,7 @@ export function SystemPage() {
               </motion.section>
             </AnimatePresence>
 
-            <section className="rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.015] p-5">
+            <section className="panel p-5">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-[1rem] font-semibold">
                   <Activity size={16} className="text-accent" /> Live
@@ -286,7 +283,7 @@ export function SystemPage() {
                   ['Forecast', room?.state?.forecast.status.replace('-', ' ') ?? '—'],
                   ['Alert chain', inc ? (inc.status === 'closed' ? 'closed' : inc.status === 'unresolved' ? 'unresolved' : 'running') : 'idle'],
                 ].map(([k, v]) => (
-                  <div key={k} className="rounded-xl bg-black/25 px-3 py-2.5">
+                  <div key={k} className="border border-line bg-surface px-3 py-2.5">
                     <dt className="text-[0.75rem] text-faint">{k}</dt>
                     <dd className="tnum mt-0.5 text-[1rem] font-semibold first-letter:uppercase">{v}</dd>
                   </div>
@@ -305,7 +302,7 @@ export function SystemPage() {
                     >
                       <span className="tnum shrink-0 font-mono text-[0.6875rem] text-faint">{new Date(l.at).toLocaleTimeString('en-GB')}</span>
                       <span className="min-w-0">
-                        <span className={clsx('font-medium', { muted: 'text-sky-200', warn: 'text-amber-300', bad: 'text-red-300', ok: 'text-emerald-300' }[l.tone])}>{l.service}</span>{' '}
+                        <span className={clsx('font-medium', { muted: 'text-accent', warn: 'text-warn', bad: 'text-bad', ok: 'text-ok' }[l.tone])}>{l.service}</span>{' '}
                         <span className="text-muted">{l.text}</span>
                       </span>
                     </motion.li>
@@ -332,13 +329,14 @@ export function SystemPage() {
               body: 'CloudWatch alarms on Lambda errors and failed alert workflows, a dashboard of readings, warnings and incidents, and an AWS Budget alarm. The box keeps a local limit too: if the cloud cannot be reached and the air crosses it, the fan comes on anyway.',
             },
           ].map((c) => (
-            <section key={c.title} className="rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.015] p-6">
-              <h2 className="text-[1.125rem] font-semibold">{c.title}</h2>
+            <section key={c.title} className="panel p-6">
+              <h2 className="text-[1.1875rem] font-semibold tracking-[-0.015em]">{c.title}</h2>
               <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">{c.body}</p>
             </section>
           ))}
         </div>
       </main>
+      <Foot />
     </div>
   )
 }

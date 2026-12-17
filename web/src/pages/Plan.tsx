@@ -4,99 +4,14 @@
 // one keeps the room safe. Everything runs in the browser.
 import clsx from 'clsx'
 import { Minus, Pause, Play, Plus, RotateCcw } from 'lucide-react'
-import { motion } from 'motion/react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import {
-  DEFAULT_BASELINE,
-  RoomSim,
-  airChanges,
-  clockEn,
-  clockHi,
-  forecast,
-  messages,
-  smokeGasIndex,
-  type Forecast,
-  type Heater,
-  type RoomControls,
-} from '../../../core/src/index.ts'
+import { clockEn, clockHi, messages } from '../../../core/src/index.ts'
+import { DEFAULT, FIXES, HOUR, MIN, SIZE, simulate, type Night, type Plan } from '../night.ts'
 import { Room3D } from '../Room3DLazy.tsx'
 import { TopBar } from '../TopBar.tsx'
-
-const HOUR = 3_600_000
-const MIN = 60_000
-
-interface Plan {
-  heater: Heater
-  size: 'small' | 'medium' | 'large'
-  window: RoomControls['window']
-  door: RoomControls['door']
-  fan: boolean
-  sleepers: number
-  on: number // hour of the evening the heater goes on (21 = 9 PM)
-  hours: number | null // how long it burns; null = all night
-}
-
-const SIZE = { small: { f: 1, label: 'Small', note: '10 × 10 ft' }, medium: { f: 1.44, label: 'Medium', note: '12 × 12 ft' }, large: { f: 2.24, label: 'Large', note: '14 × 16 ft' } }
-const DEFAULT: Plan = { heater: 'gas-heater', size: 'small', window: 'closed', door: 'closed', fan: false, sleepers: 3, on: 21, hours: null }
-
-interface Point {
-  t: number
-  v: number
-}
-interface Night {
-  points: Point[]
-  crossAt?: number
-  peak: number
-  minutesAbove: number
-  bedtime: number
-  told: Forecast
-}
-
-/** Midnight in India today, so "tonight" lands on real clock times. */
-function tonight(): number {
-  const ist = 5.5 * HOUR
-  return Math.floor((Date.now() + ist) / (24 * HOUR)) * 24 * HOUR - ist
-}
-
-function simulate(p: Plan): Night {
-  const day = tonight()
-  const start = day + p.on * HOUR
-  const end = day + 31 * HOUR // 7 AM
-  const off = p.hours === null ? Infinity : start + p.hours * HOUR
-  const sim = new RoomSim(start, DEFAULT_BASELINE, 11)
-  const points: Point[] = []
-  for (let t = start; t < end; t += MIN) {
-    const r = sim.step(MIN, { heater: t < off ? p.heater : 'off', window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers, size: SIZE[p.size].f })
-    points.push({ t: r.t, v: Math.max(0, Math.round(smokeGasIndex(r, DEFAULT_BASELINE).value * 10) / 10) })
-  }
-  // a 5-minute rolling mean decides the crossing, so one noisy reading does not
-  let crossAt: number | undefined
-  let minutesAbove = 0
-  for (let i = 0; i < points.length; i++) {
-    const w = points.slice(Math.max(0, i - 4), i + 1)
-    const m = w.reduce((a, b) => a + b.v, 0) / w.length
-    if (m >= 100) {
-      minutesAbove++
-      crossAt ??= points[i].t
-    }
-  }
-  const bedtime = start + 40 * MIN
-  const told = forecast(
-    points.filter((x) => x.t <= bedtime),
-    // the box learns each room's air-change rate on its first nights; the planner knows it exactly
-    { line: 100, knownAirChanges: airChanges({ heater: p.heater, window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers }) },
-  )
-  return { points, crossAt, peak: Math.max(...points.map((x) => x.v)), minutesAbove, bedtime, told }
-}
-
-const FIXES: { label: string; apply: (p: Plan) => Plan | null }[] = [
-  { label: 'Open the window a little', apply: (p) => (p.window === 'closed' ? { ...p, window: 'crack' } : null) },
-  { label: 'Leave the door ajar', apply: (p) => (p.door === 'closed' ? { ...p, door: 'ajar' } : null) },
-  { label: 'Run the exhaust fan', apply: (p) => (!p.fan ? { ...p, fan: true } : null) },
-  { label: 'Heater off after 1 hour', apply: (p) => (p.heater !== 'off' && (p.hours === null || p.hours > 1) ? { ...p, hours: 1 } : null) },
-  { label: 'Heater out of the room', apply: (p) => (p.heater !== 'off' ? { ...p, heater: 'off' } : null) },
-]
+import { PixelHouse } from '../NightStrip.tsx'
+import { FRAME, Foot, PageHead } from '../winter.tsx'
 
 function Choice<T extends string | number | boolean | null>({ value, options, onPick }: { value: T; options: [T, string, string?][]; onPick: (v: T) => void }) {
   return (
@@ -106,12 +21,12 @@ function Choice<T extends string | number | boolean | null>({ value, options, on
           key={String(v)}
           onClick={() => onPick(v)}
           className={clsx(
-            'rounded-full px-3.5 py-2 text-[0.875rem] transition',
-            v === value ? 'bg-white text-[#0b0d14] shadow-[0_6px_24px_-8px_rgba(255,255,255,0.5)]' : 'bg-white/[0.06] text-muted hover:bg-white/[0.1] hover:text-ink',
+            'rounded-[4px] border px-3 py-2 text-[0.875rem] transition-colors',
+            v === value ? 'border-ink bg-ink font-medium text-white' : 'border-line bg-white text-muted hover:border-ink hover:text-ink',
           )}
         >
           {label}
-          {note && <span className={clsx('ml-1.5 text-[0.75rem]', v === value ? 'text-[#0b0d14]/60' : 'text-faint')}>{note}</span>}
+          {note && <span className={clsx('ml-1.5 text-[0.75rem]', v === value ? 'text-white/70' : 'text-faint')}>{note}</span>}
         </button>
       ))}
     </div>
@@ -120,15 +35,15 @@ function Choice<T extends string | number | boolean | null>({ value, options, on
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="border-t border-white/[0.06] py-4 first:border-t-0 first:pt-0">
+    <div className="border-t border-line py-4 first:border-t-0 first:pt-0">
       <p className="mb-2.5 text-[0.8125rem] text-muted">{label}</p>
       {children}
     </div>
   )
 }
 
-const glass = 'rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.015] backdrop-blur-xl'
-const tone = (v: number) => (v >= 100 ? '#ff5a4f' : v >= 60 ? '#ffb020' : '#3ddc97')
+const glass = 'panel'
+const tone = (v: number) => (v >= 100 ? '#d0352b' : v >= 60 ? '#b26b00' : '#128043')
 const hm = (t: number) => new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()
 
 /** The night as a chart. It only redraws when the plan changes; the moving cursor is a separate line on top. */
@@ -147,29 +62,29 @@ const NightPlot = memo(function NightPlot({ night, alt, onPick }: { night: Night
       >
         <defs>
           <linearGradient id="plan-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ff8a3d" stopOpacity={0.55} />
-            <stop offset="100%" stopColor="#ff8a3d" stopOpacity={0.02} />
+            <stop offset="0%" stopColor="#f2a24d" stopOpacity={0.55} />
+            <stop offset="100%" stopColor="#f2a24d" stopOpacity={0.02} />
           </linearGradient>
         </defs>
-        <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-        <ReferenceArea y1={100} y2={top} fill="#ff4d4d" fillOpacity={0.06} />
-        <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} tickFormatter={hm} tick={{ fill: '#6b7a8d', fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={40} />
-        <YAxis domain={[0, top]} tick={{ fill: '#6b7a8d', fontSize: 11 }} tickLine={false} axisLine={false} width={PLOT_LEFT} />
+        <CartesianGrid stroke="#e4ecf4" vertical={false} />
+        <ReferenceArea y1={100} y2={top} fill="#d0352b" fillOpacity={0.06} />
+        <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} tickFormatter={hm} tick={{ fill: '#6b7892', fontSize: 11 }} tickLine={false} axisLine={false} minTickGap={40} />
+        <YAxis domain={[0, top]} tick={{ fill: '#6b7892', fontSize: 11 }} tickLine={false} axisLine={false} width={PLOT_LEFT} />
         <Tooltip
-          cursor={{ stroke: 'rgba(255,255,255,0.2)' }}
+          cursor={{ stroke: '#b7c8dc' }}
           content={({ active, payload }) =>
             active && payload?.length ? (
-              <div className="rounded-lg border border-white/10 bg-[#0c111c]/95 px-3 py-2 text-[0.8125rem] shadow-xl">
+              <div className="rounded-[4px] border border-line-strong bg-white px-3 py-2 text-[0.8125rem] shadow-xl">
                 <p className="text-faint">{hm(payload[0].payload.t)}</p>
                 <p className="text-ink">as planned · {Math.round(payload[0].payload.v)}</p>
-                {payload[0].payload.alt !== undefined && <p className="text-[#5eead4]">with the fix · {Math.round(payload[0].payload.alt)}</p>}
+                {payload[0].payload.alt !== undefined && <p className="text-[#128043]">with the fix · {Math.round(payload[0].payload.alt)}</p>}
               </div>
             ) : null
           }
         />
-        <Area type="monotone" dataKey="v" stroke="#ffb020" strokeWidth={2} fill="url(#plan-fill)" isAnimationActive={false} />
-        {alt && <Line type="monotone" dataKey="alt" stroke="#5eead4" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />}
-        <ReferenceLine y={100} stroke="#ff5a4f" strokeDasharray="4 4" label={{ value: 'danger line', position: 'insideTopRight', fill: '#ff7a70', fontSize: 11 }} />
+        <Area type="monotone" dataKey="v" stroke="#e07b00" strokeWidth={2} fill="url(#plan-fill)" isAnimationActive={false} />
+        {alt && <Line type="monotone" dataKey="alt" stroke="#128043" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />}
+        <ReferenceLine y={100} stroke="#d0352b" strokeDasharray="4 4" label={{ value: 'danger line', position: 'insideTopRight', fill: '#d0352b', fontSize: 11 }} />
       </ComposedChart>
     </ResponsiveContainer>
   )
@@ -214,7 +129,7 @@ function Player({ plan, night, alt }: { plan: Plan; night: Night; alt?: { label:
   const frac = i / last
   return (
     <div className="grid gap-5">
-      <section className="relative min-h-[440px] overflow-hidden rounded-3xl border border-white/[0.07] lg:min-h-[520px]" aria-label="The night, played forward">
+      <section className="relative min-h-[440px] overflow-hidden night rounded-md bg-bg lg:min-h-[540px]" aria-label="The night, played forward">
         <div className="absolute inset-0">
           <Room3D
             mode="cinematic"
@@ -227,23 +142,23 @@ function Player({ plan, night, alt }: { plan: Plan; night: Night; alt?: { label:
         <div className="pointer-events-none absolute top-5 left-5 flex items-start gap-6">
           <div>
             <p className="text-[0.75rem] text-muted">Room clock</p>
-            <p className="tnum text-[2rem] leading-none font-semibold tracking-[-0.03em]">{hm(at.t)}</p>
+            <p className="title tnum text-[2rem] leading-none">{hm(at.t)}</p>
           </div>
           <div>
             <p className="text-[0.75rem] text-muted">Air</p>
-            <p className="tnum text-[2rem] leading-none font-semibold tracking-[-0.03em] transition-colors duration-500" style={{ color: tone(at.v) }}>
+            <p className="title tnum text-[2rem] leading-none transition-colors duration-500" style={{ color: at.v >= 100 ? '#ff6f64' : at.v >= 60 ? '#ffb84a' : '#4fe0a4' }}>
               {Math.round(at.v)}
             </p>
           </div>
         </div>
-        <div className="absolute inset-x-4 bottom-4 flex items-center gap-3 rounded-2xl border border-white/10 bg-black/45 px-3 py-2.5 backdrop-blur-xl">
+        <div className="absolute inset-x-4 bottom-4 flex items-center gap-3 rounded-md border border-white/10 bg-black/50 px-3 py-2.5 backdrop-blur-xl">
           <button
             onClick={() => {
               if (!playing && cursor >= last) setCursor(0)
               setPlaying(!playing)
             }}
             aria-label={playing ? 'Pause the night' : 'Play the night'}
-            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white text-[#0b0d14] transition hover:scale-105"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-[4px] bg-white text-[#0b1736] transition hover:bg-[#dbe9fb]"
           >
             {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
           </button>
@@ -260,12 +175,12 @@ function Player({ plan, night, alt }: { plan: Plan; night: Night; alt?: { label:
 
       <section className={`p-5 ${glass}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-[1rem] font-semibold">The whole night</h2>
+          <h2 className="text-[1.0625rem] font-semibold">The whole night</h2>
           <p className="text-[0.8125rem] text-muted">
-            <span className="mr-1 inline-block h-2 w-3 rounded-sm bg-[#ffb020] align-middle" /> as planned
+            <span className="mr-1 inline-block h-2 w-3 rounded-sm bg-[#e07b00] align-middle" /> as planned
             {alt && (
               <>
-                <span className="mr-1 ml-4 inline-block h-0.5 w-4 bg-[#5eead4] align-middle" /> {alt.label.toLowerCase()}
+                <span className="mr-1 ml-4 inline-block h-0.5 w-4 bg-[#128043] align-middle" /> {alt.label.toLowerCase()}
               </>
             )}
           </p>
@@ -273,7 +188,7 @@ function Player({ plan, night, alt }: { plan: Plan; night: Night; alt?: { label:
         <div className="relative mt-3 h-[220px]">
           <NightPlot night={night} alt={alt} onPick={pick} />
           <span
-            className="pointer-events-none absolute top-2 bottom-[30px] w-px bg-white/70"
+            className="pointer-events-none absolute top-2 bottom-[30px] w-px bg-ink/60"
             style={{ left: `calc(${PLOT_LEFT}px + (100% - ${PLOT_LEFT + PLOT_RIGHT}px) * ${frac})` }}
             aria-hidden
           />
@@ -304,17 +219,18 @@ export function PlanPage() {
   return (
     <div className="min-h-dvh bg-bg">
       <TopBar live={false} />
-      <main className="mx-auto max-w-[1400px] px-5 pt-10 pb-20 sm:px-8">
-        <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }} className="max-w-3xl">
-          <p className="text-[0.875rem] font-medium text-accent">Plan tonight</p>
-          <h1 className="mt-2 text-[clamp(2.2rem,4vw,3.5rem)] leading-[1.02] font-semibold tracking-[-0.035em]">What will tonight do to your room?</h1>
-          <p className="mt-4 text-[1.0625rem] leading-relaxed text-muted">
-            Describe the room and the heater. The same model the Subah Tak box uses plays the night forward minute by minute, then tries the simple fixes to find one that keeps it
-            safe.
-          </p>
-        </motion.header>
+      <PageHead
+        label="Plan tonight"
+        title="What will tonight do to your room?"
+        art={[night.points[60], night.points[180], night.points[420]].map((p, i) => (
+          <PixelHouse key={i} level={p?.v ?? 0} window={plan.window} size={[96, 128, 176][i]} />
+        ))}
+      >
+        Describe the room and the heater. The model behind the Subah Tak box plays the night forward minute by minute, then tries the simple fixes to find one that keeps it safe.
+      </PageHead>
+      <main className={`${FRAME} pt-10 pb-20`}>
 
-        <div className="mt-9 grid items-start gap-5 lg:grid-cols-[380px_minmax(0,1fr)]">
+        <div className="grid items-start gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
           <section className={`p-5 lg:sticky lg:top-20 ${glass}`} aria-label="Your room tonight">
             <Field label="Heater">
               <Choice value={plan.heater} onPick={(heater) => set({ heater })} options={[['gas-heater', 'LPG gas heater'], ['angithi', 'Coal angithi'], ['off', 'No heater']]} />
@@ -339,11 +255,11 @@ export function PlanPage() {
             </Field>
             <Field label="People sleeping in the room">
               <div className="flex items-center gap-3">
-                <button aria-label="Fewer people" onClick={() => set({ sleepers: Math.max(1, plan.sleepers - 1) })} className="grid h-10 w-10 place-items-center rounded-full bg-white/[0.06] hover:bg-white/[0.1]">
+                <button aria-label="Fewer people" onClick={() => set({ sleepers: Math.max(1, plan.sleepers - 1) })} className="grid h-10 w-10 place-items-center rounded-[4px] border border-line bg-white hover:border-ink">
                   <Minus size={16} />
                 </button>
                 <span className="tnum w-6 text-center text-[1.25rem] font-semibold">{plan.sleepers}</span>
-                <button aria-label="More people" onClick={() => set({ sleepers: Math.min(6, plan.sleepers + 1) })} className="grid h-10 w-10 place-items-center rounded-full bg-white/[0.06] hover:bg-white/[0.1]">
+                <button aria-label="More people" onClick={() => set({ sleepers: Math.min(6, plan.sleepers + 1) })} className="grid h-10 w-10 place-items-center rounded-[4px] border border-line bg-white hover:border-ink">
                   <Plus size={16} />
                 </button>
               </div>
@@ -361,8 +277,8 @@ export function PlanPage() {
             <p className="text-[0.875rem] text-muted">If nothing changes</p>
             {night.crossAt ? (
               <>
-                <h2 className="mt-1 text-[2.25rem] leading-tight font-semibold tracking-[-0.03em]">
-                  Poisonous by <span className="text-[#ff7a5c]">{clockEn(night.crossAt)}</span>
+                <h2 className="title mt-2 text-[2.25rem]">
+                  Poisonous by <span className="text-[#d0352b]">{clockEn(night.crossAt)}</span>
                 </h2>
                 <p className="hindi mt-1 text-[1.0625rem] text-ink/85">हवा लगभग {clockHi(night.crossAt)} तक ज़हरीली हो जाएगी।</p>
                 <p className="mt-3 text-[0.9375rem] text-muted">
@@ -373,14 +289,14 @@ export function PlanPage() {
               </>
             ) : (
               <>
-                <h2 className="mt-1 text-[2.25rem] leading-tight font-semibold tracking-[-0.03em] text-[#5eead4]">Safe till morning</h2>
+                <h2 className="title mt-2 text-[2.25rem] text-[#128043]">Safe till morning</h2>
                 <p className="hindi mt-1 text-[1.0625rem] text-ink/85">आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।</p>
                 <p className="mt-3 text-[0.9375rem] text-muted">
                   The air peaks at <span className="text-ink">{Math.round(night.peak)}</span>, under the danger line of 100.
                 </p>
               </>
             )}
-            <div className="mt-6 rounded-xl border border-white/[0.07] bg-black/25 p-4">
+            <div className="mt-6 border border-[#ecd9a4] bg-[#fff9e9] p-5">
               <p className="text-[0.8125rem] text-muted">
                 At {clockEn(night.bedtime)}, forty minutes after the heater goes on, a box that has learned this room would say
                 {told.status === 'danger-soon' && told.window ? ` (forecast window ${clockEn(told.window[0])}–${clockEn(told.window[1])})` : ''}:
@@ -392,21 +308,21 @@ export function PlanPage() {
 
           <section className={`p-6 ${glass}`}>
             <p className="text-[0.875rem] text-muted">What keeps it safe</p>
-            <h2 className="mt-1 text-[1.5rem] leading-tight font-semibold tracking-[-0.02em]">
+            <h2 className="title mt-2 text-[1.625rem]">
               {night.crossAt ? (best ? `${best.label}: that is enough.` : 'Only taking the heater out is enough.') : 'Nothing more is needed tonight.'}
             </h2>
             <ul className="mt-5 space-y-2">
               {fixes.map((x, k) => (
                 <li key={x.label}>
-                  <button onClick={() => setCompare(k)} className={clsx('w-full rounded-xl px-3 py-2.5 text-left transition', k === compare ? 'bg-white/[0.08]' : 'hover:bg-white/[0.04]')}>
+                  <button onClick={() => setCompare(k)} className={clsx('w-full rounded-[4px] border px-4 py-3 text-left transition-colors', k === compare ? 'border-accent bg-[#f1f6fe]' : 'border-line hover:border-line-strong')}>
                     <span className="flex items-baseline justify-between gap-3 text-[0.9375rem]">
                       <span className="text-ink">{x.label}</span>
                       <span className="shrink-0 text-[0.8125rem]" style={{ color: tone(x.night.peak) }}>
                         {x.night.crossAt ? `still crosses at ${clockEn(x.night.crossAt)}` : `safe · peaks at ${Math.round(x.night.peak)}`}
                       </span>
                     </span>
-                    <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                      <span className="block h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(x.night.peak, 150) / 1.5}%`, background: tone(x.night.peak) }} />
+                    <span className="mt-2 block h-1.5 overflow-hidden bg-ink/[0.07]">
+                      <span className="block h-full transition-all duration-500" style={{ width: `${Math.min(x.night.peak, 150) / 1.5}%`, background: tone(x.night.peak) }} />
                     </span>
                   </button>
                 </li>
@@ -421,6 +337,7 @@ export function PlanPage() {
           box learns each room's own rate from its first nights. This page is for planning; it is not an alarm.
         </p>
       </main>
+      <Foot />
     </div>
   )
 }

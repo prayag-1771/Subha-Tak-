@@ -1,11 +1,11 @@
 // three.js is large, so the 3D room loads on its own after the page has drawn.
 import { lazy, Suspense } from 'react'
 import type { RefObject } from 'react'
-import type { RoomState } from './Room3D.tsx'
+import type { Mode, RoomState } from './Room3D.tsx'
 
 const Inner = lazy(() => import('./Room3D.tsx').then((m) => ({ default: m.Room3D })))
 
-export function Room3D(props: { state: RoomState; height?: number | string; mode?: 'cinematic' | 'interactive'; frameRef?: RefObject<HTMLElement | null>; scrollTurn?: boolean; response?: number }) {
+export function Room3D(props: { state: RoomState; height?: number | string; mode?: Mode; frameRef?: RefObject<HTMLElement | null>; scrollTurn?: boolean; response?: number }) {
   return (
     <Suspense
       fallback={

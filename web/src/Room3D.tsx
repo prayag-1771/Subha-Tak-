@@ -11,6 +11,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type React
 import * as THREE from 'three'
 import type { Heater } from '../../core/src/index.ts'
 
+/** "cinematic": night, lens effects. "backdrop": the same room in snow and daylight, see-through behind a page. */
+export type Mode = 'cinematic' | 'interactive' | 'backdrop'
+
 export interface RoomState {
   index: number
   heater: Heater
@@ -311,7 +314,22 @@ function useTextures() {
       undefined,
       false,
     )
-    return { terrazzo, quilt, rug, sky, calendar, ceramic, cloud, glow, beam }
+    const field = canvasTexture(
+      256,
+      256,
+      (g) => {
+        const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128)
+        grad.addColorStop(0, 'rgba(255,255,255,1)')
+        grad.addColorStop(0.5, 'rgba(255,255,255,0.95)')
+        grad.addColorStop(0.78, 'rgba(255,255,255,0.45)')
+        grad.addColorStop(1, 'rgba(255,255,255,0)')
+        g.fillStyle = grad
+        g.fillRect(0, 0, 256, 256)
+      },
+      undefined,
+      false,
+    )
+    return { terrazzo, quilt, rug, sky, calendar, ceramic, cloud, glow, beam, field }
   }, [])
 }
 type Tex = ReturnType<typeof useTextures>
@@ -1066,6 +1084,50 @@ function Tag({ children, on = false }: { children: ReactNode; on?: boolean }) {
   )
 }
 
+/** Snow for the daylight backdrop: drifts along the cut wall tops and a snowfield the house stands in. */
+const Snow = memo(function Snow({ tex }: { tex: Tex }) {
+  const lumps = useMemo(() => {
+    const r = rand(23)
+    const back = Array.from({ length: 11 }, (_, i) => ({ p: [-W + 0.1 + i * 0.47 + r() * 0.12, H + 0.05, -D - T / 2] as const, s: 0.16 + r() * 0.16 }))
+    const left = Array.from({ length: 9 }, (_, i) => ({ p: [-W - T / 2, H + 0.05, -D + 0.25 + i * 0.45 + r() * 0.1] as const, s: 0.16 + r() * 0.14 }))
+    return [...back, ...left]
+  }, [])
+  const banks = useMemo(() => {
+    const r = rand(91)
+    return Array.from({ length: 19 }, (_, i) => {
+      const along = i / 18
+      const side = i % 2 === 0
+      return { p: (side ? [W + 0.25 + r() * 0.5, -0.3, D - along * 4.2] : [-W + along * 5.2, -0.3, D + 0.25 + r() * 0.5]) as [number, number, number], s: 0.22 + r() * 0.26 }
+    })
+  }, [])
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2.6, -0.285, 2.6]}>
+        <planeGeometry args={[26, 26]} />
+        <meshBasicMaterial map={tex.field} color="#ffffff" transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <RoundedBox args={[2 * W + T + 0.08, 0.13, T + 0.1]} radius={0.055} smoothness={4} position={[-T / 2, H + 0.05, -D - T / 2]}>
+        <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.55} roughness={1} toneMapped={false} />
+      </RoundedBox>
+      <RoundedBox args={[T + 0.1, 0.13, 2 * D + 0.06]} radius={0.055} smoothness={4} position={[-W - T / 2, H + 0.05, 0]}>
+        <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.55} roughness={1} toneMapped={false} />
+      </RoundedBox>
+      {lumps.map((l, i) => (
+        <mesh key={i} position={[l.p[0], l.p[1], l.p[2]]} scale={[l.s * 1.5, l.s * 0.62, Math.min(l.s, 0.17)]} rotation={[0, i >= 11 ? Math.PI / 2 : 0, 0]}>
+          <sphereGeometry args={[1, 18, 12]} />
+          <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.55} roughness={1} toneMapped={false} />
+        </mesh>
+      ))}
+      {banks.map((b, i) => (
+        <mesh key={`b${i}`} position={b.p} scale={[b.s * 2, b.s * 0.7, b.s * 1.6]} receiveShadow>
+          <sphereGeometry args={[1, 24, 14]} />
+          <meshStandardMaterial color="#ffffff" emissive="#dcebfb" emissiveIntensity={0.6} roughness={1} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  )
+})
+
 type Frame = { x: number; y: number; w: number; h: number } | null
 
 /**
@@ -1165,7 +1227,7 @@ function Scene({
   response,
 }: {
   state: RoomState
-  mode: 'cinematic' | 'interactive'
+  mode: Mode
   frame: RefObject<Frame>
   onReady: () => void
   scrollTurn: boolean
@@ -1174,6 +1236,7 @@ function Scene({
   const tex = useTextures()
   const labels = mode === 'interactive'
   const cinematic = mode === 'cinematic'
+  const day = mode === 'backdrop'
   const room = useRef<THREE.Group>(null)
   const motionGroup = useRef<THREE.Group>(null)
   const live = useRef<Live>({ index: 0, bottom: H, colour: smokeColour(0) })
@@ -1201,12 +1264,12 @@ function Scene({
 
   return (
     <>
-      <Camera frame={frame} cinematic={cinematic} motionGroup={motionGroup} scrollTurn={scrollTurn} />
+      <Camera frame={frame} cinematic={cinematic || day} motionGroup={motionGroup} scrollTurn={scrollTurn} />
       {cinematic && <color attach="background" args={['#05070d']} />}
       {cinematic && <Backglow live={live} tex={tex} />}
-      <ambientLight intensity={0.16} color="#7086c0" />
-      <hemisphereLight args={['#9fb4ff', '#3a281c', 0.42]} />
-      <directionalLight position={[6, 7, 9]} intensity={0.32} color="#c7d3ff" />
+      <ambientLight intensity={day ? 0.55 : 0.16} color={day ? '#e6efff' : '#7086c0'} />
+      <hemisphereLight args={day ? ['#eef6ff', '#d8c4a6', 1.15] : ['#9fb4ff', '#3a281c', 0.42]} />
+      <directionalLight position={[6, 7, 9]} intensity={day ? 1.25 : 0.32} color={day ? '#fff1da' : '#c7d3ff'} />
       <group ref={motionGroup}>
         <PresentationControls global snap cursor={labels} enabled={labels} polar={[-0.12, 0.18]} azimuth={[-0.6, 0.6]} speed={1.4}>
           <group ref={room}>
@@ -1226,6 +1289,7 @@ function Scene({
               shadow-camera-far={30}
             />
             <Shell tex={tex} />
+            {day && <Snow tex={tex} />}
             <Window state={state} tex={tex} labels={labels} />
             <Moonbeam tex={tex} />
             <Bed sleepers={state.sleepers ?? 3} tex={tex} />
@@ -1271,7 +1335,7 @@ export function Room3D({
 }: {
   state: RoomState
   height?: number | string
-  mode?: 'cinematic' | 'interactive'
+  mode?: Mode
   frameRef?: RefObject<HTMLElement | null>
   /** turn the model as the page scrolls (for the opening screen) */
   scrollTurn?: boolean
@@ -1320,7 +1384,7 @@ export function Room3D({
         frameloop={visible ? 'always' : 'never'}
         resize={{ scroll: false, debounce: 0 }}
         camera={{ position: [10, 9.2, 10], zoom: 90, near: -50, far: 100 }}
-        gl={{ antialias: mode !== 'cinematic', alpha: mode !== 'cinematic', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.15, powerPreference: 'high-performance' }}
+        gl={{ antialias: mode !== 'cinematic', alpha: mode !== 'cinematic', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: mode === 'backdrop' ? 1.05 : 1.15, powerPreference: 'high-performance' }}
       >
         <Scene state={state} mode={mode} frame={frame} onReady={() => setReady(true)} scrollTurn={scrollTurn} response={response} />
       </Canvas>

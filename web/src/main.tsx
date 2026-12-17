@@ -27,6 +27,6 @@ if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) new Lenis({ 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
-    <Toaster theme="dark" position="bottom-right" richColors closeButton />
+    <Toaster theme="light" position="bottom-right" richColors closeButton />
   </StrictMode>,
 )

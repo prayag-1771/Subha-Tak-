@@ -6,7 +6,7 @@ import { clockEn } from '../../core/src/index.ts'
 import type { ReadingRow } from './api.ts'
 
 const HOUR = 3_600_000
-const mono = { fontFamily: 'Geist Mono, monospace', fontSize: 11, fill: '#6b7a8d' }
+const mono = { fontFamily: 'Geist Mono, monospace', fontSize: 11, fill: 'var(--faint)' }
 
 interface Point {
   t: number
@@ -29,7 +29,9 @@ function Tip({ active, payload }: { active?: boolean; payload?: { payload: Point
   )
 }
 
-export function NightChart({ rows, forecast, now }: { rows: ReadingRow[]; forecast?: Forecast; now: number }) {
+export function NightChart({ rows, forecast, now: clock }: { rows: ReadingRow[]; forecast?: Forecast; now: number }) {
+  // rows and room state are fetched separately, so the newest row can be ahead of the room clock
+  const now = Math.max(clock, rows[rows.length - 1]?.t ?? 0)
   const start = Math.min(rows[0]?.t ?? now - 2 * HOUR, now - 30 * 60_000)
   let end = now + 2 * HOUR
   if (forecast?.window) end = Math.max(end, forecast.window[1] + 30 * 60_000)
@@ -53,21 +55,21 @@ export function NightChart({ rows, forecast, now }: { rows: ReadingRow[]; foreca
         <ComposedChart data={data} margin={{ top: 16, right: 16, bottom: 0, left: -12 }}>
           <defs>
             <linearGradient id="measured" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="#f5b544" stopOpacity={0.45} />
-              <stop offset="100%" stopColor="#f5b544" stopOpacity={0.02} />
+              <stop offset="0%" stopColor="var(--line-measured)" stopOpacity={0.45} />
+              <stop offset="100%" stopColor="var(--line-measured)" stopOpacity={0.02} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="#1d2733" vertical={false} />
+          <CartesianGrid stroke="var(--border)" vertical={false} />
           <XAxis dataKey="t" type="number" domain={[start, end]} ticks={ticks} tickFormatter={(t) => clockEn(t)} tick={mono} axisLine={false} tickLine={false} />
           <YAxis domain={[0, yMax]} ticks={[0, 25, 50, 75, 100, 125]} tick={mono} axisLine={false} tickLine={false} />
-          <ReferenceArea y1={100} y2={yMax} fill="#ef4444" fillOpacity={0.07} />
-          {forecast?.status === 'danger-soon' && forecast.window && <ReferenceArea x1={forecast.window[0]} x2={Math.max(forecast.window[1], forecast.window[0] + 60_000)} fill="#ef4444" fillOpacity={0.14} />}
-          <ReferenceLine y={100} stroke="#ef4444" strokeDasharray="6 4" label={{ value: 'DANGER LINE', position: 'insideTopRight', ...mono, fill: '#f87171' }} />
-          <ReferenceLine x={now} stroke="#e8edf2" strokeOpacity={0.3} label={{ value: 'NOW', position: 'insideTopLeft', ...mono }} />
-          <Tooltip content={<Tip />} cursor={{ stroke: '#2a3848' }} />
-          <Area type="monotone" dataKey="measured" stroke="#f5b544" strokeWidth={2.2} fill="url(#measured)" connectNulls isAnimationActive animationDuration={900} dot={false} activeDot={{ r: 4, fill: '#f5b544', stroke: '#0f151c' }} />
-          <Line type="monotone" dataKey="forecast" stroke="#c8d3e0" strokeWidth={2} strokeDasharray="5 6" dot={false} connectNulls isAnimationActive animationDuration={900} activeDot={{ r: 4, fill: '#c8d3e0' }} />
-          {forecast?.status === 'danger-soon' && forecast.at && <ReferenceDot x={forecast.at} y={100} r={6} fill="#0f151c" stroke="#ef4444" strokeWidth={2.5} />}
+          <ReferenceArea y1={100} y2={yMax} fill="var(--danger)" fillOpacity={0.07} />
+          {forecast?.status === 'danger-soon' && forecast.window && <ReferenceArea x1={forecast.window[0]} x2={Math.max(forecast.window[1], forecast.window[0] + 60_000)} fill="var(--danger)" fillOpacity={0.14} />}
+          <ReferenceLine y={100} stroke="var(--danger)" strokeDasharray="6 4" label={{ value: 'DANGER LINE', position: 'insideTopRight', ...mono, fill: 'var(--bad)' }} />
+          <ReferenceLine x={now} stroke="var(--text)" strokeOpacity={0.3} label={{ value: 'NOW', position: 'insideTopLeft', ...mono }} />
+          <Tooltip content={<Tip />} cursor={{ stroke: 'var(--border-strong)' }} />
+          <Area type="monotone" dataKey="measured" stroke="var(--line-measured)" strokeWidth={2.2} fill="url(#measured)" connectNulls isAnimationActive animationDuration={900} dot={false} activeDot={{ r: 4, fill: 'var(--line-measured)', stroke: 'var(--bg)' }} />
+          <Line type="monotone" dataKey="forecast" stroke="var(--faint)" strokeWidth={2} strokeDasharray="5 6" dot={false} connectNulls isAnimationActive animationDuration={900} activeDot={{ r: 4, fill: 'var(--faint)' }} />
+          {forecast?.status === 'danger-soon' && forecast.at && <ReferenceDot x={forecast.at} y={100} r={6} fill="var(--bg)" stroke="var(--danger)" strokeWidth={2.5} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>

@@ -107,7 +107,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
   }
 
   return (
-    <main className="min-h-dvh">
+    <main className="night min-h-dvh bg-bg">
       <div className="mx-auto flex max-w-md flex-col gap-4 px-4 pt-4 pb-10">
         <header className="flex items-center justify-between gap-2">
           <Logo />

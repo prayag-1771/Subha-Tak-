@@ -1,31 +1,54 @@
 @import "tailwindcss";
 
-/* ── tokens: an instrument panel for one bedroom ─────────────────── */
+/* ── tokens: a winter morning, like the Winter Hacks page; ".night" scopes the old dark panel ── */
 :root {
-  color-scheme: dark;
-  --bg: #05070d;
-  --surface: #0c111c;
-  --surface-2: #121a28;
-  --border: #1a2333;
-  --border-strong: #2a3848;
-  --text: #e8edf2;
-  --muted: #8693a4;
-  --faint: #566375;
-  --accent: #f5b544; /* dawn: Subah Tak means "till morning" */
-  --accent-ink: #1c1203;
-  --ok: #34d399;
-  --warn: #fbbf24;
-  --bad: #f87171;
-  --danger: #ef4444;
-  --grid-line: rgba(134, 147, 164, 0.065);
+  color-scheme: light;
+  --bg: #ffffff;
+  --surface: #f4f8fc;
+  --surface-2: #e9f1f9;
+  --border: #d9e4ef;
+  --border-strong: #b7c8dc;
+  --text: #0b1736;
+  --muted: #45536d;
+  --faint: #6b7892;
+  --accent: #1b5fd6;
+  --accent-ink: #ffffff;
+  --sun: #f7c23e;
+  --ok: #128043;
+  --warn: #b26b00;
+  --bad: #d0352b;
+  --danger: #dc2626;
+  --line-measured: #e07b00;
+  --grid-line: rgba(11, 23, 54, 0.05);
   --lcd-bg: #0f2a12;
   --lcd-on: #9cff7a;
   --lcd-off: rgba(156, 255, 122, 0.06);
   --radius: 0.45rem;
 }
+.night {
+  color-scheme: dark;
+  --bg: #070b16;
+  --surface: #0c111c;
+  --surface-2: #121a28;
+  --border: #1a2333;
+  --border-strong: #2a3848;
+  --text: #e8edf2;
+  --muted: #93a0b2;
+  --faint: #66748a;
+  --accent: #7fb2ff;
+  --accent-ink: #06122b;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --danger: #ef4444;
+  --line-measured: #f5b544;
+  --grid-line: rgba(134, 147, 164, 0.065);
+  color: var(--text);
+}
 
 @theme inline {
   --font-sans: "Inter", "Noto Sans Devanagari", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Archivo", "Inter", ui-sans-serif, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --font-hindi: "Noto Sans Devanagari", "Inter", sans-serif;
   --color-bg: var(--bg);
@@ -38,6 +61,7 @@
   --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+  --color-sun: var(--sun);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
@@ -150,4 +174,123 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .scroll-cue { animation: none; }
+}
+
+/* ── Winter Hacks look: wide heavy titles, mono eyebrows, snow ───────────────────────────────── */
+.display {
+  font-family: var(--font-display);
+  font-stretch: 125%;
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 0.9;
+}
+.title {
+  font-family: var(--font-display);
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.sky {
+  background:
+    radial-gradient(120% 70% at 78% 18%, rgba(255, 255, 255, 0.55), transparent 60%),
+    linear-gradient(180deg, #a8d2f2 0%, #c4e2f8 46%, #e3f2fd 100%);
+}
+/* snow on top of the big letters: the same word, white, cut to a band above each letter */
+.snowcap {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  pointer-events: none;
+  user-select: none;
+  background: linear-gradient(180deg, #fff 0 var(--cap, 0.19em), transparent var(--cap, 0.19em));
+  -webkit-background-clip: text;
+  background-clip: text;
+  transform: translateY(-0.085em);
+  filter: drop-shadow(0 3px 0 #bcd9f1);
+}
+.marker {
+  background: linear-gradient(180deg, transparent 6%, var(--sun) 6% 94%, transparent 94%);
+  padding: 0 0.12em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 4px;
+  padding: 0.72rem 1.1rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: transform 0.12s, box-shadow 0.12s, background 0.12s;
+}
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.28), 0 1px 0 rgba(11, 23, 54, 0.15);
+}
+.btn-primary:hover {
+  background: #1652bd;
+}
+.btn-primary:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.28);
+}
+.btn-ghost {
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  box-shadow: inset 0 -2px 0 rgba(11, 23, 54, 0.06);
+}
+.btn-ghost:hover {
+  border-color: var(--text);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.55);
+  padding: 0.42rem 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--text);
+  backdrop-filter: blur(8px);
+}
+.frost {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid #fff;
+  box-shadow: 0 18px 40px -24px rgba(19, 57, 120, 0.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.panel {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.night .panel {
+  background: var(--surface);
+}
+@keyframes drift {
+  50% {
+    transform: translateY(-8px) rotate(8deg);
+  }
+}
+.drift {
+  animation: drift 7s ease-in-out infinite;
 }

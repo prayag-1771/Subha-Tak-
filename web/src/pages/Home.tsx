@@ -1,12 +1,13 @@
-// The overview: the live demo room as a model you can see filling with smoke, then the problem, how Subah Tak
-// works, the AWS pipeline, the proof and the honest limits.
-import { ArrowRight, BellRing, ChevronRight, Clock3, Megaphone } from 'lucide-react'
-import { motion } from 'motion/react'
+// The overview, in the spirit of the Winter Hacks page: a snowy sky with the live 3D room standing in it, then plain
+// white sections: what to do first, one night hour by hour, how it works, where it runs, things to try, questions.
+import { ArrowRight, ArrowUpRight, Clock3, Plus, TriangleAlert, Wind } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { clockEn } from '../../../core/src/index.ts'
+import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { get, usePoll, type RoomView } from '../api.ts'
-import { Hero, Rise, Words } from '../Hero.tsx'
-import { StatusPill } from '../ui.tsx'
+import { Hero, Rise } from '../Hero.tsx'
+import { NightStrip } from '../NightStrip.tsx'
+import { TopBar } from '../TopBar.tsx'
+import { Band, Flake, Heading, SnowCap, SnowGround, SnowTitle, Snowfall } from '../winter.tsx'
 
 const FACTS = [
   { big: '95%', text: 'of fatal carbon monoxide cases in an AIIMS New Delhi study happened in winter.', src: 'AIIMS study, PMC', href: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC5848400/' },
@@ -14,48 +15,61 @@ const FACTS = [
   { big: '4', text: 'members of one family in Sitapur, UP, died with an LPG heater left on overnight.', src: 'MedBound Times', href: 'https://www.medboundtimes.com/medbound-blog/family-of-four-dies-by-suffocation-after-leaving-gas-heater-on-overnight-in-up' },
 ]
 
-const STEPS: [ReactNode, string, string, string, string][] = [
-  [<Clock3 size={20} />, 'At bedtime', 'It forecasts the night', 'The box learns how fast the closed room is filling and how fast it breathes, fits the curve, and works out when the air will cross the danger line.', 'IoT Core · Lambda'],
-  [<Megaphone size={20} />, 'Before sleep', 'It says so, in Hindi', '"The air could turn poisonous by about 1:30 AM. Open the window a little, or take the heater out." On the room\'s phone, and to the family.', 'Step Functions · Polly'],
-  [<BellRing size={20} />, 'If ignored', 'It does not stop at a beep', 'Alarm and voice in the room, the exhaust fan switched on, then family and a neighbour on Telegram, until someone responds and the air is clean.', 'Step Functions · Telegram'],
+const NOW_STEPS: [string, string][] = [
+  ['Open everything', 'Doors and windows, wide. Switch the heater off and close the LPG regulator.'],
+  ['Get everyone outside', 'Into fresh air, even if they say they are fine. Confusion is a symptom.'],
+  ['Call 112 or 108', 'If anyone will not wake up or is breathing badly.'],
 ]
 
-const FLOW: [string, string, string][] = [
-  ['Room box', 'Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11', 'a reading every 2 s'],
-  ['IoT Core', 'MQTT over TLS, one X.509 certificate per box', 'topic rule to ingest'],
-  ['Lambda', 'Smoke-Gas Index, then the bedtime forecast', 'fits C(t) = A + B·e^(−kt)'],
-  ['EventBridge', 'BedtimeWarning, ForecastSafe, AirDangerous', 'one event per change'],
-  ['Step Functions', 'The bedtime flow and the night alert chain', 'waits on a task token'],
-  ['Polly · Telegram', 'Hindi voice in the room, family, neighbour', 'until someone responds'],
+const CHAIN: [string, string, string][] = [
+  ['Room alarm, Hindi voice, exhaust fan', 'Straight away. 60 seconds for someone to answer.', 'IoT Core'],
+  ['Family', 'A voice message. Two more minutes.', 'Step Functions'],
+  ['A neighbour', 'Three more minutes.', 'Polly'],
+  ['Everyone, again', 'Checked every 20 seconds until the air is clean.', 'EventBridge'],
 ]
 
-const rise = { initial: { opacity: 0, y: 18 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: '-60px' }, transition: { duration: 0.6, ease: [0.2, 0.8, 0.2, 1] as const } }
+const ON_THE_BOX = ['Arduino Mega', 'MQ-2', 'MQ-135', 'PMS7003', 'DHT11', 'ESP8266', 'Exhaust fan', 'LCD']
+const ON_AWS = ['IoT Core', 'Lambda', 'DynamoDB', 'EventBridge', 'Step Functions', 'Polly', 'S3', 'API Gateway', 'Amplify', 'CloudWatch', 'SNS', 'CDK']
 
-function Block({ label, title, lead, children }: { label: string; title: ReactNode; lead?: ReactNode; children: ReactNode }) {
-  return (
-    <motion.section {...rise} className="py-14 sm:py-20">
-      <div className="mb-9 max-w-3xl">
-        <p className="text-[0.875rem] font-medium text-accent">{label}</p>
-        <h2 className="mt-2 text-[2rem] leading-[1.06] font-semibold tracking-[-0.03em] text-balance sm:text-[2.75rem]">{title}</h2>
-        {lead && <p className="mt-4 max-w-2xl text-[1.0625rem] leading-relaxed text-pretty text-muted">{lead}</p>}
-      </div>
-      {children}
-    </motion.section>
-  )
-}
+const TRY: { title: string; text: string; hint: string; tags: string[]; href: string }[] = [
+  { title: 'Live room', text: 'The page a son or daughter in another city would keep open: the air now, where it is heading, and how long is left.', hint: 'Watch the minutes left count down while the forecast updates.', tags: ['DynamoDB', 'Lambda'], href: '/family/demo' },
+  { title: 'Plan tonight', text: 'Describe your own room and heater, and watch the whole night play out in 3D before it happens.', hint: 'Shut the window, pick angithi, then compare the five fixes.', tags: ['Room model', 'Forecast'], href: '/plan' },
+  { title: 'System', text: 'The AWS pipeline as a live map. Every reading from the demo room runs along the wires as it arrives.', hint: 'Click any service to see what it does for the family.', tags: ['IoT Core', 'Step Functions'], href: '/system' },
+  { title: 'Safety', text: 'What to do if someone feels unwell, if you smell gas, and before you sleep. In Hindi and English.', hint: 'Read the three myths. One of them is probably yours.', tags: ['हिन्दी', 'English'], href: '/safety' },
+  { title: 'Room phone', text: 'An old phone by the bed becomes the voice of the room: it speaks the warning and rings the alarm.', hint: 'Open it on your phone and tap once to allow sound.', tags: ['Polly', 'S3'], href: '/room/demo' },
+  { title: 'The test bench', text: 'Every sealed-box run keeps the bedtime forecast next to the time the air really crossed the line.', hint: 'Scroll to "Forecast against reality" in the live room.', tags: ['DynamoDB'], href: '/family/demo#validation' },
+]
 
-const glass = 'rounded-2xl border border-white/[0.07] bg-gradient-to-b from-white/[0.05] to-white/[0.015] backdrop-blur-xl'
+const QUESTIONS: [string, ReactNode][] = [
+  ['Is this a carbon monoxide alarm?', 'No. The Smoke-Gas Index estimates how much combustion gas and smoke have built up, from low-cost sensors. It does not measure carbon monoxide and it is not certified. If you can buy a certified CO alarm, buy one and use both.'],
+  ['Then why not just use an alarm?', 'An alarm starts when the air is already bad, and by then people can be too drowsy to get up. Subah Tak speaks at bedtime, while opening a window is still easy. The alarm chain is the backup.'],
+  ['How does it know what will happen at 1 AM?', 'A closed room fills along a curve: fast at first, then slower as it leaks. The box fits that curve to the first readings of the evening, works out how fast this room breathes, and reads off when it meets the danger line.'],
+  ['Does AI decide if a room is safe?', 'Never. Fixed rules make every safety decision. A language model may only reword one friendly sentence, and its answer is thrown away unless the time and the instruction survive.'],
+  ['Do you test with a real heater indoors?', 'No. We use incense smoke in a sealed box. The ozone relays on our older kit stay off in firmware; the box only ever switches a fan.'],
+  ['Is this built on an earlier project?', <>The sensor kit comes from our earlier project, BreatheIQ, and the README says so. The forecast, the bedtime flow, the alert chain and this site were built for Winter Hacks.</>],
+]
+
+const tag = 'rounded-[3px] border border-line bg-white px-2 py-1 text-[0.75rem] text-ink'
 
 export function Home() {
   const { data: demo } = usePoll(() => get<RoomView>('/rooms/demo'), 4000)
   const f = demo?.state?.forecast
   const t = demo?.state?.t ?? Date.now()
+  const air = demo?.state?.index
+  const tonight =
+    f?.status === 'danger-soon' && f.at
+      ? { big: `Poisonous by ${clockEn(f.at)}`, hi: `आज रात लगभग ${clockHi(f.at)} तक हवा ज़हरीली हो सकती है।` }
+      : f?.status === 'danger-now'
+        ? { big: 'Dangerous right now', hi: 'हवा अभी ख़तरनाक है। अलार्म चल रहा है।' }
+        : f?.status === 'safe' || f?.status === 'clear'
+          ? { big: 'Safe till morning', hi: 'यह कमरा सुबह तक सुरक्षित है।' }
+          : { big: 'Learning the room', hi: 'कमरे को समझ रहे हैं।' }
   return (
     <div className="min-h-dvh bg-bg">
+      <TopBar room={demo} />
       <Hero
-        room={demo}
         state={{
-          index: demo?.state?.index ?? 0,
+          index: air ?? 0,
           heater: demo?.sim?.controls.heater ?? 'gas-heater',
           window: demo?.sim?.controls.window ?? 'closed',
           fan: Boolean(demo?.sim?.controls.fan),
@@ -63,134 +77,245 @@ export function Home() {
           sleepers: demo?.sim?.controls.sleepers,
           time: t,
         }}
-        caption={
-          <a
-            href="/family/demo"
-            className={`group mx-auto flex w-max max-w-[92%] items-center gap-3 px-4 py-2.5 text-[0.875rem] shadow-2xl hover:border-white/20 ${glass}`}
-          >
-            {f && <StatusPill status={f.status} />}
-            <span className="truncate text-muted">
-              Live demo room ·{' '}
-              <span className="text-ink">
-                {f?.status === 'danger-soon' && f.at ? `poisonous at ${clockEn(f.at)}` : f?.status === 'danger-now' ? 'alert chain running' : f?.status === 'safe' || f?.status === 'clear' ? 'safe till morning' : 'learning the room'}
-              </span>{' '}
-              · room clock <span className="tnum">{demo?.state ? clockEn(t) : '—'}</span>
-            </span>
-            <ArrowRight size={14} className="shrink-0 text-muted transition group-hover:translate-x-0.5 group-hover:text-ink" />
-          </a>
+        aside={
+          <Rise delay={0.5} className="relative">
+            <SnowCap seed={9} />
+            <a href="/family/demo" className="frost group block rounded-lg p-6">
+              <span className="eyebrow">Demo room, tonight</span>
+              <span className="title mt-3 block text-[1.75rem] text-ink">{tonight.big}</span>
+              <span className="hindi mt-2 block text-[0.9375rem] text-muted">{tonight.hi}</span>
+              <span className="mt-4 inline-flex items-center gap-1.5 text-[0.875rem] font-semibold text-accent">
+                Open the live room <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </a>
+          </Rise>
         }
       >
-        <Rise>
-          <p className="text-[0.9375rem] text-muted">
-            Subah Tak <span className="hindi text-ink">सुबह तक</span> · till morning
+        <Rise className="flex flex-wrap gap-2">
+          <span className="chip">Winter Hacks · AWS</span>
+          <span className="chip">
+            <Clock3 size={13} className="text-accent" /> Room clock <span className="tnum text-accent">{demo?.state ? clockEn(t) : '--:--'}</span>
+          </span>
+        </Rise>
+        <Rise delay={0.08}>
+          <SnowTitle lines={['SUBAH', 'TAK']} className="mt-12 text-[clamp(4.5rem,10.4vw,9.25rem)]" />
+        </Rise>
+        <Rise delay={0.16} className="mt-7 flex items-center gap-4 font-mono text-[0.875rem] tracking-[0.12em] text-muted uppercase">
+          <span className="hindi text-[1.0625rem] font-semibold tracking-normal text-ink normal-case">सुबह तक</span> Till morning <span className="h-px flex-1 bg-ink/30" />
+        </Rise>
+        <Rise delay={0.24}>
+          <p className="mt-5 text-[1.125rem] leading-[1.65] text-pretty text-[#2b3a57]">
+            On winter nights, families shut the bedroom and light a gas heater or a coal angithi. The air turns poisonous while they sleep.{' '}
+            <strong className="font-semibold text-ink">Subah Tak tells them at bedtime what time that will happen,</strong> in Hindi, while they can still open a window.
           </p>
         </Rise>
-        <h1 className="mt-4 text-[clamp(2.6rem,4.6vw,4.5rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-white">
-          <Words text="A forecast for your bedroom tonight." delay={0.1} />
-        </h1>
-        <Rise delay={0.7}>
-          <p className="mt-6 max-w-xl text-[1.0625rem] leading-relaxed text-pretty text-muted">
-            On winter nights, families warm closed bedrooms with an LPG heater or a coal angithi. The room fills with gas no one can see or smell, and an alarm only sounds once
-            people are too drowsy to get up. <span className="text-ink">Subah Tak warns them at bedtime</span>, while they can still open a window.
-          </p>
-        </Rise>
-        <Rise delay={0.9} className="mt-8 flex flex-wrap gap-3">
-          <a href="/family/demo" className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 text-[0.9375rem] font-semibold text-accent-ink shadow-[0_8px_30px_-8px_rgba(245,181,68,0.6)] hover:brightness-105">
-            Open the family view <ArrowRight size={16} />
+        <Rise delay={0.32} className="mt-8 flex flex-wrap items-center gap-3">
+          <a href="/plan" className="btn btn-primary">
+            Check your room tonight <ArrowRight size={16} />
           </a>
-          <a href="/plan" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-5 py-3 text-[0.9375rem] font-medium text-ink hover:bg-white/[0.08]">
-            Plan tonight for your room
+          <a href="#night" className="btn btn-ghost">
+            See one night
           </a>
-        </Rise>
-        <Rise delay={1.05}>
-          <p className="mt-8 text-[0.8125rem] text-faint">Running live on AWS IoT Core, Lambda, EventBridge, Step Functions, Polly and DynamoDB.</p>
         </Rise>
       </Hero>
 
-      <main className="mx-auto max-w-[1400px] px-5 sm:px-8">
-        <Block label="The problem" title="Every winter, families do not wake up." lead="It happens in small towns, villages and the hills, where night power cuts mean a fuel heater in a closed room. The gas has no smell; the people at risk are asleep.">
-          <div className="grid gap-4 md:grid-cols-3">
-            {FACTS.map((x) => (
-              <a key={x.big} href={x.href} target="_blank" rel="noreferrer" className={`group p-6 transition hover:border-white/15 ${glass}`}>
-                <p className="tnum bg-gradient-to-br from-[#ffd58a] to-[#ff7b45] bg-clip-text text-[3.5rem] leading-none font-semibold tracking-[-0.04em] text-transparent">{x.big}</p>
-                <p className="mt-4 text-[1rem] leading-relaxed text-ink">{x.text}</p>
-                <p className="mt-5 text-[0.8125rem] text-faint group-hover:text-muted">Source: {x.src} ↗</p>
+      <Band className="!border-t-0 sm:!py-16">
+        <div className="border-2 border-bad">
+          <p className="flex flex-wrap justify-between gap-2 bg-bad px-6 py-2.5 font-mono text-[0.8125rem] font-medium tracking-[0.08em] text-white uppercase sm:px-10">
+            <span className="inline-flex items-center gap-2">
+              <TriangleAlert size={14} /> Feeling dizzy in a heated room?
+            </span>
+            <a href="tel:112" className="underline-offset-4 hover:underline">
+              Call 112
+            </a>
+          </p>
+          <div className="grid gap-10 p-6 sm:p-10 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
+            <div>
+              <h2 className="title text-[clamp(1.75rem,3.2vw,2.75rem)] text-balance text-ink">Get out first. Read this later.</h2>
+              <p className="mt-5 text-[1.0625rem] leading-relaxed text-muted">
+                A headache, dizziness or odd sleepiness near a burning heater can be carbon monoxide. It has no smell. You cannot wait for it to pass.
+              </p>
+              <p className="mt-4 text-[0.9375rem] leading-relaxed font-semibold text-ink">Subah Tak is a warning before sleep. It is not a certified carbon monoxide alarm.</p>
+              <a href="/safety" className="btn btn-primary mt-7">
+                Safety guide in Hindi <ArrowRight size={16} />
               </a>
-            ))}
+            </div>
+            <ol>
+              {NOW_STEPS.map(([title, text], i) => (
+                <li key={title} className="flex gap-5 border-t border-line py-5 first:border-t-0 first:pt-0">
+                  <span className="title text-[1.5rem] text-bad">{i + 1}</span>
+                  <span>
+                    <span className="block font-semibold text-ink">{title}</span>
+                    <span className="mt-1 block text-[0.9375rem] leading-relaxed text-muted">{text}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
           </div>
-        </Block>
+        </div>
+      </Band>
 
-        <Block label="How it works" title="Warn while people can still act, not after." lead="Alarms react once the air is already poisonous. Subah Tak forecasts the night at bedtime, and keeps an alert chain as the safety net.">
-          <div className="grid gap-4 md:grid-cols-3">
-            {STEPS.map(([icon, when, title, text, services], i) => (
-              <article key={title} className={`relative flex flex-col overflow-hidden p-6 ${glass}`}>
-                <span
-                  className="pointer-events-none absolute -top-16 -right-16 h-40 w-40 rounded-full opacity-40 blur-3xl"
-                  style={{ background: ['#5b8cff', '#f5b544', '#ff5a4f'][i] }}
-                  aria-hidden
-                />
-                <span className="relative grid h-11 w-11 place-items-center rounded-xl bg-white/[0.07] text-ink">{icon}</span>
-                <p className="relative mt-6 text-[0.875rem] text-muted">{when}</p>
-                <h3 className="relative mt-1 text-[1.375rem] font-semibold tracking-[-0.02em]">{title}</h3>
-                <p className="relative mt-3 flex-1 text-[0.9375rem] leading-relaxed text-muted">{text}</p>
-                <p className="relative mt-5 text-[0.8125rem] text-faint">{services}</p>
-              </article>
-            ))}
+      <Band id="night" tint>
+        <Heading
+          label="One night"
+          title={
+            <>
+              The room fills up while <span className="marker">everyone sleeps</span>
+            </>
+          }
+          lead="Ten hours in a small bedroom with the door shut. Each house shows how far the smoke has come down from the ceiling."
+        />
+        <NightStrip />
+      </Band>
+
+      <Band>
+        <Heading label="The problem" title="It happens every winter" aside="Small towns, villages and the hills, where power cuts mean fuel heaters in closed rooms." />
+        <div className="panel grid divide-line max-md:divide-y md:grid-cols-3 md:divide-x">
+          {FACTS.map((x) => (
+            <a key={x.big} href={x.href} target="_blank" rel="noreferrer" className="group flex flex-col p-7 transition-colors hover:bg-surface">
+              <span className="display text-[4rem] text-ink">{x.big}</span>
+              <span className="mt-5 flex-1 text-[1rem] leading-relaxed text-muted">{x.text}</span>
+              <span className="mt-6 inline-flex items-center gap-1 text-[0.8125rem] font-medium text-accent">
+                {x.src} <ArrowUpRight size={13} />
+              </span>
+            </a>
+          ))}
+        </div>
+      </Band>
+
+      <Band tint>
+        <Heading
+          label="How it works"
+          title="A forecast at bedtime, a chain until morning"
+          aside="One reading every two seconds, from the box in the room to the family's phones."
+        />
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="panel p-6 sm:p-8">
+            <h3 className="text-[1.375rem] font-semibold tracking-[-0.02em] text-ink">If they sleep anyway</h3>
+            <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">The bedtime warning is the main thing. If the air still reaches the danger line, it does not stop at a beep.</p>
+            <ol className="mt-6 grid gap-2">
+              {CHAIN.map(([who, what, service], i) => (
+                <li key={who} className="flex items-center gap-4 border border-line bg-white px-4 py-3.5">
+                  <span className="title tnum w-5 text-[1.125rem] text-accent">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.9375rem] font-semibold text-ink">{who}</span>
+                    <span className="block text-[0.8125rem] text-muted">{what}</span>
+                  </span>
+                  <span className="rounded-[3px] bg-accent/10 px-2 py-1 font-mono text-[0.6875rem] tracking-[0.04em] text-accent uppercase max-sm:hidden">{service}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-5 text-[0.875rem] text-muted">Anyone can stop the chain by answering. It closes by itself only when the air is clean.</p>
           </div>
-        </Block>
-
-        <Block label="On AWS" title="One reading, all the way to a knock on the door." lead="Every box, and the simulated demo room, goes through the same pipeline. One AWS CDK command deploys all of it.">
-          <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-            {FLOW.map(([name, what, how], i) => (
-              <li key={name} className={`relative p-5 ${glass}`}>
-                <span className="text-[0.8125rem] text-accent">Step {i + 1}</span>
-                <p className="mt-2 text-[1rem] font-semibold">{name}</p>
-                <p className="mt-1.5 text-[0.875rem] leading-snug text-muted">{what}</p>
-                <p className="mt-3 font-mono text-[0.75rem] text-faint">{how}</p>
-                {i < FLOW.length - 1 && <ChevronRight size={18} className="absolute top-1/2 -right-[15px] z-10 hidden -translate-y-1/2 text-white/30 lg:block" aria-hidden />}
-              </li>
-            ))}
-          </ol>
-          <p className="mt-5 text-[0.875rem] text-faint">Also: DynamoDB, S3, API Gateway, Amplify, CloudWatch and Bedrock.</p>
-        </Block>
-
-        <Block label="Proof" title="Every number says where it came from." lead="Last time judges asked for real-world validation and verified sensors. Both are built in, and shown live on the family view.">
-          <div className="grid gap-4 md:grid-cols-3">
-            {[
-              ['Forecast against reality', 'A test run locks the bedtime forecast, then records when the sealed box really crosses the danger line. The error and the warning lead are saved for every run.'],
-              ['Sensor against a reference', 'The dust sensor sits next to a reference monitor; both readings are saved together, with the difference shown.'],
-              ['Measured, estimate or learned', 'Every figure on the page is labelled, so nobody mistakes a fitted forecast for a measurement.'],
-            ].map(([title, text]) => (
-              <div key={title} className={`p-6 ${glass}`}>
-                <h3 className="text-[1.125rem] font-semibold">{title}</h3>
-                <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">{text}</p>
+          <div className="flex flex-col border-2 border-accent bg-white">
+            <p className="bg-accent px-6 py-2.5 font-mono text-[0.8125rem] font-medium tracking-[0.08em] text-white uppercase sm:px-8">Where it runs</p>
+            <div className="flex flex-1 flex-col p-6 sm:p-8">
+              <h3 className="text-[1.375rem] font-semibold tracking-[-0.02em] text-ink">A box by the bed, the rest on AWS</h3>
+              <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">One CDK command deploys all of it. The demo room on this site goes through the same pipeline as the box.</p>
+              <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                <div className="border border-line bg-surface p-4">
+                  <p className="text-[0.875rem] font-semibold text-ink">In the room</p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {ON_THE_BOX.map((x) => (
+                      <span key={x} className={tag}>
+                        {x}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="border border-line bg-surface p-4">
+                  <p className="text-[0.875rem] font-semibold text-ink">AWS services</p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {ON_AWS.map((x) => (
+                      <span key={x} className={tag}>
+                        {x}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               </div>
+              <div className="mt-3 flex flex-1 flex-col justify-center border border-[#ecd9a4] bg-[#fff7e2] p-5">
+                <p className="font-semibold text-ink">See it running</p>
+                <p className="mt-1 text-[0.875rem] leading-relaxed text-[#5d5236]">The system page shows every message moving between services, live.</p>
+                <a href="/system" className="btn btn-primary mt-4 w-max !py-2.5 !text-[0.875rem]">
+                  Open the system map <ArrowRight size={15} />
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Band>
+
+      <Band>
+        <Heading label="Look around" title="Six things you can open right now" aside="Everything here is live. No sign-in, nothing to install." />
+        <div className="panel grid sm:grid-cols-2 lg:grid-cols-3">
+          {TRY.map((x) => (
+            <a key={x.title} href={x.href} className="group -mt-px -ml-px flex flex-col border border-line p-6 transition-colors hover:bg-surface sm:p-7">
+              <span className="flex items-center justify-between text-[1.1875rem] font-semibold tracking-[-0.015em] text-ink">
+                {x.title}
+                <ArrowRight size={17} className="text-faint transition group-hover:translate-x-0.5 group-hover:text-accent" />
+              </span>
+              <span className="mt-3 flex-1 text-[0.9375rem] leading-relaxed text-muted">{x.text}</span>
+              <span className="mt-5 border border-line bg-white p-3.5 text-[0.875rem] leading-relaxed text-muted">
+                <strong className="font-semibold text-ink">Try this:</strong> {x.hint}
+              </span>
+              <span className="mt-4 flex flex-wrap gap-1.5">
+                {x.tags.map((y) => (
+                  <span key={y} className={tag}>
+                    {y}
+                  </span>
+                ))}
+              </span>
+            </a>
+          ))}
+        </div>
+      </Band>
+
+      <Band tint>
+        <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+          <Heading label="Questions" title="Fair things to ask" lead="Short answers, including the ones that do not flatter us." className="!mb-0 content-start" />
+          <div className="panel">
+            {QUESTIONS.map(([q, a]) => (
+              <details key={q} className="group border-t border-line first:border-t-0">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-6 px-6 py-5 text-[1.0625rem] font-semibold text-ink hover:bg-surface">
+                  {q}
+                  <Plus size={18} className="shrink-0 text-accent transition-transform group-open:rotate-45" />
+                </summary>
+                <p className="max-w-prose px-6 pb-6 text-[0.9875rem] leading-relaxed text-muted">{a}</p>
+              </details>
             ))}
           </div>
-        </Block>
+        </div>
+      </Band>
 
-        <Block label="Honest limits" title="What it is, and what it is not.">
-          <ul className="grid gap-4 text-[0.9375rem] leading-relaxed text-muted md:grid-cols-3">
-            <li className={`p-6 ${glass}`}>
-              The Smoke-Gas Index estimates how much combustion gas and smoke have built up, from low-cost sensors. It does not measure carbon monoxide; Subah Tak is not a
-              certified CO alarm.
-            </li>
-            <li className={`p-6 ${glass}`}>Fixed rules make every safety decision. An AI model may only reword one friendly sentence, and its answer is thrown away unless the time and the instruction survive.</li>
-            <li className={`p-6 ${glass}`}>We test with incense smoke in a sealed box, never with a heater burning indoors. The box's ozone relays stay off in firmware; it only switches a fan.</li>
-          </ul>
-        </Block>
-      </main>
+      <Morning />
+    </div>
+  )
+}
 
-      <footer className="border-t border-white/[0.06]">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap justify-between gap-3 px-5 py-8 text-[0.8125rem] text-faint sm:px-8">
-          <span>
-            Subah Tak · <span className="hindi">सुबह तक</span> · till morning
-          </span>
-          <a href="https://github.com/prayag-1771/Subha-Tak-" className="hover:text-ink">
-            Source on GitHub ↗
+/** The page ends where the product's name points: the sun is up and everyone woke. */
+export function Morning() {
+  return (
+    <footer className="relative isolate overflow-hidden border-t border-line bg-gradient-to-b from-[#bfdff7] via-[#ffe6bf] to-[#ffc98a]">
+      <span className="absolute bottom-6 left-1/2 -z-10 h-[300px] w-[300px] -translate-x-1/2 rounded-full bg-[#fff3cf] shadow-[0_0_120px_60px_rgba(255,236,176,0.9)] sm:h-[420px] sm:w-[420px]" aria-hidden />
+      <Snowfall className="absolute inset-0 -z-10 h-full w-full" count={40} />
+      <Flake size={38} className="drift absolute top-16 left-[12%] max-sm:hidden" />
+      <Flake size={28} className="drift absolute top-40 right-[14%] max-sm:hidden" />
+      <div className="mx-auto flex max-w-[1300px] flex-col items-center px-5 pt-20 pb-44 text-center sm:pt-28">
+        <p className="hindi text-[1.375rem] font-semibold text-ink">सुप्रभात</p>
+        <SnowTitle lines={['GOOD MORNING']} className="mt-5 text-[clamp(2.25rem,8vw,7rem)]" />
+        <p className="mt-6 max-w-md text-[1.0625rem] leading-relaxed text-[#4b4232]">Everyone woke up. That is the whole idea.</p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <a href="/plan" className="btn btn-primary">
+            <Wind size={16} /> Check your room tonight
+          </a>
+          <a href="https://github.com/prayag-1771/Subha-Tak-" className="btn btn-ghost">
+            Source on GitHub <ArrowUpRight size={15} />
           </a>
         </div>
-      </footer>
-    </div>
+      </div>
+      <SnowGround className="absolute inset-x-0 -bottom-px h-[110px] w-full" seed={29} />
+      <p className="absolute inset-x-0 bottom-3 text-center text-[0.8125rem] text-muted">Subah Tak · built for AWS Winter Hacks 2026 · not a certified CO alarm</p>
+    </footer>
   )
 }

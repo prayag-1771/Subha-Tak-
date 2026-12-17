@@ -38,21 +38,21 @@ export function Gauge({ value, label = 'Smoke-Gas Index' }: { value: number; lab
         const [lx, ly] = pt(angle(v), R - 34)
         return (
           <g key={v}>
-            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={v === 100 ? '#ef4444' : '#566375'} strokeWidth={v === 100 ? 2.5 : 1.5} />
-            <text x={lx} y={ly + 4} textAnchor="middle" fontSize="11" fill={v === 100 ? '#f87171' : '#566375'} fontFamily="Geist Mono, monospace">
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={v === 100 ? 'var(--danger)' : 'var(--faint)'} strokeWidth={v === 100 ? 2.5 : 1.5} />
+            <text x={lx} y={ly + 4} textAnchor="middle" fontSize="11" fill={v === 100 ? 'var(--bad)' : 'var(--faint)'} fontFamily="Geist Mono, monospace">
               {v}
             </text>
           </g>
         )
       })}
       <g style={{ transform: `rotate(${a}deg)`, transformOrigin: `${C.x}px ${C.y}px`, transition: 'transform 900ms cubic-bezier(.2,.8,.2,1)' }}>
-        <line x1={C.x} y1={C.y + 14} x2={C.x} y2={C.y - R + 24} stroke="#e8edf2" strokeWidth="3" strokeLinecap="round" />
+        <line x1={C.x} y1={C.y + 14} x2={C.x} y2={C.y - R + 24} stroke="var(--text)" strokeWidth="3" strokeLinecap="round" />
       </g>
-      <circle cx={C.x} cy={C.y} r="8" fill="#0f151c" stroke="#e8edf2" strokeWidth="3" />
-      <text x={C.x} y={C.y + 52} textAnchor="middle" fontSize="40" fontWeight="600" letterSpacing="-1.5" fill="#e8edf2" fontFamily="Inter, sans-serif" style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <circle cx={C.x} cy={C.y} r="8" fill="var(--bg)" stroke="var(--text)" strokeWidth="3" />
+      <text x={C.x} y={C.y + 52} textAnchor="middle" fontSize="40" fontWeight="600" letterSpacing="-1.5" fill="var(--text)" fontFamily="Inter, sans-serif" style={{ fontVariantNumeric: 'tabular-nums' }}>
         {Math.round(value)}
       </text>
-      <text x={C.x} y={C.y + 72} textAnchor="middle" fontSize="10.5" letterSpacing="1.6" fill="#8693a4" fontFamily="Geist Mono, monospace">
+      <text x={C.x} y={C.y + 72} textAnchor="middle" fontSize="10.5" letterSpacing="1.6" fill="var(--muted)" fontFamily="Geist Mono, monospace">
         {label.toUpperCase()}
       </text>
     </svg>
