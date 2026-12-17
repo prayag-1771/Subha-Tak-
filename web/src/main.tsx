@@ -8,12 +8,16 @@ import { Home } from './pages/Home.tsx'
 import { RoomPage } from './pages/Room.tsx'
 import { FamilyPage } from './pages/Family.tsx'
 import { PlanPage } from './pages/Plan.tsx'
+import { SafetyPage } from './pages/Safety.tsx'
+import { SystemPage } from './pages/System.tsx'
 
 function App() {
   const [, page, roomId = 'demo'] = window.location.pathname.split('/')
   if (page === 'room') return <RoomPage roomId={roomId} />
   if (page === 'family') return <FamilyPage roomId={roomId} />
   if (page === 'plan') return <PlanPage />
+  if (page === 'system') return <SystemPage />
+  if (page === 'safety') return <SafetyPage />
   return <Home />
 }
 

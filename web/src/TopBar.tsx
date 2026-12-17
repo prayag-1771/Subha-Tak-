@@ -39,6 +39,8 @@ const PAGES = [
   ['/', 'Overview'],
   ['/family/demo', 'Family view'],
   ['/plan', 'Plan tonight'],
+  ['/system', 'System'],
+  ['/safety', 'Safety'],
   ['/room/demo', 'Room phone'],
 ] as const
 
@@ -58,6 +60,16 @@ export function TopBar({ room, overlay = false, live = true }: { room?: RoomView
             )
           })}
         </nav>
+        <details className="group relative md:hidden">
+          <summary className="cursor-pointer list-none rounded-full bg-white/[0.08] px-3 py-1.5 text-[0.8125rem] text-ink">Menu</summary>
+          <div className="absolute top-10 left-0 z-50 grid w-48 gap-0.5 rounded-2xl border border-white/10 bg-[#0c111c]/95 p-1.5 shadow-2xl backdrop-blur-xl">
+            {PAGES.map(([href, label]) => (
+              <a key={href} href={href} className="rounded-xl px-3 py-2 text-[0.875rem] text-muted hover:bg-white/[0.06] hover:text-ink">
+                {label}
+              </a>
+            ))}
+          </div>
+        </details>
         <div className="ml-auto flex items-center gap-2">
           {live && <LivePill room={room} />}
         </div>
