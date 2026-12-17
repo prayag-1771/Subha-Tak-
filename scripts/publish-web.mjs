@@ -4,7 +4,7 @@
 //
 //   node scripts/publish-web.mjs [--profile <name>]
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { crc32 } from 'node:zlib'
+import { crc32, deflateRawSync } from 'node:zlib'
 import path from 'node:path'
 import { aws, getParam, ok, outputs, run, sleep, step, WEB } from './lib.mjs'
 
@@ -17,7 +17,7 @@ writeFileSync(path.join(WEB, 'public', 'config.json'), JSON.stringify(config, nu
 ok(`config: ${JSON.stringify(config)}`)
 run('npm run build', WEB)
 
-/** A zip with stored (uncompressed) entries: small code, and Amplify unpacks it the same. */
+/** A small zip writer (deflate), so publishing needs no zip tool on any OS. */
 function zip(dir) {
   const files = []
   const walk = (d) => readdirSync(d).forEach((n) => (statSync(path.join(d, n)).isDirectory() ? walk(path.join(d, n)) : files.push(path.join(d, n))))
@@ -27,8 +27,9 @@ function zip(dir) {
   let offset = 0
   for (const file of files) {
     const name = Buffer.from(path.relative(dir, file).split(path.sep).join('/'), 'utf8')
-    const data = readFileSync(file)
-    const sum = crc32(data)
+    const raw = readFileSync(file)
+    const sum = crc32(raw)
+    const data = deflateRawSync(raw, { level: 9 })
     const header = (sig, extra) => {
       const b = Buffer.alloc(extra ? 46 : 30)
       let p = 0
@@ -38,11 +39,11 @@ function zip(dir) {
       if (extra) u16(20) // made by
       u16(20) // version needed
       u16(0x0800) // utf-8 names
-      u16(0) // stored
+      u16(8) // deflate
       u32(0x00210000) // fixed date: reproducible archives
       u32(sum)
       u32(data.length)
-      u32(data.length)
+      u32(raw.length)
       u16(name.length)
       u16(0)
       if (extra) {
@@ -73,9 +74,17 @@ step('Publish to Amplify Hosting')
 const { body, count } = zip(path.join(WEB, 'dist'))
 ok(`${count} files, ${(body.length / 1024).toFixed(0)} kB`)
 const app = ['--app-id', out.AmplifyAppId, '--branch-name', out.AmplifyBranch]
-const dep = aws(['amplify', 'create-deployment', ...app])
-const put = await fetch(dep.zipUploadUrl, { method: 'PUT', headers: { 'content-type': 'application/zip' }, body })
-if (!put.ok) throw new Error(`upload failed: ${put.status}`)
+let dep
+for (let attempt = 1; ; attempt++) {
+  dep = aws(['amplify', 'create-deployment', ...app])
+  const put = await fetch(dep.zipUploadUrl, { method: 'PUT', headers: { 'content-type': 'application/zip' }, body }).catch((e) => ({ ok: false, status: String(e.cause ?? e) }))
+  if (put.ok) break
+  // a failed upload leaves the deployment open: cancel it before trying again
+  aws(['amplify', 'stop-job', ...app, '--job-id', dep.jobId], { allowFail: true })
+  if (attempt === 3) throw new Error(`upload failed: ${put.status}`)
+  console.log(`  upload failed (${put.status}), retrying`)
+  await sleep(3000 * attempt)
+}
 aws(['amplify', 'start-deployment', ...app, '--job-id', dep.jobId])
 for (let i = 0; i < 90; i++) {
   const status = aws(['amplify', 'get-job', ...app, '--job-id', dep.jobId]).job.summary.status

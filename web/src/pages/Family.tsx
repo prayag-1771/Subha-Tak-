@@ -2,16 +2,19 @@
 // the bedtime forecast with its fitted model, the box's LCD and fan, tonight's chart, the alert chain as it
 // runs, the last Hindi voice message, the raw sensors, and how close past forecasts came to reality.
 import clsx from 'clsx'
-import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, Circle, DoorOpen, Fan, Flame, Phone, ShieldCheck, Users, Wind } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BellRing, CheckCircle2, Circle, DoorOpen, Phone, ShieldCheck, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { config, get, usePoll, type Incident, type ReadingRow, type RoomView, type SensorCheck, type ValidationRun } from '../api.ts'
-import { NightChart } from '../Chart.tsx'
+import { NightChart } from '../NightChart.tsx'
+import { Room3D } from '../Room3DLazy.tsx'
+import { useLiveToasts } from '../useLiveToasts.tsx'
+import NumberFlow from '@number-flow/react'
+import { motion } from 'motion/react'
 import { Experiments } from '../Experiments.tsx'
-import { Gauge } from '../Gauge.tsx'
 import { Lcd, lcdLines } from '../Lcd.tsx'
 import { TopBar } from '../TopBar.tsx'
-import { Card, Label, Pill, STATUS, StatusPill, duration, realTime } from '../ui.tsx'
+import { Card, Label, Pill, StatusPill, duration, realTime } from '../ui.tsx'
 
 function Row({ k, v, note }: { k: ReactNode; v: ReactNode; note?: ReactNode }) {
   return (
@@ -69,6 +72,9 @@ function ForecastPanel({ room }: { room: RoomView }) {
               </>
             )}
           </div>
+          {f.fit && f.fit.r2 < 0.6 ? (
+            <p className="rounded-[6px] border border-line bg-surface-2 px-3 py-2.5 text-[0.8125rem] text-muted">The air is near clean, so there is no build-up curve to fit right now.</p>
+          ) : (
           <div className="rounded-[6px] border border-line bg-surface-2 px-3 py-2.5 font-mono text-[0.78rem]">
             <p className="text-muted">
               C(t) = A + B·e<sup>−k·t</sup>
@@ -97,44 +103,11 @@ function ForecastPanel({ room }: { room: RoomView }) {
               </span>
             </div>
           </div>
+          )}
           {f.freshAirNeeded && <Row k="Fresh air needed to stay under 80" v={`${f.freshAirNeeded.toFixed(1)}×`} note="a window a little open roughly does it" />}
           {room.learned && <p className="text-[0.6875rem] text-faint">k learned from {room.learned.source} · r² {room.learned.r2.toFixed(3)}</p>}
         </div>
       )}
-    </Card>
-  )
-}
-
-function Actuator({ icon, name, state, on, note }: { icon: ReactNode; name: string; state: string; on: boolean; note: string }) {
-  return (
-    <div className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
-      <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-[6px] border', on ? 'border-accent/40 bg-accent/10 text-accent' : 'border-line text-muted')}>{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[0.875rem] text-ink">{name}</span>
-        <span className="block truncate text-[0.6875rem] text-faint">{note}</span>
-      </span>
-      <Pill tone={on ? 'accent' : 'muted'}>{state}</Pill>
-    </div>
-  )
-}
-
-function BoxPanel({ room }: { room: RoomView }) {
-  const r = room.state?.reading
-  const c = room.sim?.controls
-  const fan = Boolean(c?.fan ?? r?.fan)
-  const heater = c?.heater ?? room.heater
-  const danger = room.state?.forecast.status === 'danger-now'
-  return (
-    <Card title="Room box · 16×2 LCD and relays" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
-      <Lcd lines={lcdLines(r?.pm25, fan, room.lastMessage?.kind, danger && !room.episode?.incidentId)} />
-      <div className="mt-3">
-        {room.hasFan && <Actuator icon={<Fan size={18} className={fan ? 'spin' : ''} />} name="Exhaust fan" state={fan ? 'On' : 'Off'} on={fan} note={fan ? 'switched on by the night alert chain' : 'switches on by itself when the air crosses the line'} />}
-        <Actuator icon={<Wind size={18} />} name="Window" state={c ? (c.window === 'closed' ? 'Shut' : c.window === 'crack' ? 'A little open' : 'Open') : 'Unknown'} on={Boolean(c && c.window !== 'closed')} note="fresh air in; the forecast re-fits within minutes" />
-        <Actuator icon={<Flame size={18} />} name={heater === 'angithi' ? 'Coal angithi' : 'LPG gas heater'} state={heater === 'off' ? 'Off' : 'Burning'} on={heater !== 'off'} note="the source the room is filling with" />
-      </div>
-      <p className="mt-2 truncate font-mono text-[0.6875rem] text-faint">
-        <span className="text-accent">{fan ? 'fan on' : 'fan off'}</span> ← subahtak/{room.roomId}/command
-      </p>
     </Card>
   )
 }
@@ -362,7 +335,7 @@ function PeoplePanel({ room }: { room: RoomView }) {
 
 export function FamilyPage({ roomId }: { roomId: string }) {
   const { data: room } = usePoll(() => get<RoomView>(`/rooms/${roomId}`), 3000, roomId)
-  const { data: rows } = usePoll(() => get<ReadingRow[]>(`/rooms/${roomId}/readings?minutes=180`), 6000, roomId)
+  const { data: rows } = usePoll(() => get<ReadingRow[]>(`/rooms/${roomId}/readings?minutes=300`), 6000, roomId)
   const { data: incidents } = usePoll(() => get<Incident[]>(`/rooms/${roomId}/incidents`), 5000, roomId)
   const { data: results, refresh } = usePoll(() => get<(ValidationRun | SensorCheck)[]>(`/rooms/${roomId}/validation`), 20_000, roomId)
   const admin = new URLSearchParams(window.location.search).has('admin')
@@ -370,6 +343,7 @@ export function FamilyPage({ roomId }: { roomId: string }) {
   const checks = (results ?? []).filter((r): r is SensorCheck => r.type === 'sensor')
   const f = room?.state?.forecast
   const now = room?.state?.t ?? Date.now()
+  useLiveToasts(room, incidents?.[0])
 
   return (
     <div className="min-h-dvh">
@@ -394,35 +368,58 @@ export function FamilyPage({ roomId }: { roomId: string }) {
             </div>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr_1fr]">
-            <Card title="Smoke-Gas Index · now" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
-              <div className="relative">
-                <Gauge value={room.state?.index ?? 0} />
+          <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }} className="grid gap-4 xl:grid-cols-[1.7fr_1fr]">
+            <Card title="The room · live in 3D" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'} bodyClass="p-0">
+              <Room3D
+                height={470}
+                state={{
+                  index: room.state?.index ?? 0,
+                  heater: room.sim?.controls.heater ?? room.heater,
+                  window: room.sim?.controls.window ?? 'unknown',
+                  fan: Boolean(room.sim?.controls.fan ?? room.state?.reading?.fan),
+                  hasFan: room.hasFan,
+                  sleepers: room.sim?.controls.sleepers,
+                }}
+              />
+              <div className="grid grid-cols-3 divide-x divide-line border-t border-line">
+                {[
+                  ['Air now', room.state?.index ?? 0, '0 clean · 100 danger'],
+                  ['Heading to', f?.settle ?? 0, 'if nothing changes'],
+                  ['Minutes left', f?.status === 'danger-soon' && f.at ? Math.max(0, Math.round((f.at - now) / 60_000)) : 0, f?.status === 'danger-soon' ? 'before the danger line' : 'not heading over the line'],
+                ].map(([label, value, note]) => (
+                  <div key={label as string} className="px-4 py-3">
+                    <p className="micro text-faint">{label}</p>
+                    <NumberFlow value={Math.round(value as number)} className="tnum text-[1.9rem] leading-tight font-semibold tracking-[-0.03em]" />
+                    <p className="text-[0.6875rem] text-faint">{note}</p>
+                  </div>
+                ))}
               </div>
-              <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-                {f && <StatusPill status={f.status} />}
-                <span className="micro text-faint">driven by {room.state?.driver === 'smoke' ? 'smoke' : room.state?.driver === 'air' ? 'MQ-135' : 'MQ-2'}</span>
-              </div>
-              <p className="mt-3 text-center text-[0.75rem] text-faint">0 = this room's clean air · 100 = danger line · estimate</p>
             </Card>
-            <ForecastPanel room={room} />
-            <BoxPanel room={room} />
-          </div>
+            <div className="grid content-start gap-4">
+              <ForecastPanel room={room} />
+              <Card title="Room box · 16×2 LCD" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
+                <Lcd lines={lcdLines(room.state?.reading?.pm25, Boolean(room.sim?.controls.fan ?? room.state?.reading?.fan), room.lastMessage?.kind, f?.status === 'danger-now' && !room.episode?.incidentId)} />
+                <p className="mt-2 truncate font-mono text-[0.6875rem] text-faint">
+                  <span className="text-accent">{room.sim?.controls.fan ? 'fan on' : 'fan off'}</span> ← subahtak/{room.roomId}/command
+                </p>
+              </Card>
+            </div>
+          </motion.div>
 
           <Card title="Tonight · index vs forecast" service={['DynamoDB', 'Lambda']} actions={<span className="micro text-faint">amber measured · dashed forecast</span>}>
             <NightChart rows={rows ?? []} forecast={f} now={now} />
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.5 }} className="grid gap-4 lg:grid-cols-2">
             <ChainPanel incident={incidents?.[0]} />
             <VoicePanel room={room} />
-          </div>
+          </motion.div>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <motion.div initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.5 }} className="grid gap-4 lg:grid-cols-3">
             <SensorsPanel room={room} />
             <ValidationPanel runs={runs} />
             <SensorCheckPanel checks={checks} />
-          </div>
+          </motion.div>
 
           <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
             <PeoplePanel room={room} />

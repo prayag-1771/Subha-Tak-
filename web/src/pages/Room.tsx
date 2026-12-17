@@ -5,7 +5,8 @@ import { BellRing, Heater, Play, Volume2, Wind } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { get, post, usePoll, type RoomView } from '../api.ts'
-import { Gauge } from '../Gauge.tsx'
+import { Room3D } from '../Room3DLazy.tsx'
+import NumberFlow from '@number-flow/react'
 import { siren } from '../siren.ts'
 import { LivePill, Logo } from '../TopBar.tsx'
 import { Card, StatusPill, duration } from '../ui.tsx'
@@ -163,9 +164,14 @@ export function RoomPage({ roomId }: { roomId: string }) {
           </div>
         )}
 
-        <Card title="Room air · Smoke-Gas Index" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'}>
-          <div className="relative mx-auto max-w-[280px]">
-            <Gauge value={room.state?.index ?? 0} label="0 clean · 100 danger" />
+        <Card title="Your room · live" service="IoT Core" source={room.kind === 'sim' ? 'SIM' : 'SENSOR'} bodyClass="p-0">
+          <Room3D
+            height={300}
+            state={{ index: room.state?.index ?? 0, heater: c?.heater ?? room.heater, window: c?.window ?? 'unknown', fan: Boolean(c?.fan ?? room.state?.reading?.fan), hasFan: room.hasFan, sleepers: c?.sleepers }}
+          />
+          <div className="flex items-baseline justify-between border-t border-line px-4 py-3">
+            <span className="micro text-faint">Air now · 100 is the danger line</span>
+            <NumberFlow value={Math.round(room.state?.index ?? 0)} className="tnum text-[1.75rem] font-semibold" />
           </div>
         </Card>
 

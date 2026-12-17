@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
+import { Toaster } from 'sonner'
 import { Home } from './pages/Home.tsx'
 import { RoomPage } from './pages/Room.tsx'
 import { FamilyPage } from './pages/Family.tsx'
@@ -15,5 +16,6 @@ function App() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <Toaster theme="dark" position="bottom-right" richColors closeButton />
   </StrictMode>,
 )

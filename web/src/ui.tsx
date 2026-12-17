@@ -76,7 +76,7 @@ export function Card({
           </div>
         </header>
       )}
-      <div className={clsx('p-4', bodyClass)}>{children}</div>
+      <div className={bodyClass ?? 'p-4'}>{children}</div>
     </section>
   )
 }

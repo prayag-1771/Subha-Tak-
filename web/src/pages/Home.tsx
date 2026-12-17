@@ -2,7 +2,7 @@ import { ArrowRight, BellRing, Clock3, Cpu, Megaphone } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { clockEn, clockHi } from '../../../core/src/index.ts'
 import { get, usePoll, type RoomView } from '../api.ts'
-import { Gauge } from '../Gauge.tsx'
+import { Room3D } from '../Room3DLazy.tsx'
 import { TopBar } from '../TopBar.tsx'
 import { Card, Pill, Section, ServiceChip, StatusPill, duration } from '../ui.tsx'
 
@@ -32,11 +32,14 @@ function LiveWidget({ demo }: { demo?: RoomView }) {
   const t = demo?.state?.t ?? Date.now()
   return (
     <Card title="Live demo room · running on AWS" service={['IoT Core', 'Lambda']} source="SIM">
-      <div className="grid items-center gap-4 sm:grid-cols-[1fr_1.1fr]">
-        <div className="relative">
-          <Gauge value={demo?.state?.index ?? 0} />
+      <div>
+        <div className="-m-4 mb-0 overflow-hidden rounded-t-card sm:col-span-2">
+          <Room3D
+            height={330}
+            state={{ index: demo?.state?.index ?? 0, heater: demo?.sim?.controls.heater ?? 'gas-heater', window: demo?.sim?.controls.window ?? 'closed', fan: Boolean(demo?.sim?.controls.fan), hasFan: demo?.hasFan ?? true, sleepers: demo?.sim?.controls.sleepers }}
+          />
         </div>
-        <div className="space-y-3">
+        <div className="space-y-3 pt-4">
           {f && <StatusPill status={f.status} />}
           {f?.status === 'danger-soon' && f.at ? (
             <>
