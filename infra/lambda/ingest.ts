@@ -55,9 +55,18 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   // ── the room's story for tonight ──
   const ep = { ...(room.episode ?? { startedAt: reading.t }) }
   if (ep.incidentId && ep.incidentId === room.closedIncidentId) {
-    // the alert chain closed it: the room may raise a new incident if the air turns bad again
-    delete ep.incidentId
-    delete ep.clearSince
+    // The alert chain closed it. The fan or an open window cleared the air, but the heater may still be
+    // on: start the night's story afresh, so a new build-up gets a new warning instead of "safe tonight".
+    Object.assign(ep, {
+      startedAt: reading.t,
+      incidentId: undefined,
+      clearSince: undefined,
+      warnedAt: undefined,
+      warnedFor: undefined,
+      safeAt: undefined,
+      soonStreak: 0,
+      calmStreak: 0,
+    })
   }
   if (ix.value < 5) ep.cleanSince ??= reading.t
   else delete ep.cleanSince
