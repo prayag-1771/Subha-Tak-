@@ -1,63 +1,58 @@
 @import "tailwindcss";
 
-/* ── the palette comes from the room in the model: marigold curtain, razai red, teal shutters, and the night outside.
-      Marigold is for doing things, red only ever means danger, teal only ever means fresh air. ── */
+/* ── The palette is the room's own: the dark before anyone wakes, the limewash and blue distemper on its walls, the
+      heater's glow and the razai's red. Orange is always the heater's smoke, red always danger, blue always fresh air.
+      Pages are night unless they say .day. ── */
 :root {
-  color-scheme: light;
-  --bg: #efe8f9;
-  --surface: #f6f1fc;
-  --surface-2: #e7ddf5;
-  --border: #dccfef;
-  --border-strong: #b9a5d8;
-  --text: #24104a;
-  --muted: #5a4a7c;
-  --faint: #75659a;
-  --card: #ffffff;
-  --accent: #5b2bb0;
-  --accent-ink: #ffffff;
-  --sun: #ffb52e;
-  --ok: #0f6b63;
-  --warn: #a55a00;
-  --bad: #c4202f;
-  --danger: #c4202f;
-  --teal: #0f6b63;
-  --night: #24104a;
-  --line-measured: #e0742a;
-  --lcd-bg: #0f2a12;
-  --lcd-on: #9cff7a;
-  --lcd-off: rgba(156, 255, 122, 0.06);
-  --radius: 1rem;
-}
-.night {
   color-scheme: dark;
-  --bg: #170a33;
-  --surface: #231145;
-  --surface-2: #2d1857;
-  --border: #3a2468;
-  --border-strong: #5a3f92;
-  --text: #fff1de;
-  --muted: #c3b2e0;
-  --faint: #9c89c2;
-  --card: #231145;
-  --accent: #ffb52e;
-  --accent-ink: #24104a;
-  --ok: #4fd3bd;
-  --warn: #ffb52e;
-  --bad: #ff8a80;
-  --danger: #ff5c55;
-  --line-measured: #ffb52e;
+  --bg: #0b0c11;
+  --surface: #14161d;
+  --surface-2: #1d2029;
+  --border: #272b36;
+  --border-strong: #474d5d;
+  --text: #f5ebdb;
+  --muted: #b9b1a6;
+  --faint: #918b84;
+  --ember: #ff9a4d;
+  --ok: #8fcbd3;
+  --warn: #ffb169;
+  --bad: #ff7a6b;
+  --danger: #ff5546;
+  --accent: #f5ebdb;
+  --accent-ink: #14161d;
+  --lcd-bg: #bdf07a;
+  --lcd-on: #1c3a10;
+  --radius: 14px;
+}
+.day {
+  color-scheme: light;
+  --bg: #dfe5e4;
+  --surface: #f2f5f4;
+  --surface-2: #d2dbdb;
+  --border: #c2cecf;
+  --border-strong: #8fa3a8;
+  --text: #14232b;
+  --muted: #43565f;
+  --faint: #5b6d75;
+  --ember: #b4500f;
+  --ok: #1c5a6b;
+  --warn: #93500a;
+  --bad: #9c1c22;
+  --danger: #9c1c22;
+  --accent: #14232b;
+  --accent-ink: #f5ebdb;
+  background: var(--bg);
   color: var(--text);
 }
 
 @theme inline {
   --font-sans: "Mukta", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Rozha One", "Mukta", Georgia, serif;
+  --font-display: "Tiro Devanagari Hindi", "Mukta", Georgia, serif;
   --font-mono: "Mukta", ui-sans-serif, system-ui, sans-serif;
   --font-hindi: "Mukta", ui-sans-serif, system-ui, sans-serif;
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
-  --color-card: var(--card);
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
   --color-ink: var(--text);
@@ -65,10 +60,11 @@
   --color-faint: var(--faint);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
-  --color-sun: var(--sun);
-  --color-teal: var(--teal);
-  --color-night: var(--night);
-  --color-cream: #fff1de;
+  --color-ember: var(--ember);
+  --color-night: #0b0c11;
+  --color-cream: #f5ebdb;
+  --color-wall: #2c5264;
+  --color-razai: #7d1a1f;
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
@@ -77,7 +73,7 @@
 }
 
 html {
-  background: var(--bg);
+  background: #0b0c11;
 }
 body {
   margin: 0;
@@ -90,11 +86,11 @@ body {
   overflow-x: clip;
 }
 ::selection {
-  background: var(--sun);
-  color: var(--night);
+  background: #ff9a4d;
+  color: #14161d;
 }
 :focus-visible {
-  outline: 3px solid var(--sun);
+  outline: 2px solid var(--ember);
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -102,22 +98,21 @@ body {
   min-width: 0;
 }
 
-/* big lettering: one fat face that draws Hindi and English with the same pen */
-.display,
+/* headlines: one face that draws Hindi and English with the same pen */
 .title {
   font-family: var(--font-display);
   font-weight: 400;
-  line-height: 1.04;
-  letter-spacing: -0.005em;
+  line-height: 1.06;
+  letter-spacing: -0.012em;
   text-wrap: balance;
 }
 .micro {
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.35;
 }
 .tnum {
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 .hindi {
   font-family: var(--font-hindi);
@@ -125,7 +120,7 @@ body {
 }
 .wrap {
   width: 100%;
-  max-width: 1280px;
+  max-width: 1360px;
   margin-inline: auto;
   padding-inline: max(5vw, 18px);
 }
@@ -136,63 +131,58 @@ body {
   justify-content: center;
   gap: 0.55rem;
   min-height: 3rem;
-  border-radius: 999px;
-  padding: 0.5rem 1.45rem;
+  border-radius: 10px;
+  padding: 0.5rem 1.35rem;
   font-size: 1.0625rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
-  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.18s, color 0.18s;
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.18s, color 0.18s, border-color 0.18s;
 }
 .btn:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
-.btn-sun {
-  background: var(--sun);
-  color: var(--night);
+.btn-main {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
-.btn-sun:hover {
-  background: #ffc75c;
-}
-.btn-night {
-  background: var(--night);
-  color: #fff1de;
-}
-.btn-night:hover {
-  background: #3a1d72;
+.btn-main:hover {
+  background: color-mix(in srgb, var(--accent) 86%, var(--ember));
 }
 /* takes the colour of whatever it sits on */
 .btn-line {
-  border: 2px solid currentColor;
+  border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
 }
 .btn-line:hover {
-  background: color-mix(in srgb, currentColor 14%, transparent);
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+  text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+  transition: text-decoration-color 0.18s;
+}
+.link:hover {
+  text-decoration-color: currentColor;
 }
 
 .panel {
-  background: var(--card);
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+/* a pane of dark glass over the photograph */
+.glass {
+  background: rgba(11, 12, 17, 0.66);
+  backdrop-filter: blur(18px) saturate(1.2);
+  border: 1px solid rgba(245, 235, 219, 0.1);
   border-radius: var(--radius);
 }
 
-/* the alarm: a hatched, moving edge round the whole screen */
-@keyframes hatch-slide {
-  to {
-    background-position: 40px 0;
-  }
-}
-.hatched {
-  background-image: repeating-linear-gradient(-45deg, #7f1d1d 0 10px, color-mix(in srgb, var(--danger) 75%, transparent) 10px 20px);
-  background-size: 40px 40px;
-  animation: hatch-slide 1.2s linear infinite;
+input[type="range"] {
+  accent-color: var(--ember);
 }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.spin {
-  animation: spin var(--spin-dur, 0.7s) linear infinite;
-}
 @keyframes pulse-soft {
   50% {
     opacity: 0.35;
@@ -201,37 +191,13 @@ body {
 .pulse-soft {
   animation: pulse-soft 1.4s ease-in-out infinite;
 }
-@keyframes twinkle {
-  50% {
-    opacity: 0.25;
-  }
-}
-/* readings running down the red gas hose */
-@keyframes hose-flow {
-  to {
-    stroke-dashoffset: -140;
-  }
-}
-.hose-flow {
-  stroke-dasharray: 10 130;
-  animation: hose-flow 2.4s linear infinite;
-}
 @keyframes nudge {
   50% {
-    transform: translateY(7px);
+    transform: translateY(5px);
   }
 }
 .nudge {
   animation: nudge 1.8s ease-in-out infinite;
-}
-
-/* the matchbox: the printed sleeve slides up off its tray of matches */
-.matchbox .sleeve {
-  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.2, 1);
-}
-.matchbox:hover .sleeve,
-.matchbox:focus-visible .sleeve {
-  transform: translateY(-34px);
 }
 
 @media (prefers-reduced-motion: reduce) {

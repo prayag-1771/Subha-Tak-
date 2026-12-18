@@ -8,8 +8,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clockEn } from '../../../core/src/index.ts'
 import { get, usePoll, type Incident, type RoomView } from '../api.ts'
-import { HoseArt } from '../Art.tsx'
-import { Foot, PageBand } from '../kit.tsx'
+import { Film } from '../Film.tsx'
+import { Foot, Opening, Reveal } from '../kit.tsx'
 
 type NodeId = 'box' | 'bridge' | 'sim' | 'iot' | 'ingest' | 'ddb' | 'bus' | 'sfn' | 'polly' | 'telegram' | 'api'
 
@@ -103,7 +103,7 @@ export function SystemPage() {
   const counter = useRef(0)
   const timers = useRef<number[]>([])
 
-  const fire = useCallback((chain: EdgeId[], colour = '#5b2bb0') => {
+  const fire = useCallback((chain: EdgeId[], colour = '#f5ebdb') => {
     chain.forEach((edge, i) => {
       timers.current.push(window.setTimeout(() => setPulses((p) => [...p, { key: ++counter.current, edge, colour }]), i * 420))
     })
@@ -129,12 +129,12 @@ export function SystemPage() {
       const ev = s.forecast.status === 'danger-soon' ? 'BedtimeWarning' : s.forecast.status === 'danger-now' ? 'AirDangerous' : s.forecast.status === 'safe' || s.forecast.status === 'clear' ? 'ForecastSafe' : null
       say('Lambda ingest', `forecast is now ${s.forecast.status}${s.forecast.at ? `, crossing about ${clockEn(s.forecast.at)}` : ''}`, s.forecast.status.startsWith('danger') ? 'warn' : 'ok')
       if (ev) {
-        fire(['ingest-bus', 'bus-sfn'], '#e0742a')
+        fire(['ingest-bus', 'bus-sfn'], '#ff9a4d')
         timers.current.push(window.setTimeout(() => say('EventBridge', `${ev} event`, 'warn'), 500))
       }
     }
     if (!first && room.lastMessage && room.lastMessage.id !== p.msg) {
-      fire(['sfn-polly'], '#0f6b63')
+      fire(['sfn-polly'], '#8fcbd3')
       say('Polly', `spoke "${room.lastMessage.kind}" in Hindi and saved it to S3`, 'ok')
     }
     prev.current = { updatedAt: s.updatedAt, status: s.forecast.status, msg: room.lastMessage?.id, steps: p.steps }
@@ -145,9 +145,9 @@ export function SystemPage() {
     const p = prev.current
     if (p.steps !== undefined && n > p.steps && inc) {
       const last = inc.status === 'closed' && n === inc.steps.length + 1 ? 'close' : inc.steps[inc.steps.length - 1]?.step
-      if (last === 'room-alarm') fire(['bus-sfn', 'sfn-iot'], '#c4202f')
-      else if (last === 'family' || last === 'neighbour' || last === 'everyone') fire(['sfn-telegram'], '#c4202f')
-      else fire(['bus-sfn'], '#0f6b63')
+      if (last === 'room-alarm') fire(['bus-sfn', 'sfn-iot'], '#ff5546')
+      else if (last === 'family' || last === 'neighbour' || last === 'everyone') fire(['sfn-telegram'], '#ff5546')
+      else fire(['bus-sfn'], '#8fcbd3')
       say('Step Functions', STEP_TEXT[last ?? ''] ?? last ?? 'step', last === 'close' || last === 'ack' ? 'ok' : 'bad')
     }
     prev.current.steps = n
@@ -169,15 +169,20 @@ export function SystemPage() {
   const age = room?.state ? Math.max(0, Math.round((Date.now() - room.state.updatedAt) / 1000)) : undefined
   return (
     <div className="min-h-dvh bg-bg">
-      <PageBand field="#0f6b63" room={room} live title="One reading, all the way to a knock on the door" art={<HoseArt />}>
-        The real AWS pipeline behind the demo room, live. Each reading this page receives runs along the path it took; forecast changes and alert steps light up EventBridge and Step Functions. Select a service to see what it does.
-      </PageBand>
-      <main className="wrap pt-12 pb-24">
-        <div className="grid gap-5">
-          <section className="overflow-x-auto panel">
+      <Opening
+        room={room}
+        live
+        title="One reading, all the way to a knock on the door"
+        picture={<Film shot="box" hour={23} index={room?.state?.index ?? 30} heater="gas-heater" window="closed" lamp={0.25} safe={room?.state?.forecast.status === 'safe' || room?.state?.forecast.status === 'clear'} alarm={Boolean(room?.episode?.incidentId)} />}
+      >
+        The real AWS pipeline behind the demo room. Each reading this page receives runs along the path it took; forecast changes and alert steps light up EventBridge and Step Functions. Select a service to see what it does.
+      </Opening>
+      <main className="wrap pt-14 pb-24">
+        <div className="grid gap-4">
+          <section className="panel overflow-x-auto">
             <div className="relative min-w-[900px]" style={{ aspectRatio: `${VW} / ${VH + 30}` }}>
               <svg viewBox={`0 0 ${VW} ${VH + 30}`} className="absolute inset-0 h-full w-full" aria-hidden>
-                <rect x={0} y={0} width={228} height={VH + 30} fill="var(--surface-2)" />
+                <rect x={0} y={0} width={228} height={VH + 30} fill="var(--surface-2)" opacity="0.6" />
                 <text x={110} y={40} textAnchor="middle" fill="var(--faint)" fontSize="13">
                   In the room
                 </text>
@@ -190,13 +195,14 @@ export function SystemPage() {
                     ref={(el) => void (paths.current[id] = el)}
                     d={edgePath(id)}
                     fill="none"
-                    stroke={id === 'sfn-iot' ? '#e79aa1' : '#c9b8e6'}
-                    strokeWidth={id === 'sfn-iot' ? 3 : 6}
+                    stroke={id === 'sfn-iot' ? 'var(--danger)' : 'var(--border-strong)'}
+                    strokeWidth={id === 'sfn-iot' ? 1.5 : 2}
+                    opacity={id === 'sfn-iot' ? 0.75 : 1}
                     strokeLinecap="round"
-                    strokeDasharray={id === 'sfn-iot' ? '2 9' : undefined}
+                    strokeDasharray={id === 'sfn-iot' ? '3 7' : undefined}
                   />
                 ))}
-                <text x={(NODES.ingest.x + NODES.iot.x) / 2} y={NODES.sfn.y + 74} textAnchor="middle" fill="#a51926" fontSize="12">
+                <text x={(NODES.ingest.x + NODES.iot.x) / 2} y={NODES.sfn.y + 74} textAnchor="middle" fill="var(--bad)" fontSize="12">
                   fan on and alarm, back to the room
                 </text>
                 {pulses.map((p) => (
@@ -213,16 +219,16 @@ export function SystemPage() {
                     onClick={() => setSelected(id)}
                     className={clsx(
                       'absolute flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition duration-300',
-                      selected === id ? 'bg-night text-cream' : 'bg-[#ffe6b4] text-night hover:bg-sun',
-                      glowing && 'shadow-[0_0_0_5px_rgba(91,43,176,0.35)]',
+                      selected === id ? 'bg-cream text-[#14161d]' : 'bg-surface-2 text-ink ring-1 ring-line hover:ring-line-strong',
+                      glowing && 'shadow-[0_0_28px_2px_rgba(255,154,77,0.5)] ring-1 ring-[#ff9a4d]',
                     )}
                     style={{ left: `${(n.x / VW) * 100}%`, top: `${(n.y / (VH + 30)) * 100}%`, width: `${((W2 * 2) / VW) * 100}%` }}
                   >
-                    <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-lg transition', glowing ? 'bg-accent text-white' : selected === id ? 'bg-sun text-night' : 'bg-white/70')}>
+                    <span className={clsx('grid h-9 w-9 shrink-0 place-items-center rounded-lg transition', glowing ? 'bg-[#ff9a4d] text-[#14161d]' : selected === id ? 'bg-[#14161d]/10' : 'bg-cream/8')}>
                       <Icon size={17} />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[0.9375rem] leading-tight font-bold">{n.name}</span>
+                      <span className="block text-[0.9375rem] leading-tight font-semibold">{n.name}</span>
                       <span className="block text-[0.8125rem] leading-tight opacity-80">{n.sub}</span>
                     </span>
                   </button>
@@ -231,7 +237,7 @@ export function SystemPage() {
             </div>
           </section>
 
-          <aside className="grid items-start gap-5 lg:grid-cols-2">
+          <aside className="grid gap-4 lg:grid-cols-[1fr_1.7fr]">
             <AnimatePresence mode="wait">
               <motion.section
                 key={selected}
@@ -239,14 +245,14 @@ export function SystemPage() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.25 }}
-                className="panel p-5"
+                className="panel p-6"
               >
                 <div className="flex items-center gap-3">
-                  <span className="grid h-10 w-10 place-items-center rounded-lg bg-night text-sun">
+                  <span className="grid h-10 w-10 place-items-center rounded-lg bg-ember/15 text-ember">
                     <node.icon size={18} />
                   </span>
                   <div>
-                    <h2 className="text-[1.0625rem] font-semibold">{node.name}</h2>
+                    <h2 className="title text-[1.5rem]">{node.name}</h2>
                     <p className="text-[0.8125rem] text-muted">{node.sub}</p>
                   </div>
                 </div>
@@ -261,10 +267,10 @@ export function SystemPage() {
               </motion.section>
             </AnimatePresence>
 
-            <section className="panel p-5">
+            <section className="panel p-6">
               <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-2 text-[1rem] font-semibold">
-                  <Activity size={16} className="text-accent" /> Live
+                <h2 className="title flex items-center gap-2 text-[1.5rem]">
+                  <Activity size={17} className="text-ember" /> Live
                 </h2>
                 <span className="text-[0.875rem] text-faint">as this page sees it</span>
               </div>
@@ -275,7 +281,7 @@ export function SystemPage() {
                   ['Forecast', room?.state?.forecast.status.replace('-', ' ') ?? '—'],
                   ['Alert chain', inc ? (inc.status === 'closed' ? 'closed' : inc.status === 'unresolved' ? 'unresolved' : 'running') : 'idle'],
                 ].map(([k, v]) => (
-                  <div key={k} className="rounded-xl bg-surface px-4 py-3">
+                  <div key={k} className="rounded-[10px] bg-surface-2 px-4 py-3">
                     <dt className="text-[0.875rem] text-faint">{k}</dt>
                     <dd className="tnum mt-0.5 text-[1rem] font-semibold first-letter:uppercase">{v}</dd>
                   </div>
@@ -292,9 +298,9 @@ export function SystemPage() {
                       exit={{ opacity: 0 }}
                       className="flex gap-2 text-[0.8125rem] leading-snug"
                     >
-                      <span className="tnum shrink-0 font-mono text-[0.8125rem] text-faint">{new Date(l.at).toLocaleTimeString('en-GB')}</span>
+                      <span className="tnum shrink-0 text-[0.8125rem] text-faint">{new Date(l.at).toLocaleTimeString('en-GB')}</span>
                       <span className="min-w-0">
-                        <span className={clsx('font-medium', { muted: 'text-accent', warn: 'text-warn', bad: 'text-bad', ok: 'text-ok' }[l.tone])}>{l.service}</span>{' '}
+                        <span className={clsx('font-medium', { muted: 'text-ink', warn: 'text-warn', bad: 'text-bad', ok: 'text-ok' }[l.tone])}>{l.service}</span>{' '}
                         <span className="text-muted">{l.text}</span>
                       </span>
                     </motion.li>
@@ -306,7 +312,7 @@ export function SystemPage() {
           </aside>
         </div>
 
-        <div className="mt-20 grid gap-12 lg:grid-cols-3">
+        <Reveal className="mt-20 grid gap-12 lg:grid-cols-3">
           {[
             {
               title: 'Rules decide, not a model',
@@ -326,7 +332,7 @@ export function SystemPage() {
               <p className="mt-3 leading-relaxed text-muted">{c.body}</p>
             </section>
           ))}
-        </div>
+        </Reveal>
       </main>
       <Foot />
     </div>

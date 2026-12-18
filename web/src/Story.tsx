@@ -1,21 +1,31 @@
-// One night, scrolled. The page holds still while the hours pass: the heater burns, the room fills, the moon crosses
-// over and the sun comes up. The same simulated night is run twice, with the window shut and a little open, and the
-// reader can switch between them at any hour. Every number here comes from the model in night.ts.
+// One night, scrolled. The page holds still while the hours pass in one bedroom: the heater burns, the air thickens,
+// the moon moves off and the sun comes up. The same simulated night is run twice, with the window shut and a little
+// open, and the reader can switch between them at any hour. Every number here comes from the model in night.ts.
 import clsx from 'clsx'
 import { ArrowDown, ArrowRight } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clockEn } from '../../core/src/index.ts'
 import type { RoomView } from './api.ts'
-import { DEFAULT, simulate, type Night } from './night.ts'
+import { Film, type Framing, type Shot } from './Film.tsx'
+import { clamp, DEFAULT, simulate, type Night } from './night.ts'
 import { scrollToY } from './scroll.ts'
-import { clamp, skyAt } from './Sky.tsx'
-import { Stage } from './Stage.tsx'
 import { TopBar } from './TopBar.tsx'
 
 const START = 21
 const END = 31
-const NIGHT = '#24104a'
-const CREAM = '#fff1de'
+
+// the cuts: from which point of the scroll, which camera, and how it moves until the next one
+const CUTS: { from: number; shot: Shot; side: 'words' | 'right'; a: Framing; b: Framing }[] = [
+  { from: 0, shot: 'wide', side: 'words', a: { x: 0.5, y: 0.6, zoom: 1 }, b: { x: 0.54, y: 0.68, zoom: 1.12 } },
+  { from: 0.125, shot: 'box', side: 'words', a: { x: 0.5, y: 0.5, zoom: 1 }, b: { x: 0.54, y: 0.52, zoom: 1.08 } },
+  { from: 0.325, shot: 'floor', side: 'words', a: { x: 0.36, y: 0.5, zoom: 1.16 }, b: { x: 0.4, y: 0.62, zoom: 1.06 } },
+  { from: 0.495, shot: 'wide', side: 'words', a: { x: 0.54, y: 0.56, zoom: 1.14 }, b: { x: 0.5, y: 0.64, zoom: 1.04 } },
+  { from: 0.66, shot: 'box', side: 'words', a: { x: 0.54, y: 0.52, zoom: 1.08 }, b: { x: 0.5, y: 0.5, zoom: 1 } },
+  { from: 0.835, shot: 'wide', side: 'words', a: { x: 0.54, y: 0.6, zoom: 1.1 }, b: { x: 0.5, y: 0.65, zoom: 1 } },
+]
+const PRELOAD = ['box', 'floor']
+// with everybody up, the last shot looks up at the window instead of down at the chappals
+const UP = { x: 0.5, y: 0.46, zoom: 1 }
 
 /** Reads a list of [scroll, hour] points in either direction. */
 function along(track: [number, number][], x: number, from: 0 | 1) {
@@ -29,7 +39,7 @@ function along(track: [number, number][], x: number, from: 0 | 1) {
 }
 
 /** A block of words that is on screen for part of the scroll. */
-function Scene({ p, from, to, children }: { p: number; from: number; to: number; children: ReactNode }) {
+function Scene({ p, from, to, right, children }: { p: number; from: number; to: number; right?: boolean; children: ReactNode }) {
   const inn = from <= 0 ? 1 : clamp((p - from) / 0.025)
   const out = to >= 1 ? 1 : clamp((to - p) / 0.025)
   const a = Math.min(inn, out)
@@ -39,16 +49,16 @@ function Scene({ p, from, to, children }: { p: number; from: number; to: number;
       className="absolute inset-x-0 top-0 lg:top-1/2"
       style={{ opacity: a, visibility: a <= 0 ? 'hidden' : 'visible', transform: `translateY(${(1 - inn) * 46 - (1 - out) * 46}px)` }}
     >
-      <div className="lg:-translate-y-1/2">{children}</div>
+      <div className={clsx('max-w-[560px] lg:-translate-y-1/2', right && 'lg:ml-auto lg:max-w-[450px]')}>{children}</div>
     </div>
   )
 }
 
-const H = ({ children }: { children: ReactNode }) => <h2 className="title text-[clamp(2.35rem,4.9vw,4.6rem)] lg:text-[clamp(2.35rem,min(4.9vw,8.4vh),4.6rem)]">{children}</h2>
-const P = ({ children }: { children: ReactNode }) => <p className="mt-4 max-w-[44ch] text-[1.0625rem] leading-relaxed sm:text-[1.1875rem] lg:mt-[min(1.5rem,2.2vh)] lg:text-[clamp(1rem,2.45vh,1.1875rem)]">{children}</p>
-const Time = ({ children }: { children: ReactNode }) => <p className="title tnum mb-2 text-[1.5rem] text-sun lg:mb-[min(0.75rem,1.2vh)] lg:text-[clamp(1.25rem,3.4vh,1.875rem)]">{children}</p>
+const H = ({ children }: { children: ReactNode }) => <h2 className="title text-[clamp(2.4rem,4.8vw,4.5rem)] lg:text-[clamp(2.4rem,min(4.6vw,9vh),4.5rem)]">{children}</h2>
+const P = ({ children }: { children: ReactNode }) => <p className="mt-4 max-w-[44ch] text-[1.0625rem] leading-relaxed text-cream/85 sm:text-[1.1875rem] lg:mt-[min(1.5rem,2.2vh)] lg:text-[clamp(1rem,2.45vh,1.1875rem)]">{children}</p>
+const Time = ({ children }: { children: ReactNode }) => <p className="tnum mb-2 text-[1.125rem] text-ember lg:mb-[min(0.75rem,1.4vh)] lg:text-[1.1875rem]">{children}</p>
 const Src = ({ href, children }: { href: string; children: ReactNode }) => (
-  <a href={href} target="_blank" rel="noreferrer" className="font-semibold underline decoration-2 underline-offset-4 hover:text-sun">
+  <a href={href} target="_blank" rel="noreferrer" className="link text-cream">
     {children}
   </a>
 )
@@ -60,11 +70,11 @@ const CHAIN: [string, string][] = [
   ['6 minutes', 'Everyone, again, until the air is clean.'],
 ]
 
-const airColour = (v: number) => (v >= 100 ? '#ff4d4d' : v >= 60 ? '#ffb52e' : '#4fd3bd')
+const airColour = (v: number) => (v >= 100 ? '#ff5546' : v >= 60 ? '#ff9a4d' : '#8fcbd3')
 const label = (h: number) => `${((h - 1) % 12) + 1} ${h < 24 ? 'PM' : 'AM'}`
 
 /** The night as a ridge of smoke you can drag along: height is how bad the air is, colour says when it turns. */
-function Ruler({ night, i, onPick, ink }: { night: Night; i: number; onPick: (hour: number) => void; ink: string }) {
+function Ruler({ night, i, onPick }: { night: Night; i: number; onPick: (hour: number) => void }) {
   const last = night.points.length - 1
   const W = 1000
   const h = 64
@@ -92,18 +102,18 @@ function Ruler({ night, i, onPick, ink }: { night: Night; i: number; onPick: (ho
             <rect width={x * W} height={h} />
           </clipPath>
         </defs>
-        <path d={area} fill={ink} opacity="0.2" />
+        <path d={area} fill="currentColor" opacity="0.18" />
         <path d={area} fill="url(#air-by-hour)" clipPath="url(#so-far)" />
-        <path d={`M0 ${y(100)}H${W}`} stroke={ink} strokeWidth="1.5" strokeDasharray="5 6" vectorEffect="non-scaling-stroke" opacity="0.7" />
-        <path d={`M0 ${h - 1}H${W}`} stroke={ink} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <path d={`M0 ${y(100)}H${W}`} stroke="currentColor" strokeWidth="1" strokeDasharray="4 6" vectorEffect="non-scaling-stroke" opacity="0.6" />
+        <path d={`M0 ${h - 1}H${W}`} stroke="currentColor" strokeWidth="1" opacity="0.5" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span className="pointer-events-none absolute top-[-8px] bottom-6 w-[3px] -translate-x-1/2 rounded-full" style={{ left: `${x * 100}%`, background: ink }} aria-hidden>
-        <span className="absolute -top-2 left-1/2 h-5 w-5 -translate-x-1/2 rounded-full" style={{ background: ink }} />
+      <span className="pointer-events-none absolute top-[-8px] bottom-6 w-[2px] -translate-x-1/2 bg-cream" style={{ left: `${x * 100}%` }} aria-hidden>
+        <span className="absolute -top-1.5 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-cream" />
       </span>
       {[21, 23, 25, 27, 29, 31].map((hr, k, all) => (
         <span
           key={hr}
-          className={clsx('absolute bottom-0 text-[0.8125rem] font-semibold whitespace-nowrap', k === all.length - 1 ? '-translate-x-full' : k > 0 && '-translate-x-1/2 max-sm:hidden')}
+          className={clsx('absolute bottom-0 text-[0.8125rem] whitespace-nowrap opacity-75', k === all.length - 1 ? '-translate-x-full' : k > 0 && '-translate-x-1/2 max-sm:hidden')}
           style={{ left: `${((hr - START) / (END - START)) * 100}%` }}
         >
           {label(hr)}
@@ -175,8 +185,13 @@ export function Story({ demo }: { demo?: RoomView }) {
   const hour = along(track, p, 0)
   const i = clamp(Math.round((hour - START) * 60), 0, night.points.length - 1)
   const at = night.points[i]
-  const day = skyAt(hour).day
-  const ink = day ? NIGHT : CREAM
+  const cut = CUTS.findLast((c) => p >= c.from) ?? CUTS[0]
+  const until = CUTS[CUTS.indexOf(cut) + 1]?.from ?? 1
+  const k = clamp((p - cut.from) / (until - cut.from))
+  const framing = useMemo(() => {
+    const b = open && cut === CUTS[CUTS.length - 1] ? UP : cut.b
+    return { x: cut.a.x + (b.x - cut.a.x) * k, y: cut.a.y + (b.y - cut.a.y) * k, zoom: cut.a.zoom! + (b.zoom! - cut.a.zoom!) * k }
+  }, [cut, k, open])
   const w = shut.told.window
   const early = Math.round((crossing - START) * 60 - 40)
   const bad = `${Math.floor(shut.minutesAbove / 60)} h ${shut.minutesAbove % 60} min`
@@ -192,35 +207,43 @@ export function Story({ demo }: { demo?: RoomView }) {
 
   return (
     <section ref={box} className="relative h-[560vh] lg:h-[680vh]">
-      <div className="sticky top-0 isolate flex h-dvh flex-col overflow-hidden transition-colors duration-500" style={{ color: ink }}>
-        <Stage
+      <div className="sticky top-0 isolate flex h-dvh flex-col overflow-hidden bg-night text-cream">
+        <Film
+          className="-z-10"
+          shot={cut.shot}
+          framing={framing}
+          scrim={cut.side}
           hour={hour}
-          progress={p}
-          response={7}
-          state={{ index: at.v, heater: 'gas-heater', window: open ? 'crack' : 'closed', fan: false, hasFan: true, sleepers: 3, time: at.t }}
+          index={at.v}
+          heater="gas-heater"
+          window={open ? 'crack' : 'closed'}
+          alarm={!open && p > 0.495 && hour < 29.6}
+          up={open && hour > 30.4}
+          safe={open}
+          preload={PRELOAD}
         />
         <TopBar room={demo} />
         <div className="wrap relative min-h-0 flex-1">
-          <div className="relative h-full max-w-[580px]">
+          <div className="relative h-full">
             <Scene p={p} from={0} to={0.11}>
               <h1>
-                <span className="title block text-[clamp(4.75rem,11.2vw,10.25rem)] lg:text-[clamp(4.75rem,min(11.2vw,18.5vh),10.25rem)] leading-[1.2]! whitespace-nowrap">सुबह तक</span>
-                <span className="title block text-[clamp(1.5rem,2.6vw,2.4rem)]">Subah Tak: till morning</span>
+                <span className="title block text-[clamp(4.75rem,10.4vw,9.5rem)] leading-[1.22]! whitespace-nowrap lg:text-[clamp(4.75rem,min(10.4vw,20vh),9.5rem)]">सुबह तक</span>
+                <span className="title block text-[clamp(1.5rem,2.4vw,2.25rem)]">Subah Tak: till morning</span>
               </h1>
               <P>
                 On winter nights families shut the bedroom and light a gas heater or a coal angithi. The air turns poisonous while they sleep. We tell them at bedtime{' '}
-                <strong className="font-bold">what time that will happen</strong>, while they can still open a window.
+                <strong className="font-semibold text-cream">what time that will happen</strong>, while they can still open a window.
               </P>
               <div className="mt-6 flex flex-wrap items-center gap-3 lg:mt-[min(2rem,3vh)]">
-                <button className="btn btn-sun" onClick={() => goTo(0.2, 2.4)}>
-                  Scroll through one night <ArrowDown size={18} className="nudge" />
+                <button className="btn btn-main" onClick={() => goTo(0.2, 2.4)}>
+                  See one night <ArrowDown size={18} className="nudge" />
                 </button>
                 <a className="btn btn-line max-sm:hidden" href="/plan">
                   Check your own room
                 </a>
               </div>
               {tonight && (
-                <a href="/family/demo" className="mt-6 inline-flex items-center gap-2 text-[1.0625rem] font-semibold underline decoration-2 underline-offset-6 hover:text-sun max-lg:hidden [@media(max-height:760px)]:hidden">
+                <a href="/family/demo" className="mt-6 link inline-flex items-center gap-2 text-[1.0625rem] max-lg:hidden [@media(max-height:700px)]:hidden">
                   In the demo room tonight: {tonight} <ArrowRight size={17} />
                 </a>
               )}
@@ -239,7 +262,7 @@ export function Story({ demo }: { demo?: RoomView }) {
                   <P>
                     From forty minutes of readings it works out that this air will likely turn poisonous{' '}
                     {w ? (
-                      <strong className="font-bold">
+                      <strong className="font-semibold text-cream">
                         between {clockEn(w[0])} and {clockEn(w[1])}
                       </strong>
                     ) : (
@@ -247,14 +270,14 @@ export function Story({ demo }: { demo?: RoomView }) {
                     )}
                     . So it says, out loud, in Hindi:
                   </P>
-                  <p className="title mt-4 text-[clamp(1.5rem,2.7vw,2.5rem)] leading-[1.25]! text-sun lg:mt-[min(1.5rem,2.2vh)] lg:text-[clamp(1.5rem,min(2.7vw,4.4vh),2.5rem)]">“सोने से पहले खिड़की थोड़ी खोल दीजिए।”</p>
-                  <p className="mt-1.5 text-[1.0625rem] opacity-85">Open the window a little before you sleep.</p>
+                  <p className="title mt-4 text-[clamp(1.625rem,2.7vw,2.5rem)] leading-[1.35]! lg:mt-[min(1.5rem,2.6vh)] lg:text-[clamp(1.625rem,min(2.7vw,5vh),2.5rem)]">“सोने से पहले खिड़की थोड़ी खोल दीजिए।”</p>
+                  <p className="mt-1.5 text-[1.0625rem] text-cream/80">Open the window a little before you sleep.</p>
                 </>
               )}
             </Scene>
 
             <Scene p={p} from={0.34} to={0.48}>
-              <Time>10:30 PM</Time>
+              <Time>Everyone is in bed</Time>
               <H>They sleep. The heater does not.</H>
               <P>
                 In an AIIMS New Delhi study, 95% of carbon monoxide deaths came in <Src href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5848400/">the winter months</Src>. One January, angithi smoke in
@@ -276,7 +299,7 @@ export function Story({ demo }: { demo?: RoomView }) {
                   <H>Now the air is poisonous.</H>
                   <P>
                     An ordinary alarm would start here, with everyone asleep and already drowsy. Subah Tak said it{' '}
-                    <strong className="font-bold">
+                    <strong className="font-semibold text-cream">
                       {Math.floor(early / 60)} hours {early % 60 ? `${early % 60} minutes ` : ''}ago
                     </strong>
                     .
@@ -298,8 +321,8 @@ export function Story({ demo }: { demo?: RoomView }) {
                   <ol className="mt-5 grid gap-3 lg:mt-[min(1.75rem,2.6vh)] lg:gap-[min(1rem,1.6vh)]">
                     {CHAIN.map(([when, what]) => (
                       <li key={when} className="grid grid-cols-[7.5rem_1fr] gap-4 text-[1rem] leading-snug sm:text-[1.125rem]">
-                        <span className="font-bold text-sun">{when}</span>
-                        <span>{what}</span>
+                        <span className="text-ember">{when}</span>
+                        <span className="text-cream/90">{what}</span>
                       </li>
                     ))}
                   </ol>
@@ -308,24 +331,24 @@ export function Story({ demo }: { demo?: RoomView }) {
             </Scene>
 
             <Scene p={p} from={0.885} to={1}>
-              <p className="title mb-2 text-[1.5rem] lg:mb-[min(0.75rem,1.2vh)] lg:text-[clamp(1.25rem,3.4vh,1.875rem)]">7 AM</p>
+              <Time>7:00 AM</Time>
               {open ? (
                 <>
-                  <H>Everyone wakes up.</H>
-                  <P>Same room, same heater, same cold night. One window, open by the width of a hand.</P>
+                  <H>The bed is empty. The chappals are gone.</H>
+                  <P>Everyone woke up. Same room, same heater, same cold night. One window, open by the width of a hand.</P>
                   <div className="mt-6 flex flex-wrap gap-3 lg:mt-8">
-                    <a className="btn btn-night" href="/plan">
+                    <a className="btn btn-main" href="/plan">
                       Now check your own room <ArrowRight size={18} />
                     </a>
                   </div>
                 </>
               ) : (
                 <>
-                  <H>The sun is up. The air is still poison.</H>
-                  <P>{bad} above the danger line, with three people breathing it. It could have been the same night with the window open by the width of a hand.</P>
+                  <H>Nobody has come for their chappals.</H>
+                  <P>The sun is up and the air is still poison: {bad} above the danger line, with three people breathing it. Now the same night with the window open by the width of a hand.</P>
                   <div className="mt-6 flex flex-wrap gap-3 lg:mt-8">
                     <button
-                      className="btn btn-night"
+                      className="btn btn-main"
                       onClick={() => {
                         setOpen(true)
                         goTo(0.2, 4)
@@ -336,20 +359,20 @@ export function Story({ demo }: { demo?: RoomView }) {
                   </div>
                 </>
               )}
-              <p className="mt-5 text-[0.9375rem]">This is a simulated night, from the same room model as the demo.</p>
+              <p className="mt-5 text-[0.9375rem] text-cream/70">This is a simulated night, from the same room model as the demo.</p>
             </Scene>
           </div>
         </div>
 
         <div className="wrap relative flex items-end gap-x-2 gap-y-3 pb-4 lg:gap-x-8 max-lg:flex-wrap lg:pb-6">
           <div className="shrink-0 lg:w-[8.5rem] lg:pb-5">
-            <p className="title tnum text-[1.5rem] leading-none whitespace-nowrap lg:text-[1.875rem]">{clockEn(at.t)}</p>
-            <p className="tnum mt-1.5 text-[0.9375rem] leading-tight font-semibold whitespace-nowrap">
+            <p className="title tnum text-[1.625rem] leading-none whitespace-nowrap lg:text-[2rem]">{clockEn(at.t)}</p>
+            <p className="tnum mt-1.5 text-[0.9375rem] leading-tight whitespace-nowrap text-cream/85">
               Air {Math.round(at.v)}
               {at.v >= 100 ? ', poisonous' : at.v >= 60 ? ', getting bad' : ', fine'}
             </p>
           </div>
-          <div className="flex shrink-0 gap-1 rounded-full border-2 border-current p-1 max-lg:ml-auto lg:order-last lg:mb-6" role="group" aria-label="Window">
+          <div className="flex shrink-0 gap-1 rounded-[10px] bg-cream/12 p-1 backdrop-blur-md max-lg:ml-auto lg:order-last lg:mb-6" role="group" aria-label="Window">
             {(
               [
                 [false, 'Window shut'],
@@ -360,15 +383,14 @@ export function Story({ demo }: { demo?: RoomView }) {
                 key={text}
                 onClick={() => setOpen(v)}
                 aria-pressed={open === v}
-                className="min-h-10 rounded-full px-2.5 text-[0.875rem] font-bold whitespace-nowrap transition-colors sm:px-4 sm:text-[0.9375rem]"
-                style={open === v ? { background: ink, color: day ? CREAM : NIGHT } : undefined}
+                className={clsx('min-h-10 rounded-[7px] px-2.5 text-[0.875rem] font-semibold whitespace-nowrap transition-colors sm:px-4 sm:text-[0.9375rem]', open === v ? 'bg-cream text-[#14161d]' : 'hover:bg-cream/10')}
               >
                 {text}
               </button>
             ))}
           </div>
           <div className="flex min-w-0 max-lg:w-full lg:flex-1">
-            <Ruler night={night} i={i} ink={ink} onPick={(hr) => goTo(along(track, hr, 1), 0.8)} />
+            <Ruler night={night} i={i} onPick={(hr) => goTo(along(track, hr, 1), 0.8)} />
           </div>
         </div>
       </div>

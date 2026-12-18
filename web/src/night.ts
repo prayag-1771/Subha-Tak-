@@ -32,6 +32,15 @@ export interface Night {
   told: Forecast
 }
 
+export const clamp = (v: number, a = 0, b = 1) => Math.min(Math.max(v, a), b)
+
+/** The hour on a room's clock, on a 21-to-31 scale (31 is 7 AM). Daytime counts as morning, early evening as 9 PM. */
+export function hourOf(t: number): number {
+  const d = new Date(t + 5.5 * HOUR)
+  const h = d.getUTCHours() + d.getUTCMinutes() / 60
+  return h < 12 ? clamp(h + 24, 24, 31) : h < 17 ? 31 : Math.max(h, 21)
+}
+
 /** Midnight in India today, so "tonight" lands on real clock times. */
 function tonight(): number {
   const ist = 5.5 * HOUR

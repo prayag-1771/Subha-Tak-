@@ -2,7 +2,7 @@
 // reads as the system it is, not a mock-up.
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Cloud, Cpu, FlaskConical, Hourglass, OctagonAlert, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Cpu, FlaskConical, Hourglass, OctagonAlert, ShieldCheck } from 'lucide-react'
 import type { Forecast } from '../../core/src/index.ts'
 
 const SERVICE_ROLE: Record<string, string> = {
@@ -22,11 +22,7 @@ const SERVICE_ROLE: Record<string, string> = {
 
 export function ServiceChip({ name }: { name: string }) {
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-0.5 text-[0.8125rem] leading-5 whitespace-nowrap text-muted"
-      title={SERVICE_ROLE[name] ?? name}
-    >
-      <Cloud size={10} aria-hidden />
+    <span className="text-[0.8125rem] leading-5 whitespace-nowrap text-faint" title={SERVICE_ROLE[name] ?? name}>
       {name}
     </span>
   )
@@ -36,10 +32,10 @@ export type Source = 'SENSOR' | 'SIM'
 export function SourceChip({ kind }: { kind: Source }) {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-0.5 text-[0.8125rem] leading-5 text-muted"
+      className="inline-flex items-center gap-1 text-[0.8125rem] leading-5 text-faint"
       title={kind === 'SENSOR' ? 'Measured by the room box' : 'From the simulated room (same pipeline as the box)'}
     >
-      {kind === 'SENSOR' ? <Cpu size={10} className="text-accent" aria-hidden /> : <FlaskConical size={10} aria-hidden />}
+      {kind === 'SENSOR' ? <Cpu size={12} aria-hidden /> : <FlaskConical size={12} aria-hidden />}
       {kind === 'SENSOR' ? 'Sensor' : 'Simulated'}
     </span>
   )
@@ -70,13 +66,20 @@ export function Card({
       )}
     >
       {(title || service || source || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-5 pt-5 pb-0 sm:px-6">
-          <h3 className="min-w-0 truncate title text-[1.375rem] text-ink">{title}</h3>
-          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pt-5 pb-0 sm:px-6">
+          <h3 className="title min-w-0 text-[1.375rem] text-ink">{title}</h3>
+          <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1">
             {actions}
-            {(Array.isArray(service) ? service : service ? [service] : []).map((s) => (
-              <ServiceChip key={s} name={s} />
-            ))}
+            {service && (
+              <span className="flex gap-1.5">
+                {(Array.isArray(service) ? service : [service]).map((s, i) => (
+                  <span key={s} className="flex gap-1.5">
+                    {i > 0 && <span className="text-faint">+</span>}
+                    <ServiceChip name={s} />
+                  </span>
+                ))}
+              </span>
+            )}
             {source && <SourceChip kind={source} />}
           </div>
         </header>

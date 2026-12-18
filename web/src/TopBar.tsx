@@ -3,17 +3,16 @@ import { Menu } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { RoomView } from './api.ts'
 
-/** An arched window with the sun coming up in it, and the name in its own language first. */
+/** The barred window with first light in it, and the name in its own language. */
 export function Logo() {
   return (
-    <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Subah Tak, home">
-      <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden>
-        <path d="M2 31V15a13 13 0 0 1 26 0v16z" fill="#ffb52e" />
-        <path d="M6 31V15a9 9 0 0 1 18 0v16z" fill="#0f6b63" />
-        <path d="M6 27a9 9 0 0 1 18 0z" fill="#fff1de" />
-        <path d="M0 30h30v4H0z" fill="currentColor" />
+    <a href="/" className="flex shrink-0 items-center gap-3" aria-label="Subah Tak, home">
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden>
+        <path d="M4 22V17a9 9 0 0 1 18 0v5z" fill="#ff9a4d" />
+        <path d="M9.67 3v20M16.33 3v20M3 13h20" stroke="currentColor" strokeWidth="1.4" />
+        <rect x="2.5" y="2.5" width="21" height="21" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2" />
       </svg>
-      <span className="title text-[1.625rem] leading-none whitespace-nowrap">सुबह तक</span>
+      <span className="title translate-y-[2px] text-[1.5rem] leading-none whitespace-nowrap">सुबह तक</span>
     </a>
   )
 }
@@ -28,8 +27,8 @@ export function LivePill({ room }: { room?: RoomView }) {
   const age = room?.state ? Math.max(0, Math.round((now - room.state.updatedAt) / 1000)) : undefined
   const live = age !== undefined && age < 30
   return (
-    <span className="tnum inline-flex items-center gap-2 text-[0.9375rem] font-semibold whitespace-nowrap max-sm:hidden" title="Readings arrive through AWS IoT Core; the figure is how long ago the last one was scored.">
-      <span className={clsx('h-2.5 w-2.5 rounded-full', live ? 'pulse-soft bg-[#4fd3bd]' : 'bg-current opacity-50')} aria-hidden />
+    <span className="tnum inline-flex items-center gap-2 text-[0.9375rem] whitespace-nowrap opacity-85" title="Readings arrive through AWS IoT Core; the figure is how long ago the last one was scored.">
+      <span className={clsx('h-2 w-2 rounded-full', live ? 'pulse-soft bg-[#8fcbd3]' : 'bg-current opacity-50')} aria-hidden />
       {age === undefined ? 'Connecting' : age < 60 ? `Live, ${age} s ago` : 'Paused'}
     </span>
   )
@@ -43,13 +42,13 @@ const PAGES = [
   ['/room/demo', 'Room phone'],
 ] as const
 
-/** Sits on the page's own colour and borrows its ink. */
+/** Lies on the picture that opens every page. */
 export function TopBar({ room, live = true }: { room?: RoomView; live?: boolean }) {
   const path = window.location.pathname
   return (
-    <header className="wrap no-print relative z-30 flex h-[76px] items-center gap-8">
+    <header className="wrap no-print relative z-30 flex h-[72px] shrink-0 items-center gap-8 text-cream">
       <Logo />
-      <nav className="ml-auto hidden items-center gap-7 lg:flex" aria-label="Pages">
+      <nav className="ml-auto hidden items-center gap-8 lg:flex" aria-label="Pages">
         {PAGES.map(([href, label]) => {
           const active = path.startsWith(href.split('/demo')[0])
           return (
@@ -57,7 +56,7 @@ export function TopBar({ room, live = true }: { room?: RoomView; live?: boolean 
               key={href}
               href={href}
               aria-current={active ? 'page' : undefined}
-              className={clsx('text-[1.0625rem] font-semibold whitespace-nowrap decoration-[3px] underline-offset-8 hover:underline', active && 'underline')}
+              className={clsx('border-b py-1 text-[1rem] whitespace-nowrap transition-[opacity,border-color]', active ? 'border-current' : 'border-transparent opacity-80 hover:opacity-100')}
             >
               {label}
             </a>
@@ -65,17 +64,17 @@ export function TopBar({ room, live = true }: { room?: RoomView; live?: boolean 
         })}
       </nav>
       {live && (
-        <span className="max-lg:ml-auto">
+        <span className="max-lg:ml-auto max-sm:hidden lg:ml-2">
           <LivePill room={room} />
         </span>
       )}
-      <details className={clsx('relative lg:hidden', !live && 'ml-auto')}>
-        <summary className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-full border-2 border-current" aria-label="Menu">
+      <details className={clsx('relative lg:hidden', live ? 'max-sm:ml-auto' : 'ml-auto')}>
+        <summary className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-[10px] border border-cream/40" aria-label="Menu">
           <Menu size={20} />
         </summary>
-        <div className="absolute top-[52px] right-0 z-50 grid w-56 rounded-2xl bg-white p-2 text-[#24104a] shadow-2xl">
+        <div className="glass absolute top-[52px] right-0 z-50 grid w-56 p-2">
           {PAGES.map(([href, label]) => (
-            <a key={href} href={href} className="rounded-xl px-4 py-3 text-[1.0625rem] font-semibold hover:bg-[#efe8f9]">
+            <a key={href} href={href} className="rounded-lg px-4 py-3 text-[1.0625rem] hover:bg-cream/10">
               {label}
             </a>
           ))}

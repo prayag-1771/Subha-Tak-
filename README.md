@@ -51,7 +51,8 @@ One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile>
 |---|---|
 | `core/` | Forecast engine, Smoke-Gas Index, simulated room, Hindi and English messages, tests |
 | `infra/` | AWS CDK stack and the Lambda functions |
-| `web/` | The room's phone page, the family dashboard, the experiments panel (React, Vite, Tailwind) |
+| `web/` | The site: one night as a scroll story, the live room, the night planner, the AWS map, safety guide and the room's phone page (React, Vite, Tailwind, WebGL) |
+| `art/` | The bedroom in the pictures: the 3D scene, the ray-tracing scripts and how it is relit live in the browser |
 | `firmware/` | Arduino Mega sketch for the room box |
 | `bridge/` | Laptop bridge: USB serial ⇄ AWS IoT Core |
 | `scripts/` | Deploy, Telegram setup, web publish, teardown |

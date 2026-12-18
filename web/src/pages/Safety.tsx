@@ -1,10 +1,9 @@
 // Safety: what to do, in Hindi and English. Emergency numbers first, then what to do if someone in a heated room
 // is drowsy or confused, what to do if you smell gas, a bedtime checklist, and the myths that cost lives.
-import { Ban, Check, Flame, MessageCircle, Phone, Printer, Wind } from 'lucide-react'
-import { motion } from 'motion/react'
+import clsx from 'clsx'
+import { Check, MessageCircle, Phone, Printer } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { MorningArt } from '../Art.tsx'
-import { Foot, PageBand } from '../kit.tsx'
+import { Foot, Opening, Reveal, Still } from '../kit.tsx'
 
 const NUMBERS = [
   { n: '112', hi: 'हर आपात स्थिति', en: 'Any emergency' },
@@ -42,34 +41,23 @@ const MYTHS: [string, string, string][] = [
 
 function Step({ i, hi, en }: { i: number; hi: string; en: string }) {
   return (
-    <li className="flex gap-4 py-3">
-      <span className="title tnum w-7 shrink-0 text-[2rem] leading-none text-bad">{i}</span>
+    <li className="flex gap-5 border-t border-current/15 py-3.5 first:border-t-0 first:pt-0">
+      <span className="title tnum w-6 shrink-0 text-[1.875rem] leading-[1.15] opacity-60">{i}</span>
       <span>
-        <span className="hindi block text-[1.1875rem] leading-snug font-semibold text-ink">{hi}</span>
-        <span className="mt-0.5 block text-[1rem] leading-snug text-muted">{en}</span>
+        <span className="block text-[1.1875rem] leading-snug font-semibold">{hi}</span>
+        <span className="mt-0.5 block text-[1rem] leading-snug opacity-75">{en}</span>
       </span>
     </li>
   )
 }
 
-function Panel({ icon, title, hi, children, tone = 'plain' }: { icon: ReactNode; title: string; hi: string; children: ReactNode; tone?: 'plain' | 'warn' }) {
+function Panel({ title, hi, children, className }: { title: string; hi: string; children: ReactNode; className?: string }) {
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.6 }}
-      className={`rounded-2xl p-6 sm:p-8 ${tone === 'warn' ? 'bg-sun [--muted:#402a6e]' : 'bg-white'}`}
-    >
-      <div className="flex items-start justify-between gap-5">
-        <div>
-          <h2 className="title text-[1.75rem] text-balance">{title}</h2>
-          <p className="mt-1.5 text-[1.125rem] font-semibold">{hi}</p>
-        </div>
-        <span className="mt-1.5 shrink-0">{icon}</span>
-      </div>
-      <div className="mt-4">{children}</div>
-    </motion.section>
+    <Reveal className={clsx('rounded-[14px] p-6 sm:p-8', className ?? 'bg-surface')}>
+      <h2 className="title text-[clamp(1.75rem,2.3vw,2.125rem)]">{title}</h2>
+      <p className="mt-1.5 text-[1.1875rem]">{hi}</p>
+      <div className="mt-6">{children}</div>
+    </Reveal>
   )
 }
 
@@ -83,11 +71,11 @@ const SHARE = [
 function Share() {
   const text = `${SHARE}\n\n${window.location.origin}/safety`
   return (
-    <section className="flex flex-1 flex-col justify-center rounded-2xl bg-teal p-6 text-cream sm:p-8">
+    <section className="flex flex-1 flex-col justify-center rounded-[14px] bg-wall p-6 text-cream sm:p-8">
       <h2 className="title text-[1.75rem]">Send this to your family group</h2>
       <p className="hindi mt-3 text-[1.0625rem] leading-relaxed whitespace-pre-line">{SHARE}</p>
       <div className="mt-5 flex flex-wrap gap-2.5 print:hidden">
-        <a className="btn btn-sun" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+        <a className="btn bg-cream text-[#14161d] hover:bg-white" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
           <MessageCircle size={16} /> Share on WhatsApp
         </a>
         <button className="btn btn-line" onClick={() => window.print()}>
@@ -101,18 +89,17 @@ function Share() {
 export function SafetyPage() {
   return (
     <div className="min-h-dvh bg-bg">
-      <PageBand field="#c4202f" ink="#ffffff" title="Do this first" hi="बंद कमरा, जलता हीटर, और नींद: यह मेल जानलेवा है।" art={<MorningArt />}>
+      <Opening title="Do this first" hi="बंद कमरा, जलता हीटर, और नींद: यह मेल जानलेवा है।" picture={<Still name="window" at="50% 35%" />}>
         A closed room, a burning heater and sleep are a deadly mix. Share this with anyone who heats a bedroom in winter.
-      </PageBand>
-      {/* the numbers run straight on from the red, as big as the page allows */}
-      <section className="bg-[#8f1220] text-white" aria-label="Emergency numbers in India">
-        <div className="wrap grid gap-x-10 gap-y-6 py-9 sm:grid-cols-3">
+      </Opening>
+      <section className="bg-razai text-cream print:bg-white print:text-black" aria-label="Emergency numbers in India">
+        <div className="wrap grid gap-x-10 gap-y-6 py-8 sm:grid-cols-3">
           {NUMBERS.map((x) => (
-            <a key={x.n} href={`tel:${x.n}`} className="group flex items-center gap-4">
-              <span className="title tnum text-[clamp(3.25rem,6vw,5rem)] leading-none group-hover:text-sun">{x.n}</span>
+            <a key={x.n} href={`tel:${x.n}`} className="group flex items-center gap-5">
+              <span className="title tnum text-[clamp(3rem,5.4vw,4.75rem)] leading-none underline-offset-8 group-hover:underline">{x.n}</span>
               <span className="leading-snug">
-                <span className="block text-[1.1875rem] font-bold">{x.hi}</span>
-                <span className="inline-flex items-center gap-1.5 text-[1rem]">
+                <span className="block text-[1.1875rem] font-semibold">{x.hi}</span>
+                <span className="inline-flex items-center gap-1.5 text-[1rem] text-cream/85">
                   <Phone size={14} /> {x.en}
                 </span>
               </span>
@@ -120,18 +107,19 @@ export function SafetyPage() {
           ))}
         </div>
       </section>
-      <main className="wrap pt-14 pb-24">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <Panel icon={<Wind size={30} className="text-teal" />} title="Someone is drowsy, confused or has a headache in a heated room" hi="गरम कमरे में कोई सुस्त, उलझन में है या सिरदर्द है">
-            <p className="mb-2 text-[0.875rem] text-muted">Headache, dizziness, feeling sick, tiredness and confusion are the first signs of carbon monoxide poisoning. Act at once:</p>
+      <main className="day">
+        <div className="wrap pt-16 pb-24 lg:pt-20">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <Panel title="Someone is drowsy, confused or has a headache in a heated room" hi="गरम कमरे में कोई सुस्त, उलझन में है या सिरदर्द है">
+            <p className="mb-5 max-w-[60ch] text-muted">Headache, dizziness, feeling sick, tiredness and confusion are the first signs of carbon monoxide poisoning. Act at once:</p>
             <ol>
               {UNWELL.map(([hi, en], i) => (
                 <Step key={en} i={i + 1} hi={hi} en={en} />
               ))}
             </ol>
           </Panel>
-          <div className="flex flex-col gap-6">
-            <Panel icon={<Flame size={30} className="text-bad" />} title="You smell gas" hi="गैस की गंध आए तो" tone="warn">
+          <div className="flex flex-col gap-4">
+            <Panel title="You smell gas" hi="गैस की गंध आए तो" className="bg-[#e7b27f] text-[#2b1606]">
               <ol>
                 {GAS.map(([hi, en], i) => (
                   <Step key={en} i={i + 1} hi={hi} en={en} />
@@ -141,47 +129,41 @@ export function SafetyPage() {
             <Share />
           </div>
         </div>
-        <div className="mt-6">
-            <Panel icon={<Check size={30} className="text-ok" />} title="Before you sleep" hi="सोने से पहले">
-              <ul className="grid gap-x-12 md:grid-cols-2">
-                {BEDTIME.map(([hi, en]) => (
-                  <li key={en} className="flex gap-3 py-3">
-                    <Check size={16} className="mt-1 shrink-0 text-ok" />
-                    <span>
-                      <span className="hindi block text-[1.125rem] leading-snug font-semibold text-ink">{hi}</span>
-                      <span className="block text-[1rem] text-muted">{en}</span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-        </div>
+        <Panel title="Before you sleep" hi="सोने से पहले" className="mt-4 bg-surface">
+          <ul className="grid gap-x-12 md:grid-cols-2">
+            {BEDTIME.map(([hi, en]) => (
+              <li key={en} className="flex gap-3.5 py-3">
+                <Check size={18} className="mt-1 shrink-0 text-ok" />
+                <span>
+                  <span className="block text-[1.125rem] leading-snug font-semibold">{hi}</span>
+                  <span className="block text-[1rem] text-muted">{en}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
 
-        <h2 className="title mt-24 text-[clamp(2.5rem,5.4vw,4.75rem)] text-ink">Myths that cost lives</h2>
-        <div className="mt-10 grid gap-12 md:grid-cols-3">
-          {MYTHS.map(([hi, en, truth]) => (
-            <motion.section
-              key={en}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.6 }}
-            >
-              <Ban size={34} className="text-bad" />
-              <p className="title mt-4 text-[1.625rem] leading-[1.3]! text-ink">{hi}</p>
-              <p className="mt-2 text-[1.0625rem] text-muted">{en}</p>
-              <p className="mt-3 text-[1.0625rem] leading-relaxed text-ink">{truth}</p>
-            </motion.section>
+        <Reveal>
+          <h2 className="title mt-24 text-[clamp(2.5rem,4.8vw,4.5rem)]">Myths that cost lives</h2>
+        </Reveal>
+        <div className="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-3">
+          {MYTHS.map(([hi, en, truth], k) => (
+            <Reveal key={en} delay={k * 0.07} className="border-t-2 border-danger pt-5">
+              <p className="title text-[1.625rem] leading-[1.35]!">{hi}</p>
+              <p className="mt-2 text-muted">{en}</p>
+              <p className="mt-4 text-[1.0625rem] leading-relaxed">{truth}</p>
+            </Reveal>
           ))}
         </div>
 
-        <p className="mt-10 text-[0.8125rem] leading-relaxed text-faint">
+        <p className="mt-14 text-[0.875rem] leading-relaxed text-faint">
           Symptoms follow the{' '}
           <a className="underline hover:text-muted" href="https://www.nhs.uk/conditions/carbon-monoxide-poisoning/" target="_blank" rel="noreferrer">
             NHS guidance on carbon monoxide poisoning
           </a>
           . This page is general safety advice, not medical advice; in an emergency, call 112.
         </p>
+        </div>
       </main>
       <Foot />
     </div>
