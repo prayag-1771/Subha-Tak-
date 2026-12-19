@@ -28,7 +28,7 @@ async function call(flowId: string, to: string, from: string, attributes: Record
 export async function handler(input: Input): Promise<Record<string, unknown>> {
   if (input.kind === 'neighbour') return neighbours(input)
   const dial = await dialling()
-  const place = dial.on ? (f: Family) => (f.sample ? Promise.resolve(false) : call(phoneEnv.bedtimeFlowId, f.phone, dial.number!, { area: f.areaId, sensitive: f.sensitive ? '1' : '0' })) : undefined
+  const place = dial.on && phoneEnv.instanceId ? (f: Family) => (f.sample ? Promise.resolve(false) : call(phoneEnv.bedtimeFlowId, f.phone, dial.number!, { area: f.areaId, sensitive: f.sensitive ? '1' : '0' })) : undefined
   const run = await checkTonight('scheduled', place)
   return { wouldCall: run.wouldCall, called: run.called, cold: run.areas.filter((a) => a.cold).map((a) => a.id) }
 }
@@ -49,7 +49,7 @@ async function neighbours(input: Extract<Input, { kind: 'neighbour' }>) {
     noAnswer: words.noAnswer.hi,
   }
   let called = 0
-  for (const n of list as Neighbour[]) if (dial.on && !n.sample && (await call(phoneEnv.neighbourFlowId, n.phone, dial.number!, attributes))) called++
+  for (const n of list as Neighbour[]) if (dial.on && phoneEnv.instanceId && !n.sample && (await call(phoneEnv.neighbourFlowId, n.phone, dial.number!, attributes))) called++
   const wouldCall = list.length - called
   if (wouldCall) console.log(`would call ${wouldCall} ${wouldCall === 1 ? 'neighbour' : 'neighbours'} of room ${input.roomId}`)
   log('neighbour-calls', { roomId: input.roomId, incidentId: input.incidentId, neighbours: list.length, called, wouldCall })

@@ -7,6 +7,7 @@ cdk.out/
 # generated at deploy time: endpoints, pool ids, bot token never go in git
 web/public/config.json
 infra/cdk-outputs.json
+infra/cdk-outputs-*.json
 bridge/certs/
 .DS_Store
 Thumbs.db

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
-const fns = ['ingest', 'api', 'notify', 'telegram', 'simulator']
+const fns = ['ingest', 'api', 'notify', 'telegram', 'simulator', 'phone-connect', 'phone-dial', 'phone-web']
 
 rmSync(path.join(root, 'dist'), { recursive: true, force: true })
 await Promise.all(
