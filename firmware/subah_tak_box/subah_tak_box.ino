@@ -1,10 +1,12 @@
 // Subah Tak room box: Arduino Mega 2560
 //
-// Reads the room every 2 s and prints one JSON line on USB serial (115200 baud) for the bridge,
-// which forwards it to AWS IoT Core. Takes commands back on the same line:
+// Reads the room every 2 s and prints one JSON line at 115200 baud on two ports: USB serial for the laptop
+// bridge, and Serial1 (TX1 18 / RX1 19) for the ESP8266 that talks to AWS IoT Core over Wi-Fi by itself
+// (firmware/subah_tak_wifi). Takes commands back on either:
 //   F1 / F0        exhaust fan on / off (from the cloud alert chain)
 //   L<text>        second LCD line (the forecast or alert, max 16 characters)
 //   O<on>,<off>    the room's oxygen line, in exhaust units (the Smoke-Gas Index scale, smoke and gas only)
+//   D<line>        the box's own danger line: 100, or 80 where a baby or an elderly person sleeps (kept in EEPROM)
 //
 // Works without the internet too: the box keeps its own clean-air baseline and, if the air crosses
 // the danger line while no command arrives, switches the fan on by itself and shows a warning.
@@ -20,6 +22,7 @@
 #include <SoftwareSerial.h>
 #include <LiquidCrystal.h>
 #include <DHT.h>
+#include <EEPROM.h>
 
 const uint8_t PIN_DHT = 8, PIN_GAS = A0, PIN_AIR = A1, PIN_FAN = 26, PIN_OZONE_1 = 53, PIN_OZONE_2 = 51;
 const unsigned long PERIOD_MS = 2000, WARMUP_MS = 120000UL;
@@ -36,6 +39,8 @@ float baseGas = 0, baseAir = 0, basePm = 0;
 uint16_t baseCount = 0;
 bool cloudFan = false, localDanger = false, oxyDanger = false;
 float oxyOn = 0, oxyOff = 0; // the oxygen line from the cloud; 0 until it sends one
+float dangerLine = 100;      // on the index scale; 80 in a sensitive room
+const int EEPROM_MARK = 0, EEPROM_LINE = 1; // a marker first, so a byte some older sketch left there is not taken for a line
 unsigned long lastSend = 0, clearSince = 0, oxyClearSince = 0;
 char line2[17] = "Subah Tak";
 
@@ -91,14 +96,43 @@ void handleCommand(String cmd) {
     int comma = cmd.indexOf(',');
     oxyOn = (comma > 0 ? cmd.substring(1, comma) : cmd.substring(1)).toFloat();
     oxyOff = comma > 0 ? cmd.substring(comma + 1).toFloat() : oxyOn / 2;
+  } else if (cmd.startsWith("D")) {
+    float line = cmd.substring(1).toFloat();
+    if (line >= 50 && line <= 100) {
+      dangerLine = line;
+      // a power cut with no internet must not lose a baby's room's line
+      EEPROM.update(EEPROM_MARK, 'S');
+      EEPROM.update(EEPROM_LINE, (uint8_t)line);
+    }
   }
   setFan();
+}
+
+// one JSON line: the same on USB (the bridge) and on Serial1 (the ESP8266)
+void printReading(Print &out, int gas, int air, float t, float h) {
+  out.print(F("{\"pm1\":")); out.print(pm.pm1);
+  out.print(F(",\"pm25\":")); out.print(pm.pm25);
+  out.print(F(",\"pm10\":")); out.print(pm.pm10);
+  out.print(F(",\"gas\":")); out.print(gas);
+  out.print(F(",\"air\":")); out.print(air);
+  out.print(F(",\"temp\":")); out.print(isnan(t) ? -99 : t, 1);
+  out.print(F(",\"rh\":")); out.print(isnan(h) ? -1 : h, 0);
+  out.print(F(",\"fan\":")); out.print((cloudFan || localDanger || oxyDanger) ? 1 : 0);
+  out.print(F(",\"localDanger\":")); out.print(localDanger ? 1 : 0);
+  out.print(F(",\"oxyDanger\":")); out.print(oxyDanger ? 1 : 0);
+  out.print(F(",\"oxyLine\":")); out.print(oxyOn, 0);
+  out.print(F(",\"line\":")); out.print(dangerLine, 0);
+  out.print(F(",\"warm\":")); out.print(baseCount >= 30 ? 1 : 0);
+  out.println(F("}"));
 }
 
 void setup() {
   const uint8_t relays[] = {PIN_FAN, PIN_OZONE_1, PIN_OZONE_2};
   for (uint8_t i = 0; i < 3; i++) { pinMode(relays[i], OUTPUT); digitalWrite(relays[i], HIGH); } // all off
   Serial.begin(115200);
+  Serial1.begin(115200); // the ESP8266, if fitted
+  uint8_t saved = EEPROM.read(EEPROM_LINE);
+  if (EEPROM.read(EEPROM_MARK) == 'S' && saved >= 50 && saved <= 100) dangerLine = saved;
   pms.begin(9600);
   dht.begin();
   lcd.begin(16, 2);
@@ -110,6 +144,7 @@ void setup() {
 void loop() {
   readPms();
   if (Serial.available()) handleCommand(Serial.readStringUntil('\n'));
+  if (Serial1.available()) handleCommand(Serial1.readStringUntil('\n'));
   if (millis() - lastSend < PERIOD_MS) return;
   lastSend = millis();
 
@@ -125,8 +160,8 @@ void loop() {
   }
   if (baseCount >= 30) {
     float level = max(max((pm.pm25 - basePm) / LINE_PM25, (mqRise(gas, baseGas) - 1) / (LINE_GAS - 1)), (mqRise(air, baseAir) - 1) / (LINE_AIR - 1));
-    if (level >= 1.0) { localDanger = true; clearSince = 0; }
-    else if (localDanger && level < 0.5) {
+    if (level * 100.0 >= dangerLine) { localDanger = true; clearSince = 0; }
+    else if (localDanger && level * 100.0 < dangerLine / 2) {
       if (!clearSince) clearSince = millis();
       if (millis() - clearSince > 120000UL) localDanger = false;
     }
@@ -140,19 +175,8 @@ void loop() {
   }
   setFan();
 
-  Serial.print(F("{\"pm1\":")); Serial.print(pm.pm1);
-  Serial.print(F(",\"pm25\":")); Serial.print(pm.pm25);
-  Serial.print(F(",\"pm10\":")); Serial.print(pm.pm10);
-  Serial.print(F(",\"gas\":")); Serial.print(gas);
-  Serial.print(F(",\"air\":")); Serial.print(air);
-  Serial.print(F(",\"temp\":")); Serial.print(isnan(t) ? -99 : t, 1);
-  Serial.print(F(",\"rh\":")); Serial.print(isnan(h) ? -1 : h, 0);
-  Serial.print(F(",\"fan\":")); Serial.print((cloudFan || localDanger || oxyDanger) ? 1 : 0);
-  Serial.print(F(",\"localDanger\":")); Serial.print(localDanger ? 1 : 0);
-  Serial.print(F(",\"oxyDanger\":")); Serial.print(oxyDanger ? 1 : 0);
-  Serial.print(F(",\"oxyLine\":")); Serial.print(oxyOn, 0);
-  Serial.print(F(",\"warm\":")); Serial.print(baseCount >= 30 ? 1 : 0);
-  Serial.println(F("}"));
+  printReading(Serial, gas, air, t, h);
+  printReading(Serial1, gas, air, t, h);
 
   lcd.clear();
   lcd.print(F("PM2.5 ")); lcd.print(pm.pm25);
