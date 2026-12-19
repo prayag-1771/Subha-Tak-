@@ -33,8 +33,8 @@ export function clockHi(ms: number): string {
   return m === 0 ? `${period} ${h12} बजे` : `${period} ${h12} बजकर ${m} मिनट`
 }
 
-const HEATER_HI: Record<Heater, string> = { 'gas-heater': 'गैस हीटर', angithi: 'अंगीठी', off: 'हीटर' }
-const HEATER_EN: Record<Heater, string> = { 'gas-heater': 'gas heater', angithi: 'angithi', off: 'heater' }
+export const HEATER_HI: Record<Heater, string> = { 'gas-heater': 'गैस हीटर', angithi: 'अंगीठी', off: 'हीटर' }
+export const HEATER_EN: Record<Heater, string> = { 'gas-heater': 'gas heater', angithi: 'angithi', off: 'heater' }
 
 export interface Message {
   hi: string
