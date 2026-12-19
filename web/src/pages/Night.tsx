@@ -136,16 +136,17 @@ function phoneOf(f: Frame): PhoneState {
 }
 
 /** The whole night: what has been measured so far, the forecast from here, and the moments that mattered. */
-function ReplayChart({ run, idx }: { run: NightRun; idx: number }) {
+function ReplayChart({ run, ghost, idx }: { run: NightRun; ghost?: NightRun; idx: number }) {
   const W = 1000
   const H = 230
-  const top = Math.max(150, run.peak * 1.08)
+  const top = Math.max(150, run.peak * 1.08, (ghost?.peak ?? 0) * 1.08)
   const x = (t: number) => ((t - run.start) / (run.end - run.start)) * W
   const y = (v: number) => H - (Math.min(v, top) / top) * (H - 10)
   const now = run.frames[Math.floor(idx)]
   const seen = run.frames.slice(0, Math.floor(idx) + 1).filter((_, i) => i % 2 === 0)
   const line = seen.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
   const area = seen.length > 1 ? `M${x(seen[0].t)},${H} L${line.replaceAll(' ', ' L')} L${x(seen[seen.length - 1].t)},${H} Z` : ''
+  const ghostLine = ghost ? ghost.frames.slice(0, Math.floor(idx) + 1).filter((_, i) => i % 3 === 0).map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ') : ''
   const f = now.f
   const fc: string[] = []
   if (f?.airChangesPerHour && f.settle !== undefined && f.status !== 'learning') {
@@ -178,6 +179,7 @@ function ReplayChart({ run, idx }: { run: NightRun; idx: number }) {
           </text>
         </g>
       ))}
+      {ghostLine && <polyline points={ghostLine} fill="none" stroke="var(--bad)" strokeWidth="1.5" strokeDasharray="2 4" opacity="0.7" />}
       <path d={area} fill="url(#night-fill)" />
       <polyline points={line} fill="none" stroke="var(--ember)" strokeWidth="2.5" strokeLinejoin="round" />
       {fc.length > 1 && <polyline points={fc.join(' ')} fill="none" stroke="var(--text)" strokeWidth="2" strokeDasharray="5 7" opacity="0.75" />}
@@ -199,7 +201,29 @@ export function NightPage() {
   const [speed, setSpeed] = useState(1)
   const scenario = SCENARIOS[pick]
   const run = useMemo(() => runNight(scenario.setup), [scenario])
+  // the same room on the same night with nobody watching: no warning, no alarm, no fan from the cloud
+  const ghost = useMemo(() => runNight({ ...scenario.setup, unwatched: true }), [scenario])
   const { idx, frame, playing, beat, toggle, seek, reset, speaker, talking } = usePlayer(run, sound, speed)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target instanceof Element ? e.target : null
+      if (el?.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === ' ') {
+        if (el?.closest('button')) return
+        e.preventDefault()
+        toggle()
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const here = Math.floor(idx)
+        const b = e.key === 'ArrowRight' ? run.beats.find((x) => x.i > here) : [...run.beats].reverse().find((x) => x.i < Math.min(here, beat?.i ?? here))
+        if (b) {
+          e.preventDefault()
+          seek(b.i)
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
   const choose = (k: number) => {
     setPick(k)
     history.replaceState(null, '', `#${SCENARIOS[k].id}`)
@@ -326,7 +350,11 @@ export function NightPage() {
                 <RotateCcw size={16} />
               </button>
             </div>
-            {!playing && idx === 0 && <p className="mt-2 text-[0.8125rem] text-faint">Press play. It stops on each moment that matters and reads every message aloud{speaker === 'none' ? '' : ' in Hindi'}.</p>}
+            {!playing && idx === 0 && (
+              <p className="mt-2 text-[0.8125rem] text-faint">
+                Press play. It stops on each moment that matters and reads every message aloud{speaker === 'none' ? '' : ' in Hindi'}. Keys: space plays and pauses, ← → jump between moments.
+              </p>
+            )}
             {speaker === 'browser' && <p className="mt-2 text-[0.8125rem] text-faint">The voice is your browser's Hindi voice; the live room uses Amazon Polly.</p>}
           </section>
 
@@ -399,7 +427,21 @@ export function NightPage() {
 
         <section className="grid gap-4 pb-4">
           <Panel label="The night so far · measured, and the forecast from here" right={<Tag>Smoke-Gas Index</Tag>}>
-            <ReplayChart run={run} idx={idx} />
+            <ReplayChart run={run} ghost={ghost} idx={idx} />
+            <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[0.875rem] text-muted">
+              <span>
+                <span className="mr-2 inline-block h-0.5 w-5 bg-ember align-middle" />
+                with Subah Tak
+              </span>
+              <span>
+                <span className="mr-2 inline-block w-5 border-t-2 border-dotted border-bad align-middle" />
+                the same room with nobody watching{ghost.crossAt ? `: crosses the line at ${clock(ghost.crossAt)} and peaks at ${Math.round(ghost.peak)}` : `: peaks at ${Math.round(ghost.peak)}`}
+              </span>
+              <span>
+                <span className="mr-2 inline-block w-5 border-t-2 border-dashed border-ink/70 align-middle" />
+                the forecast from this minute
+              </span>
+            </p>
           </Panel>
         </section>
 

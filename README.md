@@ -57,7 +57,7 @@ A closed room with a steady heater fills along one curve, `C(t) = A + B·e^(−k
                  web pages on Amplify ◄── API Gateway ◄── Lambda api        CloudWatch alarms · dashboard · Budgets
 ```
 
-One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile> --alert-email you@example.com`. Telegram: `node scripts/telegram.mjs --token <token from @BotFather>`. Remove it all: `node scripts/teardown.mjs --profile <aws-profile> --yes`.
+One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile> --alert-email you@example.com`. Telegram: `node scripts/telegram.mjs --token <token from @BotFather>`. Record the replay's Hindi lines with Polly: `node scripts/voices.mjs --profile <aws-profile>`. Remove it all: `node scripts/teardown.mjs --profile <aws-profile> --yes`.
 
 ## Layout
 
