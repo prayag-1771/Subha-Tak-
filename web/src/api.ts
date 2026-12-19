@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Forecast, Heater, Oxygen, Reading, RoomControls } from '../../core/src/index.ts'
+import type { Forecast, Heater, Oxygen, Reading, RoomControls, RoomDescription } from '../../core/src/index.ts'
 
 export interface RoomView {
   roomId: string
@@ -14,6 +14,8 @@ export interface RoomView {
   size?: number
   sleepers?: number
   described?: number
+  description?: RoomDescription
+  describedBy?: { model: string; at: number }
   learned?: { at: number; r2: number; minutes: number; source: string }
   contacts: { name: string; role: 'family' | 'neighbour' }[]
   linkCode?: string
@@ -117,6 +119,38 @@ export async function post<T>(path: string, body: unknown = {}, pin?: string): P
   const data = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error((data as { error?: string }).error ?? `${r.status}`)
   return data as T
+}
+
+/** What scripts/train-air.mjs recorded about the air model it trained and SageMaker serves (web/public/air-model.json). */
+export interface AirModelCard {
+  endpoint: string
+  model: string
+  trainedAt: number
+  algorithm: string
+  trainedOn: 'sagemaker' | 'local'
+  instance: string
+  billableSeconds?: number
+  serverless: { memoryMb: number; maxConcurrency: number }
+  features: string[]
+  validationRmse?: number
+  rows: { simulated: number; learned: number; train: number; validation: number; test: number; real: number }
+  test: Record<'model' | 'formula' | 'assumed', { medianPct: number; within30Pct: number; p90Pct: number }>
+  latencyMs: { warm: number; first: number }
+  examples: { label: string; room: RoomDescription; ach: number }[]
+}
+
+export const airModelCard = () =>
+  fetch('/air-model.json', { cache: 'no-store' })
+    .then((r) => (r.ok ? (r.json() as Promise<AirModelCard>) : undefined))
+    .catch(() => undefined)
+
+/** The air model's (SageMaker) shut-room rate for each described room, in one call; undefined when it cannot be reached. */
+export async function describeRooms(rooms: RoomDescription[]): Promise<{ ach: number[]; ms: number; model: string } | undefined> {
+  try {
+    return await post<{ ach: number[]; ms: number; model: string }>('/air', { rooms })
+  } catch {
+    return undefined
+  }
 }
 
 /** Poll an endpoint; keeps the last good value through a failed request. */

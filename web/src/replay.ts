@@ -343,11 +343,11 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
       )
       o = trackOxygen(o, { t, setup: { heater: s.heater, size: s.size, sleepers: s.sleepers }, exhaust: exhaustOf(ix), known, fast: f })
       boxLine = boxOxygenLine(o, { heater: s.heater, size: s.size, sleepers: s.sleepers }) ?? boxLine
-      const oxySoon = o.at !== undefined && o.now > O2_CUTOFF
+      const oxySoon = o.atHigh !== undefined && o.now > O2_CUTOFF
       soon = f.status === 'danger-soon' || oxySoon ? soon + 1 : 0
-      calm = (f.status === 'safe' || f.status === 'clear') && !o.at && o.settle >= O2_LOW ? calm + 1 : 0
+      calm = (f.status === 'safe' || f.status === 'clear') && !o.atHigh && o.settle >= O2_LOW ? calm + 1 : 0
       const danger = firstDanger(f.status === 'danger-soon' && (f.fit?.r2 ?? 0) >= 0.9 ? f : { status: 'safe' }, oxySoon ? o : undefined)
-      const safeFirst = f.status === 'safe' && (f.fit?.r2 ?? 0) >= 0.9 && o.source !== 'assumed' && !o.at
+      const safeFirst = f.status === 'safe' && (f.fit?.r2 ?? 0) >= 0.9 && o.source !== 'assumed' && !o.atHigh
       if (!first && (danger || safeFirst)) {
         first = true
         if (danger?.cause === 'oxygen')
@@ -683,7 +683,7 @@ export function verdictAt(fr: Frame): { status: Forecast['status']; at?: number;
   const f = fr.f
   const o = fr.o
   if (!f) return { status: 'learning' }
-  const oxySoon = o?.at !== undefined && o.now > O2_CUTOFF
+  const oxySoon = o?.atHigh !== undefined && o.now > O2_CUTOFF
   if (f.status === 'danger-now') return { status: 'danger-now', cause: 'air' }
   if (o && oxygenAlarm(o)) return { status: 'danger-now', cause: 'oxygen' }
   const d = firstDanger(f, oxySoon ? o : undefined)
@@ -719,8 +719,8 @@ export function summary(r: NightRun): string {
   if (r.warnedAt && r.safeAt)
     return r.warnedCause === 'oxygen'
       ? tr(
-          `Warned at ${clock(r.warnedAt)} that the oxygen would run low by ${clockEn(r.warnedFor!)}. ${r.actions[0]?.text ?? 'Something changed'}, and it stayed safe all night.`,
-          `${clock(r.warnedAt)} पर चेतावनी दी गई कि ${clockEn(r.warnedFor!)} तक ऑक्सीजन कम हो जाएगी। ${r.actions[0]?.text ?? 'कुछ बदला गया'}, और पूरी रात कमरा सुरक्षित रहा।`,
+          `Warned at ${clock(r.warnedAt)} that the oxygen could run low from ${clockEn(r.warnedFor!)}. ${r.actions[0]?.text ?? 'Something changed'}, and it stayed safe all night.`,
+          `${clock(r.warnedAt)} पर चेतावनी दी गई कि ${clockEn(r.warnedFor!)} से ही ऑक्सीजन कम हो सकती है। ${r.actions[0]?.text ?? 'कुछ बदला गया'}, और पूरी रात कमरा सुरक्षित रहा।`,
         )
       : tr(
           `Warned at ${clock(r.warnedAt)} that the air would turn poisonous by ${clockEn(r.warnedFor!)}. ${r.actions[0]?.text ?? 'Something changed'}, and it stayed safe all night.`,

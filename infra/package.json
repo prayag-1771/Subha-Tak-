@@ -27,5 +27,8 @@
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sagemaker-runtime": "^3.1194.0"
   }
 }

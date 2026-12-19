@@ -2,7 +2,7 @@
 // of a winter night at `speed`× and publishes each reading to AWS IoT Core on the same topic a real
 // box uses, so the simulated room goes through exactly the same rule, forecast and alert chain.
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { DEFAULT_BASELINE, DEFAULT_CONTROLS, O2_OUTSIDE, RoomSim, learnAirChanges } from '../../core/src/index.ts'
+import { DEFAULT_BASELINE, DEFAULT_CONTROLS, O2_OUTSIDE, RoomSim, learnAirChanges, nightLeak } from '../../core/src/index.ts'
 import { ddb, env, getRoom, log, patchRoom, publish, recentReadings, type Room } from './shared.ts'
 
 const FRAME_SIM_MS = 30_000
@@ -105,6 +105,8 @@ export async function handler(): Promise<void> {
   const night = room.sim!.epoch
   const sim = new RoomSim(room.sim!.levels.t, room.baseline ?? DEFAULT_BASELINE, Date.now() & 0xffff)
   sim.state = { o2: O2_OUTSIDE, ...room.sim!.levels }
+  // a described room leaks as it is built, a little differently each night with the cold and the wind
+  const leak = room.description ? nightLeak(room.description, room.sim!.night) : undefined
   const end = Date.now() + RUN_MS
   for (let i = 0; Date.now() < end; i++) {
     if (i > 0 && i % 6 === 0) {
@@ -112,7 +114,7 @@ export async function handler(): Promise<void> {
       if (!room?.sim?.running || room.sim.epoch !== night) break // paused, or reset to a new night
     }
     const s = room!.sim!
-    const reading = sim.step(FRAME_SIM_MS, s.controls)
+    const reading = sim.step(FRAME_SIM_MS, { ...s.controls, leak })
     await publish(`subahtak/${roomId}/telemetry`, reading)
     const hour = istHour(reading.t)
     if (hour >= 7 && hour < 12 && reading.t - s.nightStartedAt > 3 * 3_600_000) {

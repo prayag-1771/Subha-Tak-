@@ -89,6 +89,11 @@ export interface OxygenForecast {
   at?: number
   /** Earliest (high setting) and latest (low setting) time it could reach the cut-off; latest is undefined if the low setting never gets there. */
   window?: [number, number | undefined]
+  /**
+   * When it reaches the cut-off with the heater on high at the best-known air-change rate. The warning goes by
+   * this, as the alarm does: the box cannot see the knob, and a room turned up past its usual setting is still in danger.
+   */
+  atHigh?: number
   /** Air changes an hour used, and those needed to stay above O2_LOW on the high setting. */
   ach: number
   airNeeded: number
@@ -115,7 +120,7 @@ export function oxygenForecast(s: OxygenSetup, o: { ach: number; since: number; 
   const at = when(typical)
   const early = when(high)
   if (early === undefined) return out
-  return { ...out, at, window: [early, when(low)] }
+  return { ...out, at, atHigh: early, window: [early, when(low)] }
 }
 
 /** Where the air-change rate behind an oxygen estimate came from, most trusted first. */
@@ -279,7 +284,7 @@ export function trackOxygen(prev: Oxygen | undefined, o: { t: number; setup: Oxy
   }
   const early = when(2, Math.min(kLo, ach))
   if (early === undefined) return out
-  return { ...out, at: when(1, ach), window: [early, when(0, Math.max(kHi, ach))] }
+  return { ...out, at: when(1, ach), atHigh: when(2, ach), window: [early, when(0, Math.max(kHi, ach))] }
 }
 
 /**
@@ -328,7 +333,7 @@ export interface Danger {
 /** The first danger tonight: the sensor forecast's crossing or the oxygen cut-off, whichever comes first. */
 export function firstDanger(f: Pick<Forecast, 'status' | 'at' | 'window'>, o?: OxygenForecast): Danger | undefined {
   const air = f.status === 'danger-soon' && f.at ? { at: f.at, window: (f.window ?? [f.at, f.at]) as [number, number | undefined], cause: 'air' as const } : undefined
-  const oxy = o?.at ? { at: Math.min(o.at, o.window?.[0] ?? o.at), window: o.window ?? [o.at, o.at], cause: 'oxygen' as const } : undefined
+  const oxy = o?.atHigh ? { at: o.window?.[0] ?? o.atHigh, window: o.window ?? ([o.atHigh, o.atHigh] as [number, number | undefined]), cause: 'oxygen' as const } : undefined
   if (!air) return oxy
   if (!oxy) return air
   return oxy.at < air.at ? oxy : air

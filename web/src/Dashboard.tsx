@@ -526,10 +526,10 @@ function OxygenPanel({ n, heater, size, sleepers, className }: { n?: Now; heater
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <p className={clsx('title tnum text-[clamp(2rem,3vw,2.75rem)] leading-none', o.now < O2_LOW ? 'text-bad' : 'text-ink')}>{o.now.toFixed(1)}%</p>
             <p className="text-[0.9375rem] text-muted">
-              {o.at && w
+              {o.atHigh && w
                 ? t(
-                    `could fall to ${O2_CUTOFF}% from ${clockEn(w[0])} with the heater on high, about ${clockEn(o.at)} on its usual setting${w[1] === undefined ? ', and perhaps never on low' : `, ${clockEn(w[1])} on low`}`,
-                    `तेज़ आँच पर ${clockEn(w[0])} से ही ${O2_CUTOFF}% तक गिर सकती है, आम आँच पर लगभग ${clockEn(o.at)} तक${w[1] === undefined ? ', और धीमी आँच पर शायद कभी नहीं' : `, धीमी पर ${clockEn(w[1])} तक`}`,
+                    `could fall to ${O2_CUTOFF}% from ${clockEn(w[0])} with the heater on high, ${o.at ? `about ${clockEn(o.at)} on its usual setting` : 'perhaps not on its usual setting'}${w[1] === undefined ? ', and perhaps never on low' : `, ${clockEn(w[1])} on low`}`,
+                    `तेज़ आँच पर ${clockEn(w[0])} से ही ${O2_CUTOFF}% तक गिर सकती है, ${o.at ? `आम आँच पर लगभग ${clockEn(o.at)} तक` : 'आम आँच पर शायद नहीं'}${w[1] === undefined ? ', और धीमी आँच पर शायद कभी नहीं' : `, धीमी पर ${clockEn(w[1])} तक`}`,
                   )
                 : o.burning
                   ? t(`settles near ${o.settle.toFixed(1)}%`, `लगभग ${o.settle.toFixed(1)}% पर थमेगी`)

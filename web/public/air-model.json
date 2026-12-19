@@ -1,0 +1,129 @@
+{
+  "endpoint": "subahtak-air",
+  "model": "subahtak-air-20261219191420",
+  "trainedAt": 1797707953732,
+  "region": "us-east-1",
+  "algorithm": "XGBoost 1.7 (SageMaker built-in container), regression on the log of the rate",
+  "trainedOn": "local",
+  "instance": "this computer, xgboost 1.7.6",
+  "serverless": {
+    "memoryMb": 2048,
+    "maxConcurrency": 2
+  },
+  "features": [
+    "size",
+    "build",
+    "windows",
+    "frame",
+    "vent",
+    "doorGap",
+    "floor"
+  ],
+  "hyperparameters": {
+    "objective": "reg:squarederror",
+    "eval_metric": "rmse",
+    "num_round": "500",
+    "early_stopping_rounds": "30",
+    "max_depth": "5",
+    "eta": "0.08",
+    "subsample": "0.8",
+    "min_child_weight": "3"
+  },
+  "validationRmse": 0.3498549396907144,
+  "rows": {
+    "simulated": 20000,
+    "learned": 17640,
+    "train": 12327,
+    "validation": 2664,
+    "test": 2649,
+    "real": 0
+  },
+  "test": {
+    "model": {
+      "medianPct": 27,
+      "within30Pct": 54,
+      "p90Pct": 79
+    },
+    "formula": {
+      "medianPct": 28,
+      "within30Pct": 52,
+      "p90Pct": 84
+    },
+    "assumed": {
+      "medianPct": 80,
+      "within30Pct": 24,
+      "p90Pct": 306
+    }
+  },
+  "latencyMs": {
+    "warm": 334,
+    "first": 837
+  },
+  "examples": [
+    {
+      "label": "A new flat: brick, one tight window, nothing under the door",
+      "room": {
+        "size": 1.2,
+        "build": "pucca",
+        "windows": 1,
+        "frame": "tight",
+        "vent": "none",
+        "doorGap": false,
+        "floor": "upper"
+      },
+      "ach": 0.2
+    },
+    {
+      "label": "A town bedroom: brick, aluminium window, roshandan stuffed",
+      "room": {
+        "size": 1,
+        "build": "pucca",
+        "windows": 1,
+        "frame": "aluminium",
+        "vent": "shut",
+        "doorGap": false,
+        "floor": "ground"
+      },
+      "ach": 0.4
+    },
+    {
+      "label": "An old house: wooden windows, gap under the door",
+      "room": {
+        "size": 1.44,
+        "build": "pucca",
+        "windows": 2,
+        "frame": "wood",
+        "vent": "shut",
+        "doorGap": true,
+        "floor": "ground"
+      },
+      "ach": 0.64
+    },
+    {
+      "label": "A hill home: tin roof, wooden window",
+      "room": {
+        "size": 1,
+        "build": "tin-roof",
+        "windows": 1,
+        "frame": "wood",
+        "vent": "none",
+        "doorGap": true,
+        "floor": "ground"
+      },
+      "ach": 0.75
+    },
+    {
+      "label": "A village room: mud walls, roshandan open",
+      "room": {
+        "size": 1.2,
+        "build": "kutcha",
+        "windows": 1,
+        "frame": "wood",
+        "vent": "open",
+        "doorGap": true,
+        "floor": "ground"
+      },
+      "ach": 1.95
+    }
+  ]
+}

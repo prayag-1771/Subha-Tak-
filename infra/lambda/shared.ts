@@ -2,7 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { IoTDataPlaneClient, PublishCommand } from '@aws-sdk/client-iot-data-plane'
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge'
-import type { Baseline, Forecast, Heater, Oxygen, Reading, RoomControls } from '../../core/src/index.ts'
+import type { Baseline, Forecast, Heater, Oxygen, Reading, RoomControls, RoomDescription } from '../../core/src/index.ts'
 
 export const env = {
   rooms: process.env.ROOMS_TABLE!,
@@ -40,8 +40,11 @@ export interface Room {
   /** Floor area relative to a small 10 × 10 ft bedroom, and how many sleep here: the oxygen estimate needs both. */
   size?: number
   sleepers?: number
-  /** Air changes an hour estimated from the room's description (doors, windows, gaps), before any curve is measured. */
+  /** How the room is built, as the family described it. */
+  description?: RoomDescription
+  /** Air changes an hour the air model (SageMaker) gives that description, with the window and door shut, before any curve is measured. */
   described?: number
+  describedBy?: { model: string; at: number }
   learned?: { at: number; r2: number; minutes: number; source: string }
   contacts?: Contact[]
   /** Short code a family member sends to the Telegram bot to link this room. */

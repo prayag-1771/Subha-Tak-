@@ -294,7 +294,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
                   {tr(`Danger at ${O2_CUTOFF}%. Outside air is 20.9%. No sensor measures it: worked out from the air and the heater.`, `${O2_CUTOFF}% पर ख़तरा। बाहर की हवा में 20.9%। कोई सेंसर इसे नहीं नापता: हवा और हीटर से निकाला गया।`)}
                 </span>
               </span>
-              <span className={clsx('tnum shrink-0 text-right text-[2.25rem] leading-none font-bold', o2.floor <= O2_CUTOFF ? 'text-bad' : o2.at ? 'text-ember' : '')}>
+              <span className={clsx('tnum shrink-0 text-right text-[2.25rem] leading-none font-bold', o2.floor <= O2_CUTOFF ? 'text-bad' : o2.atHigh ? 'text-ember' : '')}>
                 {o2.now.toFixed(1)}
                 <span className="text-[0.5em]">%</span>
               </span>

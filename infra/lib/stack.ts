@@ -66,6 +66,31 @@ export class SubahTakStack extends cdk.Stack {
       autoDeleteObjects: true,
     })
 
+    // ── the air model: SageMaker learns a room's air-change rate from how it is built (scripts/train-air.mjs) ──
+    const ml = new s3.Bucket(this, 'MlData', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      lifecycleRules: [{ prefix: 'air/output/', expiration: cdk.Duration.days(30) }],
+      removalPolicy: removal,
+      autoDeleteObjects: true,
+    })
+    const sagemakerRole = new iam.Role(this, 'SageMakerRole', {
+      roleName: `subahtak-sagemaker-${region}`,
+      assumedBy: new iam.ServicePrincipal('sagemaker.amazonaws.com'),
+      description: 'Training jobs and the serverless endpoint of the Subah Tak air model',
+    })
+    ml.grantReadWrite(sagemakerRole)
+    sagemakerRole.addToPolicy(
+      new iam.PolicyStatement({
+        actions: ['logs:CreateLogGroup', 'logs:CreateLogStream', 'logs:PutLogEvents', 'logs:DescribeLogStreams'],
+        resources: [`arn:aws:logs:${region}:${account}:log-group:/aws/sagemaker/*`],
+      }),
+    )
+    sagemakerRole.addToPolicy(new iam.PolicyStatement({ actions: ['cloudwatch:PutMetricData'], resources: ['*'], conditions: { StringEquals: { 'cloudwatch:namespace': ['/aws/sagemaker/TrainingJobs', '/aws/sagemaker/Endpoints'] } } }))
+    sagemakerRole.addToPolicy(new iam.PolicyStatement({ actions: ['ecr:GetAuthorizationToken', 'ecr:BatchGetImage', 'ecr:GetDownloadUrlForLayer', 'ecr:BatchCheckLayerAvailability'], resources: ['*'] }))
+    const airEndpoint = 'subahtak-air'
+
     const bus = new events.EventBus(this, 'Bus', { eventBusName: 'subahtak' })
 
     const endpoint = new cr.AwsCustomResource(this, 'IotEndpointLookup', {
@@ -95,6 +120,7 @@ export class SubahTakStack extends cdk.Stack {
       AUDIO_BUCKET: audio.bucketName,
       EVENT_BUS: bus.eventBusName,
       IOT_ENDPOINT: iotEndpoint,
+      AIR_ENDPOINT: airEndpoint,
     }
     const fn = (name: string, opts: Partial<lambda.FunctionProps> = {}) =>
       new lambda.Function(this, name, {
@@ -110,7 +136,7 @@ export class SubahTakStack extends cdk.Stack {
         ...opts,
       })
     const ingest = fn('ingest', { timeout: cdk.Duration.seconds(20) })
-    const api = fn('api', { timeout: cdk.Duration.seconds(20) })
+    const api = fn('api', { timeout: cdk.Duration.seconds(28) }) // the air model's serverless endpoint can take a cold start
     const notify = fn('notify', { timeout: cdk.Duration.seconds(40), memorySize: 512 })
     const telegram = fn('telegram', { timeout: cdk.Duration.seconds(20) })
     const simulator = fn('simulator', { timeout: cdk.Duration.seconds(75), memorySize: 256 })
@@ -127,6 +153,8 @@ export class SubahTakStack extends cdk.Stack {
     readings.grantReadWriteData(api) // a room reset clears its readings
     incidents.grantReadWriteData(api)
     validation.grantReadData(api)
+    // a room's description goes to the air model's serverless endpoint
+    api.addToRolePolicy(new iam.PolicyStatement({ actions: ['sagemaker:InvokeEndpoint'], resources: [`arn:aws:sagemaker:${region}:${account}:endpoint/${airEndpoint}`] }))
 
     rooms.grantReadWriteData(notify)
     incidents.grantReadWriteData(notify)
@@ -290,7 +318,10 @@ export class SubahTakStack extends cdk.Stack {
         allowHeaders: ['content-type', 'x-admin-pin'],
       },
     })
-    http.addRoutes({ path: '/rooms/{proxy+}', methods: [HttpMethod.GET, HttpMethod.POST], integration: new HttpLambdaIntegration('ApiFn', api) })
+    const apiIntegration = new HttpLambdaIntegration('ApiFn', api)
+    http.addRoutes({ path: '/rooms/{proxy+}', methods: [HttpMethod.GET, HttpMethod.POST], integration: apiIntegration })
+    // the air model (SageMaker) for the planner and the 200-night test
+    http.addRoutes({ path: '/air', methods: [HttpMethod.POST], integration: apiIntegration })
     http.addRoutes({ path: '/telegram', methods: [HttpMethod.POST], integration: new HttpLambdaIntegration('TelegramFn', telegram) })
     const stage = http.defaultStage?.node.defaultChild as CfnStage
     stage.defaultRouteSettings = { throttlingBurstLimit: 40, throttlingRateLimit: 20 }
@@ -372,6 +403,9 @@ export class SubahTakStack extends cdk.Stack {
     out('AmplifyBranch', branch.branchName)
     out('IotEndpoint', iotEndpoint)
     out('AudioBucket', audio.bucketName)
+    out('MlBucket', ml.bucketName)
+    out('SageMakerRoleArn', sagemakerRole.roleArn)
+    out('RoomsTable', rooms.tableName)
     out('Region', region)
   }
 }

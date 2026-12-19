@@ -2,8 +2,9 @@
 // Reads are open; setup, calibration and experiment routes need the admin PIN kept in SSM.
 import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
-import { DEFAULT_BASELINE, DEFAULT_CONTROLS, learnAirChanges, type RoomControls } from '../../core/src/index.ts'
+import { DEFAULT_BASELINE, DEFAULT_CONTROLS, isRoomDescription, learnAirChanges, type RoomControls } from '../../core/src/index.ts'
 import { acknowledge } from './ack.ts'
+import { AIR_MODEL, describeAir } from './air.ts'
 import { clearReadings, ddb, env, getRoom, json, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
 import { param } from './voice.ts'
 import { nextNight, tenPmIst } from './simulator.ts'
@@ -48,6 +49,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
   const method = event.requestContext.http.method
   const parts = event.rawPath.split('/').filter(Boolean) // rooms/{id}/...
   if (method === 'OPTIONS') return json(204, {})
+  if (parts[0] === 'air' && method === 'POST') return air(event)
   if (parts[0] !== 'rooms' || !parts[1] || !/^[a-z0-9-]{1,32}$/.test(parts[1])) return json(404, { error: 'not found' })
   const roomId = parts[1]
   const action = parts.slice(2).join('/')
@@ -154,6 +156,15 @@ export async function handler(event: APIGatewayProxyEventV2) {
     await patchRoom(roomId, { baseline: undefined, calibration: [] })
     return json(200, { calibrating: true })
   }
+  if (action === 'describe') {
+    // how the room is built: the air model turns it into a rate the oxygen estimate can use before the curve says enough
+    if (!isRoomDescription(body.description)) return json(400, { error: 'describe the room: size, build, windows, frame, vent, doorGap, floor' })
+    const t0 = Date.now()
+    const [ach] = (await describeAir([body.description])) ?? []
+    if (ach === undefined) return json(503, { error: 'the air model is not deployed (scripts/train-air.mjs)' })
+    await patchRoom(roomId, { description: body.description, described: ach, describedBy: { model: AIR_MODEL, at: Date.now() } })
+    return json(200, { described: ach, model: AIR_MODEL, ms: Date.now() - t0 })
+  }
   if (action === 'learn') {
     const from = Number(body.from)
     const to = Number(body.to ?? room.state?.t ?? Date.now())
@@ -204,4 +215,16 @@ export async function handler(event: APIGatewayProxyEventV2) {
     return json(200, { stopped: true })
   }
   return json(404, { error: 'not found' })
+}
+
+/** POST /air {rooms: [description, …]}: the air model's rate for each, for the planner and the 200-night test. Open, like the reads. */
+async function air(event: APIGatewayProxyEventV2) {
+  const raw = event.body ? (event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString() : event.body) : ''
+  if (raw.length > 200_000) return json(413, { error: 'too many rooms' })
+  const rooms = (JSON.parse(raw || '{}') as { rooms?: unknown[] }).rooms
+  if (!Array.isArray(rooms) || !rooms.length || rooms.length > 250 || !rooms.every(isRoomDescription)) return json(400, { error: 'send {rooms: [...]}, 1 to 250 room descriptions' })
+  const t0 = Date.now()
+  const ach = await describeAir(rooms)
+  if (!ach) return json(503, { error: 'the air model is not deployed (scripts/train-air.mjs)' })
+  return json(200, { ach, model: AIR_MODEL, ms: Date.now() - t0 })
 }

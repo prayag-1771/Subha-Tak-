@@ -54,7 +54,7 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   // Oxygen: no sensor in the kit measures it, but it follows from the heater, the room and how fast the air
   // changes, which the shape of tonight's curve gives away whatever the sensors' calibration.
   const o = trackOxygen(room.state?.oxygen, { t: reading.t, setup: oxygenSetup(room), exhaust: exhaustOf(ix), known: room.knownAirChanges, described: room.described, fast: f })
-  const oxySoon = o.at !== undefined && o.now > O2_CUTOFF
+  const oxySoon = o.atHigh !== undefined && o.now > O2_CUTOFF
   const oxyNow = oxygenAlarm(o)
 
   // ── the room's story for tonight ──
@@ -91,7 +91,7 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   // comes first sets the time); "safe" needs both: the air settling under its line and the oxygen
   // settling above the low mark.
   const soon = f.status === 'danger-soon' || oxySoon
-  const calm = (f.status === 'safe' || f.status === 'clear') && !o.at && o.settle >= O2_LOW
+  const calm = (f.status === 'safe' || f.status === 'clear') && !o.atHigh && o.settle >= O2_LOW
   ep.soonStreak = soon ? (ep.soonStreak ?? 0) + 1 : 0
   ep.soonSince = soon ? (ep.soonSince ?? reading.t) : undefined
   ep.calmStreak = calm ? (ep.calmStreak ?? 0) + 1 : 0
@@ -102,7 +102,7 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   const first = firstDanger(airSoon ? f : { status: 'safe' }, oxySoon ? o : undefined)
   const steadyDanger = ep.soonStreak >= 4 && held(ep.soonSince, 2) && first !== undefined
   if (steadyDanger && (!ep.warnedAt || ep.safeAt) && !ep.incidentId) {
-    const oxygen = { now: o.now, settle: o.settle, at: o.at, window: o.window, source: o.source }
+    const oxygen = { now: o.now, settle: o.settle, at: o.at, atHigh: o.atHigh, window: o.window, source: o.source }
     await emit('BedtimeWarning', { ...who, at: first.at, window: first.window, cause: first.cause, airChangesPerHour: f.airChangesPerHour, r2: f.fit?.r2, oxygen })
     ep.warnedAt = reading.t
     ep.warnedFor = first.at

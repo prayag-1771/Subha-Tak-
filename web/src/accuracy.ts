@@ -3,7 +3,28 @@
 // night, a door opened for a while, an LPG cylinder running low. Each night locks the first bedtime warning
 // exactly as the ingest Lambda would give it (four agreeing forecasts, r² ≥ 0.9), then lets the night run
 // with nobody acting and records when the air really crossed the line.
-import { DEFAULT_BASELINE, HEATER_KW, O2_CUTOFF, RoomSim, exhaustOf, oxygenAlarm, airChanges, forecast, rng, safeAfterWarning, smokeGasIndex, trackOxygen, type Heater, type Oxygen, type RoomControls } from '../../core/src/index.ts'
+import {
+  DEFAULT_BASELINE,
+  HEATER_KW,
+  O2_CUTOFF,
+  O2_LOW,
+  RoomSim,
+  exhaustOf,
+  oxygenAlarm,
+  airChanges,
+  forecast,
+  randomNight,
+  randomRoom,
+  rng,
+  safeAfterWarning,
+  shutAirChanges,
+  smokeGasIndex,
+  trackOxygen,
+  type Heater,
+  type Oxygen,
+  type RoomControls,
+  type RoomDescription,
+} from '../../core/src/index.ts'
 import { t as tr } from './lang.ts'
 
 const MIN = 60_000
@@ -16,6 +37,13 @@ export interface Trial {
   n: number
   heater: Exclude<Heater, 'off'>
   size: number
+  /** How the room is built, and how fast it really changed its air shut that night (the forecast is never told). */
+  room: RoomDescription
+  leak: number
+  /** The air model's rate for the room's description (SageMaker), told to the oxygen estimate on a first night. */
+  described?: number
+  /** The same first night without the description: when the oxygen warning came and the time it named. */
+  bare?: { o2WarnedAt?: number; o2ForecastAt?: number; o2AlarmAt?: number }
   window: RoomControls['window']
   door: RoomControls['door']
   sleepers: number
@@ -44,6 +72,8 @@ export interface Trial {
    * the time the warning named (the earliest, with the heater on high), the typical setting's time, and the window.
    */
   o2At?: number
+  /** The true lowest oxygen of the night, %. */
+  o2Min?: number
   o2WarnedAt?: number
   o2ForecastAt?: number
   o2TypicalAt?: number
@@ -64,16 +94,27 @@ const median = (xs: number[]) => {
 
 const pick = <T>(r: () => number, xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
 
-export function trial(n: number, seed: number): Trial {
+/** The room a night is played in, drawn on its own so a page can ask the air model about all of them first. */
+export function trialRoom(n: number, seed: number): { room: RoomDescription; leak: number } {
+  const r = rng(seed * 104_723 + n * 7_919 + 3)
+  const room = randomRoom(r)
+  const { weather, build } = randomNight(r)
+  return { room, leak: shutAirChanges(room, weather, build) }
+}
+
+export function trial(n: number, seed: number, described?: number): Trial {
   const r = rng(seed * 7919 + n * 104_729 + 1)
   const heater = pick(r, ['gas-heater', 'angithi'] as const)
-  const size = pick(r, [1, 1.2, 1.44, 1.8, 2.24])
+  const { room, leak } = trialRoom(n, seed)
+  const size = room.size
   const window = r() < 0.75 ? 'closed' : 'crack'
   const door = r() < 0.75 ? 'closed' : 'ajar'
   const sleepers = 1 + Math.floor(r() * 5)
   const hours = r() < 0.25 ? 2 + Math.floor(r() * 3) : null
   const learned = r() < 0.5
-  const c0: RoomControls = { heater, window, door, fan: false, sleepers, size }
+  const c0: RoomControls = { heater, window, door, fan: false, sleepers, size, leak }
+  // a learned room's own rate beats any description; the description is for the first night
+  const told = learned ? undefined : described
   const kOff = learned ? 0.8 + r() * 0.45 : undefined
   const known = kOff ? airChanges(c0) * kOff : undefined
 
@@ -97,7 +138,7 @@ export function trial(n: number, seed: number): Trial {
   let soon = 0
   let calm = 0
   let safe = false // told "safe after all" since the last warning
-  const out: Trial = { n, heater, size, window, door, sleepers, hours, learned, kOff, disturbances, outcome: 'quiet', kw }
+  const out: Trial = { n, heater, size, room, leak, described: told, window, door, sleepers, hours, learned, kOff, disturbances, outcome: 'quiet', kw }
   for (let m = 1; m <= NIGHT; m++) {
     const t = T0 + m * MIN
     const c: RoomControls = {
@@ -110,16 +151,17 @@ export function trial(n: number, seed: number): Trial {
     const v = ix.value
     pts.push({ t, v })
     // the oxygen estimate, told only what a family would: the heater's type, the room's size and who sleeps there
-    o = trackOxygen(o, { t, setup: { heater, size, sleepers }, exhaust: exhaustOf(ix), known })
+    o = trackOxygen(o, { t, setup: { heater, size, sleepers }, exhaust: exhaustOf(ix), known, described: told })
     if (o.burning) gaps.push(Math.abs(o.now - sim.state.o2))
     if (out.o2At === undefined && sim.state.o2 <= O2_CUTOFF) out.o2At = m
+    out.o2Min = Math.min(out.o2Min ?? 100, sim.state.o2)
     if (out.o2AlarmAt === undefined && oxygenAlarm(o)) [out.o2AlarmAt, out.o2TrueAtAlarm] = [m, sim.state.o2]
     if (out.o2WarnedAt === undefined) {
-      oxySoon = o.at !== undefined ? oxySoon + 1 : 0
-      if (oxySoon >= 4 && o.at && o.window) {
+      oxySoon = o.atHigh !== undefined ? oxySoon + 1 : 0
+      if (oxySoon >= 4 && o.atHigh && o.window) {
         out.o2WarnedAt = m
-        out.o2ForecastAt = (Math.min(o.at, o.window[0]) - T0) / MIN
-        out.o2TypicalAt = (o.at - T0) / MIN
+        out.o2ForecastAt = (o.window[0] - T0) / MIN
+        out.o2TypicalAt = o.at === undefined ? undefined : (o.at - T0) / MIN
         out.o2Window = [(o.window[0] - T0) / MIN, o.window[1] === undefined ? null : (o.window[1] - T0) / MIN]
       }
     }
@@ -199,8 +241,9 @@ export interface Summary {
   o2TypicalError?: number
   o2TypicalLate30: number
   o2MedianLead?: number
-  /** Warned about oxygen, but it never fell that far (the heater was on low, or went off). */
+  /** Warned about oxygen, but it never fell that far (the heater was on low, or went off), and of those, nights it still fell under 19.5%. */
   o2Extra: number
+  o2ExtraNear: number
   /** Median gap between estimated and true oxygen, percentage points. */
   o2Gap?: number
   /** The first danger of either kind: nights with one, warned before it, and how many the air warning alone would have caught. */
@@ -272,6 +315,7 @@ export function summarise(ts: Trial[]): Summary {
     o2TypicalLate30: o2Timed.filter((t) => t.o2TypicalAt! - t.o2At! > 30).length,
     o2MedianLead: median(o2Timed.map((t) => t.o2At! - t.o2WarnedAt!)),
     o2Extra: ts.filter((t) => t.o2WarnedAt !== undefined && t.o2At === undefined).length,
+    o2ExtraNear: ts.filter((t) => t.o2WarnedAt !== undefined && t.o2At === undefined && (t.o2Min ?? 100) < O2_LOW).length,
     o2Gap: median(ts.filter((t) => t.o2Gap !== undefined).map((t) => t.o2Gap!)),
     danger: danger.length,
     dangerInTime: danger.filter((t) => firstWarning(t) < firstDanger(t)).length,
@@ -289,4 +333,56 @@ export function summarise(ts: Trial[]): Summary {
     o2AlarmExtraTrue: median(extraAlarms.map((t) => t.o2TrueAtAlarm!)),
     o2AlarmExtraHighest: extraAlarms.length ? Math.max(...extraAlarms.map((t) => t.o2TrueAtAlarm!)) : undefined,
   }
+}
+
+/** First nights told the air model's rate for their description, against the very same nights played without it. */
+export interface DescribedFigures {
+  nights: number
+  /** Of those, nights the oxygen really fell to the cut-off. */
+  fell: number
+  warnedWith: number
+  warnedWithout: number
+  /** Median minutes from the warning to the real cut-off. */
+  leadWith?: number
+  leadWithout?: number
+  /** Median minutes from the heater going on to the oxygen warning. */
+  soonWith?: number
+  soonWithout?: number
+  /** Warnings whose named time came more than 5 minutes after the real one. */
+  lateWith: number
+  lateWithout: number
+  /** Oxygen warnings on nights it never fell that far. */
+  extraWith: number
+  extraWithout: number
+}
+
+export function describedFigures(ts: Trial[]): DescribedFigures {
+  const d = ts.filter((t) => t.described !== undefined && t.bare)
+  const fell = d.filter((t) => t.o2At !== undefined)
+  const w = fell.filter((t) => t.o2WarnedAt !== undefined && t.o2WarnedAt < t.o2At!)
+  const wo = fell.filter((t) => t.bare!.o2WarnedAt !== undefined && t.bare!.o2WarnedAt < t.o2At!)
+  return {
+    nights: d.length,
+    fell: fell.length,
+    warnedWith: w.length,
+    warnedWithout: wo.length,
+    leadWith: median(w.map((t) => t.o2At! - t.o2WarnedAt!)),
+    leadWithout: median(wo.map((t) => t.o2At! - t.bare!.o2WarnedAt!)),
+    soonWith: median(w.map((t) => t.o2WarnedAt!)),
+    soonWithout: median(wo.map((t) => t.bare!.o2WarnedAt!)),
+    lateWith: w.filter((t) => t.o2ForecastAt! - t.o2At! > 5).length,
+    lateWithout: wo.filter((t) => t.bare!.o2ForecastAt! - t.o2At! > 5).length,
+    extraWith: d.filter((t) => t.o2At === undefined && t.o2WarnedAt !== undefined).length,
+    extraWithout: d.filter((t) => t.o2At === undefined && t.bare!.o2WarnedAt !== undefined).length,
+  }
+}
+
+/** A first night played with and without the air model's rate, the way the Accuracy page runs it. */
+export function trialWithDescription(n: number, seed: number, described?: number): Trial {
+  const t = trial(n, seed, described)
+  if (described !== undefined && !t.learned) {
+    const b = trial(n, seed)
+    t.bare = { o2WarnedAt: b.o2WarnedAt, o2ForecastAt: b.o2ForecastAt, o2AlarmAt: b.o2AlarmAt }
+  }
+  return t
 }

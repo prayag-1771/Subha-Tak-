@@ -26,7 +26,7 @@ export interface Now {
   window?: [number, number | undefined]
   cause?: 'air' | 'oxygen'
   /** Estimated oxygen, %: where it is, where it settles, and where the air-change rate behind it came from. */
-  o2?: { now: number; floor: number; settle: number; at?: number; window?: [number, number | undefined]; ach: number; source: AirSource; airNeeded: number; burning: boolean }
+  o2?: { now: number; floor: number; settle: number; at?: number; atHigh?: number; window?: [number, number | undefined]; ach: number; source: AirSource; airNeeded: number; burning: boolean }
   settle?: number
   minutes?: number
   heater: 'gas-heater' | 'angithi' | 'off'
@@ -51,7 +51,7 @@ export function verdictOf(status: Forecast['status'], at?: number, cause?: 'air'
 
 /** The same rule as the cloud: whichever danger comes first, the air reaching its line or the oxygen its cut-off. */
 export function combine(f: Pick<Forecast, 'status' | 'at' | 'window'>, o?: Omit<Oxygen, 'trace'>): { status: Forecast['status']; at?: number; window?: [number, number | undefined]; cause?: 'air' | 'oxygen' } {
-  const oxySoon = o?.at !== undefined && o.now > O2_CUTOFF
+  const oxySoon = o?.atHigh !== undefined && o.now > O2_CUTOFF
   const oxyNow = !!o && oxygenAlarm(o)
   const first = firstDanger(f, oxySoon ? o : undefined)
   const status: Forecast['status'] = f.status === 'danger-now' || oxyNow ? 'danger-now' : first ? 'danger-soon' : f.status
@@ -75,7 +75,7 @@ export function readRoom(room?: RoomView): Now | undefined {
     at,
     window,
     cause,
-    o2: o && { now: o.now, floor: oxygenFloor(o), settle: o.settle, at: o.at, window: o.window, ach: o.ach, source: o.source, airNeeded: o.airNeeded, burning: o.burning },
+    o2: o && { now: o.now, floor: oxygenFloor(o), settle: o.settle, at: o.at, atHigh: o.atHigh, window: o.window, ach: o.ach, source: o.source, airNeeded: o.airNeeded, burning: o.burning },
     settle: f.settle,
     minutes: at ? Math.max(0, Math.round((at - s.t) / 60_000)) : undefined,
     heater: c?.heater ?? room.heater,

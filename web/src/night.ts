@@ -99,7 +99,7 @@ export function simulate(p: Plan): Night {
     { line, knownAirChanges: ach },
   )
   const toldO2 = oxygenForecast({ heater: p.heater, size: SIZE[p.size].f, sleepers: p.sleepers }, { ach, since: start, now: bedtime })
-  const first = firstDanger(told, toldO2.at && toldO2.now > O2_CUTOFF ? toldO2 : undefined)
+  const first = firstDanger(told, toldO2.atHigh && toldO2.now > O2_CUTOFF ? toldO2 : undefined)
   const dangerAt = crossAt === undefined ? o2At : o2At === undefined ? crossAt : Math.min(crossAt, o2At)
   const cause = dangerAt === undefined ? undefined : dangerAt === o2At ? 'oxygen' : 'air'
   return { points, crossAt, o2At, o2Min, dangerAt, cause, peak: Math.max(...points.map((x) => x.v)), minutesAbove, bedtime, told, toldO2, first, line }

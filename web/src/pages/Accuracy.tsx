@@ -4,34 +4,57 @@
 import clsx from 'clsx'
 import { RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { summarise, trial, type Outcome, type Trial } from '../accuracy.ts'
-import { get, usePoll, type SensorCheck, type ValidationRun } from '../api.ts'
+import { describedFigures, summarise, trialRoom, trialWithDescription, type Outcome, type Trial } from '../accuracy.ts'
+import { airModelCard, describeRooms, get, usePoll, type AirModelCard, type SensorCheck, type ValidationRun } from '../api.ts'
 import { Foot, PageHead, Panel, Tag } from '../kit.tsx'
 import { O2_CUTOFF } from '../../../core/src/index.ts'
 import { hm } from '../live.ts'
 import { Header } from '../TopBar.tsx'
 import { isHi, t as tr } from '../lang.ts'
 import { BenchPanel } from './Family.tsx'
+import { AirModelSection } from '../AirModel.tsx'
 
 const NIGHTS = 200
 
+type AirAsk = { state: 'asking' | 'waking' } | { state: 'ok'; ms: number } | { state: 'off' }
+
 function useTrials(seed: number) {
   const [trials, setTrials] = useState<Trial[]>([])
+  const [air, setAir] = useState<AirAsk>({ state: 'asking' })
   useEffect(() => {
     let n = 0
     let id = 0
+    let live = true
     const out: Trial[] = []
     setTrials([])
-    const next = () => {
-      const until = performance.now() + 40
-      while (n < NIGHTS && performance.now() < until) out.push(trial(n++, seed))
-      setTrials([...out])
-      if (n < NIGHTS) id = window.setTimeout(next, 0)
+    setAir({ state: 'asking' })
+    // every room's description goes to the air model (SageMaker) in one call; each first night is then played with its answer and without
+    const t0 = performance.now()
+    const rooms = Array.from({ length: NIGHTS }, (_, i) => trialRoom(i, seed).room)
+    // a serverless model sleeps when nobody asks: the first call can take ten seconds or more while it wakes
+    const waking = window.setTimeout(() => live && setAir({ state: 'waking' }), 2_500)
+    const late = new Promise<undefined>((r) => window.setTimeout(() => r(undefined), 29_000))
+    void Promise.race([describeRooms(rooms), late]).then((a) => {
+      clearTimeout(waking)
+      if (!live) return
+      setAir(a ? { state: 'ok', ms: Math.round(performance.now() - t0) } : { state: 'off' })
+      const next = () => {
+        const until = performance.now() + 40
+        while (n < NIGHTS && performance.now() < until) {
+          out.push(trialWithDescription(n, seed, a?.ach[n]))
+          n++
+        }
+        setTrials([...out])
+        if (n < NIGHTS) id = window.setTimeout(next, 0)
+      }
+      id = window.setTimeout(next, 0)
+    })
+    return () => {
+      live = false
+      clearTimeout(id)
     }
-    id = window.setTimeout(next, 60)
-    return () => clearTimeout(id)
   }, [seed])
-  return trials
+  return { trials, air }
 }
 
 const outcomes = (): [Outcome | 'cleared', string, string][] => [
@@ -105,8 +128,11 @@ function Scatter({ dots, label, xLabel, yLabel }: { dots: Dot[]; label: string; 
 
 export function AccuracyPage() {
   const [seed, setSeed] = useState(2026)
-  const ts = useTrials(seed)
+  const { trials: ts, air } = useTrials(seed)
   const done = ts.length === NIGHTS
+  const desc = useMemo(() => describedFigures(ts), [ts])
+  const [card, setCard] = useState<AirModelCard>()
+  useEffect(() => void airModelCard().then(setCard), [])
   const s = useMemo(() => summarise(ts), [ts])
   const learned = useMemo(() => summarise(ts.filter((t) => t.learned)), [ts])
   const first = useMemo(() => summarise(ts.filter((t) => !t.learned)), [ts])
@@ -202,6 +228,15 @@ export function AccuracyPage() {
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
               <div className="h-full rounded-full bg-ember transition-[width]" style={{ width: `${(ts.length / NIGHTS) * 100}%` }} />
             </div>
+            <p className="mt-2 text-[0.8125rem] text-faint">
+              {air.state === 'asking'
+                ? tr(`Asking SageMaker about the ${NIGHTS} rooms…`, `SageMaker से ${NIGHTS} कमरों के बारे में पूछ रहे हैं…`)
+                : air.state === 'waking'
+                  ? tr('SageMaker is waking up: a serverless model sleeps while nobody asks, and costs nothing then…', 'SageMaker जाग रहा है: serverless मॉडल कोई न पूछे तो सोता है, और तब कोई ख़र्च नहीं…')
+                  : air.state === 'ok'
+                    ? tr(`SageMaker read all ${NIGHTS} rooms' descriptions in ${air.ms} ms`, `SageMaker ने सभी ${NIGHTS} कमरों का ब्योरा ${air.ms} ms में पढ़ा`)
+                    : tr('SageMaker could not be reached: first nights run without a description', 'SageMaker तक नहीं पहुँच पाए: पहली रातें ब्योरे के बिना चल रही हैं')}
+            </p>
             <button type="button" disabled={!done} onClick={() => setSeed(Math.floor(Math.random() * 90_000) + 10_000)} className="btn btn-line mt-4 h-10 w-full justify-center disabled:opacity-40">
               <RotateCcw size={15} /> {tr(`Test ${NIGHTS} new nights`, `${NIGHTS} नई रातें जाँचिए`)}
             </button>
@@ -266,6 +301,8 @@ export function AccuracyPage() {
             </Panel>
           </div>
         </section>
+
+        <AirModelSection d={desc} card={card} asked={air.state === 'ok'} extra={s.o2Extra} near={s.o2ExtraNear} />
 
         <p className="mono pt-2 text-faint">{tr('The air · the Smoke-Gas Index against its line', 'हवा · स्मोक-गैस इंडेक्स बनाम उसकी रेखा')}</p>
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">

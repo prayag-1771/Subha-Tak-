@@ -1,6 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DEFAULT_BASELINE, DEFAULT_CONTROLS, O2_CUTOFF, boxOxygenLine, exhaustOf, RoomSim, airChanges, firstDanger, forecast, hoursToOxygen, oxygenAfter, oxygenForecast, smokeGasIndex, trackOxygen, type Oxygen } from '../src/index.ts'
+import {
+  DEFAULT_BASELINE,
+  DEFAULT_CONTROLS,
+  HEATER_KW,
+  O2_CUTOFF,
+  O2_OUTSIDE,
+  oxygenShortfall,
+  boxOxygenLine,
+  exhaustOf,
+  RoomSim,
+  airChanges,
+  firstDanger,
+  forecast,
+  hoursToOxygen,
+  oxygenAfter,
+  oxygenForecast,
+  smokeGasIndex,
+  trackOxygen,
+  type Oxygen,
+} from '../src/index.ts'
 
 const HOUR = 3_600_000
 const MIN = 60_000
@@ -141,4 +160,25 @@ test('offline, the box running its fan at the oxygen line the cloud handed it ke
   assert.ok(kept.line, 'the cloud worked out a line within 15 minutes')
   assert.ok(without.low < O2_CUTOFF, `without the line the room falls to ${without.low.toFixed(2)}%`)
   assert.ok(kept.low > O2_CUTOFF, `with it the lowest is ${kept.low.toFixed(2)}%`)
+})
+
+test('a room that only reaches the cut-off with the heater turned up is still warned, as the alarm would be', () => {
+  const s = { heater: 'angithi' as const, size: 1, sleepers: 2 }
+  const [, typical, high] = HEATER_KW.angithi
+  // an air-change rate where the usual setting settles above 18% but the high setting does not
+  let lo = 0.1
+  let hi = 5
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2
+    if (oxygenShortfall(s, mid, typical) > O2_OUTSIDE - O2_CUTOFF) lo = mid
+    else hi = mid
+  }
+  const ach = hi * 1.1
+  assert.ok(oxygenShortfall(s, ach, typical) < O2_OUTSIDE - O2_CUTOFF && oxygenShortfall(s, ach, high) > O2_OUTSIDE - O2_CUTOFF)
+  const o = oxygenForecast(s, { ach, since: 0, now: 0 })
+  assert.equal(o.at, undefined, 'the usual setting never gets there')
+  assert.ok(o.atHigh !== undefined, 'the high setting does')
+  const d = firstDanger({ status: 'safe' }, o)
+  assert.equal(d?.cause, 'oxygen')
+  assert.equal(d?.at, o.window![0])
 })

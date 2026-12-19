@@ -20,6 +20,8 @@ export interface RoomControls {
   sleepers: number
   /** Floor area relative to a small 10 × 10 ft bedroom (1). A bigger room dilutes the same heater. */
   size?: number
+  /** How fast this room changes its air with the window and door shut (see leak.ts). Undefined: a tight room, ACH.sealed. */
+  leak?: number
 }
 
 export const DEFAULT_CONTROLS: RoomControls = { heater: 'gas-heater', window: 'closed', door: 'closed', fan: false, sleepers: 3 }
@@ -37,7 +39,7 @@ const SOURCE: Record<Heater, { smoke: number; gas: number; air: number; heat: nu
 export const DEFAULT_BASELINE: Baseline = { pm25: 35, gas: 180, air: 210 }
 
 export function airChanges(c: RoomControls): number {
-  let ach = ACH.sealed
+  let ach = c.leak ?? ACH.sealed
   if (c.window === 'crack') ach += ACH.crack
   if (c.window === 'open') ach += ACH.open
   if (c.door === 'ajar') ach += ACH.doorAjar
