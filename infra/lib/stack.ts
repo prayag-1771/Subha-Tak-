@@ -190,6 +190,10 @@ export class SubahTakStack extends cdk.Stack {
     )
     notify.addToRolePolicy(new iam.PolicyStatement({ actions: ['iot:Publish'], resources: [`arn:aws:iot:${region}:${account}:topic/subahtak/*/command`] }))
     simulator.addToRolePolicy(new iam.PolicyStatement({ actions: ['iot:Publish'], resources: [`arn:aws:iot:${region}:${account}:topic/subahtak/demo/telemetry`] }))
+    // a box on Wi-Fi catches up from its thing's shadow (the SubahTakBox stack); the API shows it on the box page
+    const boxThings = `arn:aws:iot:${region}:${account}:thing/subahtak-*`
+    for (const f of [ingest, notify, api]) f.addToRolePolicy(new iam.PolicyStatement({ actions: ['iot:UpdateThingShadow'], resources: [boxThings] }))
+    api.addToRolePolicy(new iam.PolicyStatement({ actions: ['iot:GetThingShadow'], resources: [boxThings] }))
 
     // ── IoT Core: one rule carries every room's readings to the forecast ──
     const rule = new iot.CfnTopicRule(this, 'TelemetryRule', {

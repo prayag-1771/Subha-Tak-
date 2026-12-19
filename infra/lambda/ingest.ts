@@ -4,7 +4,7 @@
 // or the air crossed the danger line. It also keeps the box's own oxygen line up to date.
 import { PutCommand } from '@aws-sdk/lib-dynamodb'
 import { O2_CUTOFF, O2_LOW, baselineFrom, boxOxygenLine, exhaustOf, firstDanger, forecast, oxygenAlarm, oxygenClear, safeAfterWarning, smokeGasIndex, trackOxygen, type Reading } from '../../core/src/index.ts'
-import { dangerLine, ddb, emit, env, getRoom, log, newLinkCode, oxygenSetup, patchRoom, publish, putRoom, recentReadings, type Room } from './shared.ts'
+import { dangerLine, ddb, desire, emit, env, getRoom, log, newLinkCode, oxygenSetup, patchRoom, publish, putRoom, recentReadings, type Room } from './shared.ts'
 
 const MIN = 60_000
 const num = (x: unknown, fallback = 0) => (Number.isFinite(Number(x)) ? Number(x) : fallback)
@@ -182,6 +182,7 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   if (line_ && (!boxLine || Math.abs(line_.on - boxLine.on) > 0.1 * boxLine.on || reading.t - boxLine.sentAt > 30 * MIN || reading.t < boxLine.sentAt)) {
     boxLine = { ...line_, sentAt: reading.t }
     await publish(`subahtak/${roomId}/command`, { type: 'oxygen-line', on: line_.on, off: line_.off })
+    await desire(room, { oxygen: line_ }) // and in the box's shadow, for a box that is offline right now
     log('box-oxygen-line', { roomId, ...line_ })
   }
 

@@ -3,8 +3,8 @@
 // The flows decide the order and the waiting; this file only carries out each step.
 import { SFNClient, SendTaskSuccessCommand } from '@aws-sdk/client-sfn'
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { clockHi, messages, type Message } from '../../core/src/index.ts'
-import { ddb, env, getRoom, log, patchRoom, publish, type Contact, type Room } from './shared.ts'
+import { SCREEN_LINES, clockHi, messages, type Message } from '../../core/src/index.ts'
+import { ddb, desire, env, getRoom, log, patchRoom, publish, type Contact, type Room } from './shared.ts'
 import { friendly, speak } from './voice.ts'
 import { alert, tg } from './telegram-api.ts'
 
@@ -44,12 +44,14 @@ async function toRoom(room: Room, kind: string, msg: Message, opts: { alarm: boo
   const lastMessage = { id, kind, hi: text, en: msg.en, audioUrl, at: Date.now(), alarm: opts.alarm, by: opts.by }
   await patchRoom(room.roomId, { lastMessage })
   await publish(`subahtak/${room.roomId}/command`, { type: 'say', ...lastMessage })
+  if (SCREEN_LINES[kind]) await desire(room, { screen: SCREEN_LINES[kind] })
   return audioUrl
 }
 
 async function setFan(room: Room, on: boolean) {
   if (!room.hasFan) return false
   await publish(`subahtak/${room.roomId}/command`, { type: 'fan', on })
+  await desire(room, { fan: on })
   if (room.kind === 'sim') {
     await ddb
       .send(
