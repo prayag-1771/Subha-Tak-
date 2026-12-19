@@ -1,6 +1,7 @@
 import { shutAirChanges, TYPICAL_NIGHT, type RoomDescription, type Weather } from './leak.ts'
 import { ACH, type Heater } from './room.ts'
-import { HEATER_KW, O2_CUTOFF, O2_LOW, hoursToOxygen, oxygenAfter, type OxygenSetup } from './oxygen.ts'
+import { HEATER_KW, O2_CUTOFF, O2_LOW, firstDanger, hoursToOxygen, oxygenAfter, oxygenAlarm, type Oxygen, type OxygenForecast, type OxygenSetup } from './oxygen.ts'
+import type { Forecast } from './types.ts'
 
 /**
  * A cold night for a health worker: which areas face the coldest night, and in each, which registered rooms could
@@ -272,6 +273,55 @@ export function wardReport(areas: Area[], weather: Record<string, NightWeather |
     .filter((a) => weather[a.id]?.hours.length)
     .map((a) => areaReport(a, weather[a.id]!, n))
     .sort((a, b) => (a.min?.temp ?? Infinity) - (b.min?.temp ?? Infinity) || b.counts.likely - a.counts.likely)
+}
+
+/** What the health worker's page shows: the same from the cloud for a signed-in worker, or from the sample in the browser. */
+export interface WardData {
+  night: Night
+  generatedAt: number
+  /** The signed-in worker; absent in the sample view. */
+  worker?: string
+  /** The air model asked about the described rooms (SageMaker), or the leak formula when it could not be reached. */
+  air: { model?: string; described: number; rooms: number }
+  /** Whether one sample room is linked to the site's live demo room. */
+  demo?: { linked: boolean; online: boolean }
+  areas: AreaReport[]
+}
+
+/** A live room as the site's API shows it: enough of its state to read a box's report from. */
+export interface LiveRoom {
+  heater?: Heater
+  sensitive?: boolean
+  knownAirChanges?: number
+  state?: { t: number; updatedAt: number; forecast: Pick<Forecast, 'status' | 'at' | 'window'>; oxygen?: Pick<Oxygen, 'atHigh' | 'window' | 'ach' | 'short' | 'source'> }
+  /** A simulated room runs its own night, faster than real time, from 10 PM on its own clock. */
+  sim?: { nightStartedAt: number; controls?: { sleepers?: number; size?: number } }
+}
+
+/** A box counts as online while its last reading is this fresh. */
+export const BOX_FRESH_MS = 5 * 60_000
+
+/**
+ * A live room's state as tonight's box report. A simulated room's night runs on its own clock from its own 10 PM, so its
+ * times are laid on tonight's from bedtime; a real box's times are tonight's already.
+ */
+export function boxReportOf(room: LiveRoom, n: Night, now: number): BoxReport {
+  const s = room.state
+  if (!s || now - s.updatedAt > BOX_FRESH_MS) return { online: false, updatedAt: s?.updatedAt }
+  const o = s.oxygen
+  // firstDanger reads only the oxygen's times
+  const oxy: OxygenForecast | undefined = o?.atHigh !== undefined ? { now: 0, settle: 0, airNeeded: 0, ach: o.ach, atHigh: o.atHigh, window: o.window } : undefined
+  const first = firstDanger(s.forecast, oxy)
+  const onTonight = (t: number) => (room.sim ? n.bedtime + (t - room.sim.nightStartedAt) : t)
+  const learnt = o && (o.source === 'fit' || o.source === 'learned') ? o.ach : room.knownAirChanges
+  return {
+    online: true,
+    updatedAt: s.updatedAt,
+    ach: learnt,
+    dangerNow: s.forecast.status === 'danger-now' || Boolean(o?.short && oxygenAlarm({ short: o.short, source: o.source })),
+    dangerAt: first ? onTonight(first.at) : undefined,
+    safe: !first && (s.forecast.status === 'safe' || s.forecast.status === 'clear'),
+  }
 }
 
 // ── Open-Meteo: the forecast for a few points, free and with no key. Only the areas' coordinates are sent. ──

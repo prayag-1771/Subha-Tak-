@@ -10,6 +10,8 @@ import {
   SAMPLE_AREAS,
   TYPICAL_NIGHT,
   areaReport,
+  boxReportOf,
+  BOX_FRESH_MS,
   coldLevel,
   heatersOn,
   hoursToOxygen,
@@ -234,4 +236,30 @@ test('the saved night is laid on the asked night, 6 PM to 8 AM', () => {
   const report = wardReport(sampleAreas(), Object.fromEntries(SAMPLE_AREAS.map((a) => [a.id, savedNight(night, a.id, 'sample')])), night)
   assert.equal(report.length, SAMPLE_AREAS.length)
   assert.ok(report.every((a, i) => i === 0 || a.min!.temp >= report[i - 1].min!.temp))
+})
+
+test("the live demo room reads as a box: online while fresh, its night's times laid on tonight's", () => {
+  const now = night.bedtime - HOUR
+  const simNight = Date.UTC(2026, 0, 1, 16, 30) // the simulated room's own 10 PM
+  const live = {
+    sim: { nightStartedAt: simNight },
+    state: {
+      t: simNight + HOUR,
+      updatedAt: now - 30_000,
+      forecast: { status: 'safe' as const },
+      oxygen: { atHigh: simNight + 3 * HOUR, window: [simNight + 3 * HOUR, undefined] as [number, number | undefined], ach: 0.4, short: [1, 1.5, 2] as [number, number, number], source: 'fit' as const },
+    },
+  }
+  const b = boxReportOf(live, night, now)
+  assert.equal(b.online, true)
+  assert.equal(b.dangerAt, night.bedtime + 3 * HOUR)
+  assert.equal(b.ach, 0.4)
+  assert.equal(b.dangerNow, false)
+  assert.equal(b.safe, false)
+  // the oxygen could be at the cut-off on high: danger now
+  assert.equal(boxReportOf({ ...live, state: { ...live.state, oxygen: { ...live.state.oxygen, short: [2, 2.5, 3] } } }, night, now).dangerNow, true)
+  // calm, and the air settles under its line: safe till morning
+  assert.equal(boxReportOf({ ...live, state: { ...live.state, oxygen: undefined } }, night, now).safe, true)
+  assert.equal(boxReportOf(live, night, now + BOX_FRESH_MS + 60_000).online, false)
+  assert.equal(boxReportOf({}, night, now).online, false)
 })
