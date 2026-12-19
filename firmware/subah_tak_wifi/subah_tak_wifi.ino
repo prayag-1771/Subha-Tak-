@@ -113,7 +113,7 @@ void resyncMega(JsonDocument &j, bool fan) {
   if (applied.line) applyLine(applied.line);
 }
 
-void reportState();
+void reportState(int desiredLine = 0);
 
 void onMegaLine(const char *line) {
   JsonDocument j;
@@ -160,8 +160,10 @@ void pollMega() {
 
 // ── the cloud ──
 
-void reportState() {
+// what this board holds; `desiredLine` when a job set the line, so the shadow does not pull it back
+void reportState(int desiredLine) {
   JsonDocument doc;
+  if (desiredLine) doc["state"]["desired"]["line"] = desiredLine;
   JsonObject r = doc["state"]["reported"].to<JsonObject>();
   if (applied.fan >= 0) r["fan"] = applied.fan == 1;
   if (applied.screen.length()) r["screen"] = applied.screen;
@@ -178,15 +180,27 @@ void reportState() {
   mqtt.publish(tShadowUpdate.c_str(), out);
 }
 
-// the shadow's desired state, or a delta: only the fields a box understands
-void applyState(JsonVariantConst s) {
-  if (s["fan"].is<bool>()) applyFan(s["fan"].as<bool>());
-  if (s["screen"].is<const char *>()) applyScreen(s["screen"].as<const char *>());
+// the shadow's desired state, or a delta: only the fields a box understands. False if there was nothing to apply.
+bool applyState(JsonVariantConst s) {
+  bool any = false;
+  if (s["fan"].is<bool>()) {
+    applyFan(s["fan"].as<bool>());
+    any = true;
+  }
+  if (s["screen"].is<const char *>()) {
+    applyScreen(s["screen"].as<const char *>());
+    any = true;
+  }
   if (!s["oxygen"]["on"].isNull()) {
     int on = round(s["oxygen"]["on"].as<float>());
     applyOxygen(on, s["oxygen"]["off"].isNull() ? on / 2 : (int)round(s["oxygen"]["off"].as<float>()));
+    any = true;
   }
-  if (s["line"].is<int>()) applyLine(s["line"].as<int>());
+  if (s["line"] == 80 || s["line"] == 100) {
+    applyLine(s["line"].as<int>());
+    any = true;
+  }
+  return any;
 }
 
 const char *screenFor(const char *kind) {
@@ -204,10 +218,6 @@ void runJob(const char *jobId, JsonVariantConst d) {
   JsonObject details = update["statusDetails"].to<JsonObject>();
   if (!strcmp(op, "set-line") && (d["line"] == 80 || d["line"] == 100)) {
     applyLine(d["line"].as<int>());
-    // the job becomes the box's desired line too, so the shadow does not pull it back
-    char want[64];
-    snprintf(want, sizeof(want), "{\"state\":{\"desired\":{\"line\":%d}}}", applied.line);
-    mqtt.publish(tShadowUpdate.c_str(), want);
     update["status"] = "SUCCEEDED";
     details["line"] = String(applied.line);
   } else if (!strcmp(op, "set-interval") && d["seconds"].as<int>() >= (int)INTERVAL_MIN && d["seconds"].as<int>() <= (int)INTERVAL_MAX) {
@@ -219,7 +229,8 @@ void runJob(const char *jobId, JsonVariantConst d) {
   char out[256];
   serializeJson(update, out, sizeof(out));
   mqtt.publish((tJobs + "/" + jobId + "/update").c_str(), out);
-  reportState();
+  // a line set by a job becomes the box's desired line too
+  reportState(!strcmp(op, "set-line") && update["status"] == "SUCCEEDED" ? applied.line : 0);
 }
 
 void onMessage(char *topic, byte *payload, unsigned int len) {
@@ -253,8 +264,7 @@ void onMessage(char *topic, byte *payload, unsigned int len) {
     reportState();
   } else if (t == tShadowDelta) {
     LOG("shadow delta\n");
-    applyState(doc["state"]);
-    reportState();
+    if (applyState(doc["state"])) reportState(); // nothing it understands: no report, so no loop
   } else if (t == tShadowGetAccepted) {
     // back online: take everything the cloud wants now, and the interval this box last reported
     unsigned int was = doc["state"]["reported"]["interval"] | 0;
