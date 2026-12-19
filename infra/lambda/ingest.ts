@@ -76,6 +76,12 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
       calmSince: undefined,
     })
   }
+  // The box keeps its own lines (the air at 100, and the oxygen line handed to it) and switches the fan on by itself,
+  // online or not. When its flags rise, the room has reached its danger level: the fan is the first answer and people
+  // the second, so the alert chain starts even if the cloud's own estimate has not got there yet.
+  const boxSays = Boolean(event.localDanger) || Boolean(event.oxyDanger)
+  const boxRose = boxSays && !ep.boxDanger
+  ep.boxDanger = boxSays
   if (ix.value < 5) ep.cleanSince ??= reading.t
   else delete ep.cleanSince
   if (ep.cleanSince && reading.t - ep.cleanSince > 10 * MIN && !ep.incidentId) {
@@ -116,18 +122,19 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
     await emit('ForecastSafe', { ...who, settle: f.settle, oxygenSettle: o.settle })
     ep.safeAt = reading.t
   }
-  if ((f.status === 'danger-now' || oxyNow) && !ep.incidentId) {
-    const cause = f.status === 'danger-now' ? 'air' : 'oxygen'
+  if ((f.status === 'danger-now' || oxyNow || boxRose) && !ep.incidentId) {
+    const cause = f.status === 'danger-now' ? 'air' : oxyNow || event.oxyDanger ? 'oxygen' : 'air'
+    const byBox = f.status !== 'danger-now' && !oxyNow
     const incidentId = new Date(reading.t).toISOString()
     await ddb.send(
       new PutCommand({
         TableName: env.incidents,
-        Item: { roomId, incidentId, status: 'open', startedAt: reading.t, openedAt: Date.now(), index: ix.value, cause, oxygen: Math.round(o.now * 10) / 10, steps: [] },
+        Item: { roomId, incidentId, status: 'open', startedAt: reading.t, openedAt: Date.now(), index: ix.value, cause, byBox, oxygen: Math.round(o.now * 10) / 10, steps: [] },
       }),
     )
-    await emit('AirDangerous', { ...who, incidentId, index: ix.value, hasFan: room.hasFan, cause, oxygen: o.now })
+    await emit('AirDangerous', { ...who, incidentId, index: ix.value, hasFan: room.hasFan, cause, byBox, oxygen: o.now })
     ep.incidentId = incidentId
-    log('air-dangerous', { roomId, incidentId, index: ix.value, cause, oxygen: o.now })
+    log('air-dangerous', { roomId, incidentId, index: ix.value, cause, byBox, oxygen: o.now })
   }
   if (ep.incidentId) {
     // cleared only when the air is back under half the line and the oxygen back above the low mark

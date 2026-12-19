@@ -8,11 +8,12 @@ import { Link2, Minus, Pause, Play, Plus, RotateCcw, Volume2 } from 'lucide-reac
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
-import { O2_CUTOFF, O2_LOW, clockEn, clockHi, messages } from '../../../core/src/index.ts'
+import { O2_CUTOFF, O2_LOW, clockEn, clockHi, isRoomDescription, messages, shutAirChanges, type RoomDescription } from '../../../core/src/index.ts'
+import { describeRooms } from '../api.ts'
 import { Gauge } from '../Gauge.tsx'
 import { Foot, PageHead, Panel, Stat, Tag } from '../kit.tsx'
 import { hm as minutes } from '../live.ts'
-import { DEFAULT, FIXES, MIN, SIZE, simulate, type Night, type Plan } from '../night.ts'
+import { BUILT_START, DEFAULT, FIXES, MIN, SIZE, describeRoom, simulate, type Built, type Night, type Plan } from '../night.ts'
 import { say } from '../speech.ts'
 import { isHi, t } from '../lang.ts'
 import { Header } from '../TopBar.tsx'
@@ -190,7 +191,15 @@ const KEYS: [keyof Plan, string][] = [
   ['on', 'o'],
   ['hours', 'b'],
   ['sensitive', 'v'],
+  ['built', 'r'],
 ]
+// how the room is built, in the link as build.windows.frame.vent.gap.floor
+const builtOf = (b: Built | null) => (b ? [b.build, b.windows, b.frame, b.vent, b.doorGap ? 1 : 0, b.floor].join('.') : 'no')
+function readBuilt(x: string | null): Built | null {
+  const [build, windows, frame, vent, gap, floor] = (x ?? '').split('.')
+  const b = { build, windows: Number(windows), frame, vent, doorGap: gap === '1', floor }
+  return isRoomDescription({ ...b, size: 1 }) ? (b as Built) : null
+}
 function readPlan(): Plan {
   const q = new URLSearchParams(window.location.hash.slice(1))
   const p = { ...DEFAULT }
@@ -206,12 +215,157 @@ function readPlan(): Plan {
   pick('sleepers', Number(q.get('p')), (x) => Number(x) >= 1 && Number(x) <= 6)
   pick('on', Number(q.get('o')), (x) => [20, 21, 22].includes(Number(x)))
   if (q.has('b')) p.hours = q.get('b') === 'all' ? null : [1, 2].includes(Number(q.get('b'))) ? Number(q.get('b')) : null
+  p.built = readBuilt(q.get('r'))
   return p
 }
 function linkOf(p: Plan): string {
   const q = new URLSearchParams()
-  for (const [k, short] of KEYS) q.set(short, k === 'fan' || k === 'sensitive' ? (p[k] ? '1' : '0') : k === 'hours' ? (p.hours === null ? 'all' : String(p.hours)) : String(p[k]))
+  for (const [k, short] of KEYS) q.set(short, k === 'fan' || k === 'sensitive' ? (p[k] ? '1' : '0') : k === 'hours' ? (p.hours === null ? 'all' : String(p.hours)) : k === 'built' ? builtOf(p.built) : String(p[k]))
   return `${window.location.origin}/plan#${q.toString()}`
+}
+
+/** How the room is built: six answers a family knows without a tape measure, and SageMaker's estimate of how fast the shut room changes its air. */
+function BuiltPanel({ built, air, leak, onChange }: { built: Built | null; air: ReturnType<typeof useAir>; leak?: number; onChange: (b: Built | null) => void }) {
+  const b = built ?? BUILT_START
+  const put =
+    <K extends keyof Built>(k: K) =>
+    (v: Built[K]) =>
+      onChange({ ...b, [k]: v })
+  const status =
+    air.by === 'asking'
+      ? t(
+          'Asking SageMaker. It sleeps when nobody asks, so the first answer can take a few seconds; until then the leakage rules give this figure.',
+          'SageMaker से पूछ रहे हैं। कोई न पूछे तो यह सो जाता है, इसलिए पहला जवाब आने में कुछ सेकंड लग सकते हैं; तब तक यह आँकड़ा रिसाव के नियमों से है।',
+        )
+      : air.by === 'rules'
+        ? t('SageMaker could not be reached, so the leakage rules give this figure.', 'SageMaker तक पहुँच नहीं हो पाई, इसलिए यह आँकड़ा रिसाव के नियमों से है।')
+        : t(
+            'From the room air model on a SageMaker serverless endpoint, learned from 17,640 simulated rooms. The night above now plays at this rate.',
+            'SageMaker के serverless endpoint पर चल रहे कमरे की हवा के मॉडल से, जिसने 17,640 सिम्युलेटेड कमरों से सीखा है। ऊपर की रात अब इसी दर से चल रही है।',
+          )
+  return (
+    <Panel
+      label={t('How the room is built', 'कमरा कैसे बना है')}
+      right={
+        built ? <Tag tone={air.by === 'sagemaker' ? 'ember' : 'muted'}>{air.by === 'sagemaker' ? 'SageMaker' : air.by === 'asking' ? t('asking SageMaker…', 'SageMaker से पूछ रहे हैं…') : t('leakage rules', 'रिसाव के नियम')}</Tag> : undefined
+      }
+    >
+      <div className="grid gap-5 lg:grid-cols-12">
+        <div className="grid content-start gap-3 lg:col-span-4">
+          {built ? (
+            <>
+              <p className="flex flex-wrap items-baseline gap-x-2">
+                <span className="title tnum text-[2.5rem] leading-none text-ember">{leak?.toFixed(2)}</span>
+                <span className="text-[0.9375rem] text-muted">{t('air changes an hour, shut', 'बार हवा बदलती है हर घंटे, बंद कमरे में')}</span>
+              </p>
+              <p className="text-[0.875rem] leading-relaxed text-muted">{status}</p>
+              <button type="button" className="btn btn-line justify-self-start" onClick={() => onChange(null)}>
+                {t('Forget it, play a tight room', 'रहने दीजिए, बंद-चुस्त कमरा मानिए')}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="title text-[clamp(1.375rem,2vw,1.75rem)] leading-snug">{t('Played as a tight room: 0.25 air changes an hour.', 'अभी इसे चुस्त बंद कमरा माना है: हर घंटे 0.25 बार हवा बदलती है।')}</p>
+              <p className="text-[0.9375rem] leading-relaxed text-muted">
+                {t(
+                  'Most rooms leak more, through the window frames, a roshandan, the gap under the door. Say how yours is built and SageMaker estimates how fast it changes its air, the way a box would learn it from its first night.',
+                  'ज़्यादातर कमरों से हवा इससे ज़्यादा आती-जाती है: खिड़की के फ़्रेम से, रोशनदान से, दरवाज़े के नीचे की दरार से। बताइए आपका कमरा कैसे बना है, और SageMaker अंदाज़ा लगाएगा कि उसकी हवा कितनी तेज़ी से बदलती है, जैसे बॉक्स पहली रात में सीखता है।',
+                )}
+              </p>
+              <button type="button" className="btn btn-main justify-self-start" onClick={() => onChange(BUILT_START)}>
+                {t('Describe my room', 'मेरे कमरे का ब्योरा दीजिए')}
+              </button>
+            </>
+          )}
+        </div>
+        <div className={clsx('grid content-start gap-3 sm:grid-cols-2 lg:col-span-8 xl:grid-cols-3', !built && 'opacity-55')}>
+          <Choice
+            label={t('Walls and roof', 'दीवारें और छत')}
+            value={b.build}
+            onPick={put('build')}
+            options={[
+              ['pucca', t('Brick', 'पक्की')],
+              ['tin-roof', t('Tin roof', 'टीन की छत')],
+              ['kutcha', t('Mud', 'कच्ची')],
+            ]}
+          />
+          <Choice
+            label={t('Windows', 'खिड़कियाँ')}
+            value={b.windows}
+            onPick={put('windows')}
+            options={[
+              [0, t('None', 'कोई नहीं')],
+              [1, t('One', 'एक')],
+              [2, t('Two', 'दो')],
+            ]}
+          />
+          <Choice
+            label={t('Window frames', 'खिड़की के फ़्रेम')}
+            value={b.frame}
+            onPick={put('frame')}
+            options={[
+              ['tight', t('Sealed', 'सील वाले')],
+              ['aluminium', t('Aluminium', 'एल्युमिनियम')],
+              ['wood', t('Old wood', 'पुरानी लकड़ी')],
+            ]}
+          />
+          <Choice
+            label={t('Roshandan', 'रोशनदान')}
+            value={b.vent}
+            onPick={put('vent')}
+            options={[
+              ['none', t('None', 'नहीं है')],
+              ['shut', t('Stuffed', 'बंद किया')],
+              ['open', t('Open', 'खुला')],
+            ]}
+          />
+          <Choice
+            label={t('Gap under the door', 'दरवाज़े के नीचे दरार')}
+            value={b.doorGap}
+            onPick={put('doorGap')}
+            options={[
+              [false, t('No', 'नहीं')],
+              [true, t('Yes', 'हाँ')],
+            ]}
+          />
+          <Choice
+            label={t('Floor', 'मंज़िल')}
+            value={b.floor}
+            onPick={put('floor')}
+            options={[
+              ['ground', t('Ground', 'नीचे की')],
+              ['upper', t('Upper', 'ऊपर की')],
+            ]}
+          />
+        </div>
+      </div>
+    </Panel>
+  )
+}
+
+/**
+ * How fast the described room changes its air when shut. SageMaker answers it (POST /air); until it does, or if it
+ * cannot be reached, the leakage rules give the figure, so the page never waits on the network.
+ */
+function useAir(d?: RoomDescription): { ach?: number; by: 'none' | 'asking' | 'sagemaker' | 'rules' } {
+  const key = d ? JSON.stringify(d) : ''
+  const [got, setGot] = useState<Record<string, number>>({})
+  const have = got[key] !== undefined
+  useEffect(() => {
+    if (!d || have) return
+    let live = true
+    const wait = setTimeout(async () => {
+      const r = await describeRooms([d])
+      if (live) setGot((g) => ({ ...g, [key]: r?.ach[0] ?? NaN }))
+    }, 300)
+    return () => {
+      live = false
+      clearTimeout(wait)
+    }
+  }, [key, have])
+  if (!d) return { by: 'none' }
+  const v = got[key]
+  return v === undefined ? { ach: shutAirChanges(d), by: 'asking' } : Number.isNaN(v) ? { ach: shutAirChanges(d), by: 'rules' } : { ach: v, by: 'sagemaker' }
 }
 
 export function PlanPage() {
@@ -220,14 +374,16 @@ export function PlanPage() {
   useEffect(() => {
     history.replaceState(null, '', `#${linkOf(plan).split('#')[1]}`)
   }, [plan])
-  const night = useMemo(() => simulate(plan), [plan])
+  const air = useAir(describeRoom(plan))
+  const leak = air.ach === undefined ? undefined : Math.round(air.ach * 100) / 100
+  const night = useMemo(() => simulate(plan, leak), [plan, leak])
   const fixes = useMemo(
     () =>
       FIXES().flatMap((f) => {
         const p = f.apply(plan)
-        return p ? [{ label: f.label, plan: p, night: simulate(p) }] : []
+        return p ? [{ label: f.label, plan: p, night: simulate(p, leak) }] : []
       }),
-    [plan],
+    [plan, leak],
   )
   const [compare, setCompare] = useState(0)
   const alt = fixes[Math.min(compare, fixes.length - 1)]
@@ -451,6 +607,8 @@ export function PlanPage() {
           </Panel>
         </section>
 
+        <BuiltPanel built={plan.built} air={air} leak={leak} onChange={(built) => set({ built })} />
+
         <section className="grid gap-4 lg:grid-cols-12">
           <Panel label={t('One change at a time', 'एक बार में एक बदलाव')} className="lg:col-span-7">
             <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">
@@ -548,8 +706,8 @@ export function PlanPage() {
             </div>
             <p className="mt-auto pt-5 text-[0.8125rem] leading-relaxed text-faint">
               {t(
-                `An estimate from a simple well-mixed room model with rough heater strengths and air-change rates for a small Indian bedroom. The oxygen follows the heater's burn (about 0.2 m³ for every kWh) and the sleepers' breath against the air coming in; ${O2_CUTOFF}% is where gas codes make an unvented heater's oxygen cut-off stop the flame, and air under ${O2_LOW}% counts as oxygen-deficient. Real rooms leak differently, which is why the box learns each room's own rate from its first nights. This page is for planning; it is not an alarm.`,
-                `यह एक सीधे-सादे कमरे के मॉडल से लगाया गया अनुमान है, जिसमें छोटे भारतीय कमरे के लिए हीटर की ताक़त और हवा बदलने की दर मोटे तौर पर ली गई है। ऑक्सीजन हीटर की खपत (हर kWh पर लगभग 0.2 m³) और सोने वालों की साँस से घटती है, और अंदर आती हवा से लौटती है; ${O2_CUTOFF}% वह स्तर है जहाँ गैस के नियम बिना चिमनी वाले हीटर का ऑक्सीजन कट-ऑफ़ लौ बुझाने को कहते हैं, और ${O2_LOW}% से कम ऑक्सीजन वाली हवा कमी वाली मानी जाती है। असली कमरों से हवा अलग तरह से निकलती है, इसीलिए बॉक्स पहली कुछ रातों में हर कमरे की अपनी दर सीखता है। यह पन्ना योजना के लिए है; यह अलार्म नहीं है।`,
+                `An estimate from a simple well-mixed room model with rough heater strengths and air-change rates for a small Indian bedroom. The oxygen follows the heater's burn (about 0.2 m³ for every kWh) and the sleepers' breath against the air coming in; ${O2_CUTOFF}% is where gas codes make an unvented heater's oxygen cut-off stop the flame, and air under ${O2_LOW}% counts as oxygen-deficient. Real rooms leak differently: describe how yours is built for SageMaker's estimate, and a box learns each room's own rate from its first nights. This page is for planning; it is not an alarm.`,
+                `यह एक सीधे-सादे कमरे के मॉडल से लगाया गया अनुमान है, जिसमें छोटे भारतीय कमरे के लिए हीटर की ताक़त और हवा बदलने की दर मोटे तौर पर ली गई है। ऑक्सीजन हीटर की खपत (हर kWh पर लगभग 0.2 m³) और सोने वालों की साँस से घटती है, और अंदर आती हवा से लौटती है; ${O2_CUTOFF}% वह स्तर है जहाँ गैस के नियम बिना चिमनी वाले हीटर का ऑक्सीजन कट-ऑफ़ लौ बुझाने को कहते हैं, और ${O2_LOW}% से कम ऑक्सीजन वाली हवा कमी वाली मानी जाती है। असली कमरों से हवा अलग तरह से निकलती है: अपने कमरे का ब्योरा देकर SageMaker का अंदाज़ा देखिए, और बॉक्स पहली कुछ रातों में हर कमरे की अपनी दर सीखता है। यह पन्ना योजना के लिए है; यह अलार्म नहीं है।`,
               )}
             </p>
           </Panel>

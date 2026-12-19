@@ -77,6 +77,8 @@ export interface Room {
     /** Room-clock time each streak began: a streak must also last, since a real box reads every 2 s. */
     soonSince?: number
     calmSince?: number
+    /** The box's own danger flags in its last reading: it reached its air line or its oxygen line and ran the fan by itself. */
+    boxDanger?: boolean
   }
   /** Step Functions task token while the alert chain waits for someone to respond (written by notify only). */
   waiting?: { token: string; step: string; since: number; incidentId: string }
