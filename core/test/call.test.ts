@@ -9,6 +9,7 @@ import {
   bedtimeDanger,
   callDescription,
   callForecast,
+  callParts,
   e164,
   messages,
   neighbourAnswer,
@@ -20,12 +21,11 @@ import {
   playNight,
   readAnswers,
   shutAirChanges,
-  speakParts,
   type CallAnswers,
   type HourlyTemps,
 } from '../src/index.ts'
 // the planner's own night, so the call is checked against what the site says
-import { SIZE, simulate, DEFAULT, type Plan } from '../../web/src/night.ts'
+import { BUILT_START, DEFAULT, SIZE, describeRoom, simulate, type Plan } from '../../web/src/night.ts'
 
 const HOUR = 3_600_000
 const IST = 5.5 * HOUR
@@ -93,6 +93,32 @@ test('with the house not described, the call names the same danger and time the 
   }
 })
 
+test('with the house described, the call plays the same room and night as the planner told the same answers', () => {
+  const day = Math.floor((Date.now() + IST) / (24 * HOUR)) * 24 * HOUR - IST
+  const cases: [CallAnswers, Partial<Plan>][] = [
+    [{ heater: '1', size: '1', window: '1', sleepers: '3', build: '1' }, { built: { ...BUILT_START, build: 'pucca' } }],
+    [
+      { heater: '2', size: '2', window: '1', sleepers: '4', build: '2' },
+      { heater: 'angithi', size: 'medium', sleepers: 4, built: { ...BUILT_START, build: 'tin-roof' } },
+    ],
+    [
+      { heater: '2', size: '3', window: '2', sleepers: '2', build: '3' },
+      { heater: 'angithi', size: 'large', window: 'crack', sleepers: 2, built: { ...BUILT_START, build: 'kutcha' } },
+    ],
+  ]
+  for (const [a, p] of cases) {
+    const input: Plan = { ...DEFAULT, ...p, on: 21 }
+    const room = all(a)
+    assert.deepEqual(callDescription(room), describeRoom(input), 'the call fills in what it did not ask as the planner starts a room')
+    const leak = Math.round(shutAirChanges(describeRoom(input)!) * 100) / 100
+    const plan = simulate(input, leak)
+    const call = callForecast(room, { now: day + 21 * HOUR })
+    assert.equal(call.ach, leak)
+    assert.equal(call.night!.dangerAt, plan.dangerAt, `same night for ${JSON.stringify(a)}`)
+    assert.equal(bedtimeDanger(call.night!)?.at, plan.first?.at, `same bedtime warning for ${JSON.stringify(a)}`)
+  }
+})
+
 test('a shut small room with a gas heater and three sleepers is risky, and the call says what is enough', () => {
   const f = callForecast(all({ heater: '1', size: '1', window: '1', sleepers: '3', build: '1' }), { now: NIGHT })
   assert.equal(f.risky, true)
@@ -140,7 +166,7 @@ test("the air model's rate is used when it answers, the leakage rules when it do
   const room = all({ heater: '2', size: '1', window: '1', sleepers: '3', build: '2' })
   const rules = callForecast(room, { now: NIGHT })
   assert.equal(rules.achSource, 'described')
-  assert.equal(rules.ach, shutAirChanges(callDescription(room)!))
+  assert.equal(rules.ach, Math.round(shutAirChanges(callDescription(room)!) * 100) / 100)
   const model = callForecast(room, { now: NIGHT, ach: 1.9 })
   assert.equal(model.achSource, 'model')
   assert.equal(model.ach, 1.9)
@@ -154,12 +180,14 @@ test('a baby or an elderly person sleeping there is warned no later', () => {
   assert.ok((vulnerable.at ?? Infinity) <= (usual.at ?? Infinity))
 })
 
-test('the forecast is spoken in a few prompts, losing nothing', () => {
-  const f = callForecast(all({ heater: '1', size: '1', window: '1', sleepers: '3', build: '0' }), { now: NIGHT })
-  const parts = speakParts(f.lines)
-  assert.ok(parts.length >= 1 && parts.length <= 3)
-  assert.equal(parts.join(' '), f.lines.map((l) => l.hi).join(' '))
-  assert.ok(parts.every((p) => p.length <= 480 || !p.includes(' ')))
+test('the phone speaks the forecast in two prompts, losing nothing, the advice always last', () => {
+  for (const a of [{ heater: '1', size: '1', window: '1', sleepers: '3', build: '0' }, { heater: '1', size: '3', window: '2', sleepers: '1', build: '3' }, { heater: '3' }]) {
+    const f = callForecast(all(a), { now: NIGHT })
+    const { p1, p2 } = callParts(f.lines)
+    assert.equal(`${p1} ${p2}`, f.lines.map((l) => l.hi).join(' '))
+    assert.equal(p2, CALL_LINES.closing.hi)
+    assert.ok(p1.length > 20 && p1.length < 1500, `${p1.length} characters`)
+  }
 })
 
 test('the night is played from the call until 7 AM India time', () => {

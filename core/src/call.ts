@@ -90,6 +90,10 @@ export const CALL_LINES = {
     hi: 'अच्छी बात है कि आज रात कमरे में कुछ नहीं जलेगा। ठंड से बचने के लिए रज़ाई और गरम कपड़े रखिए। अगर बाद में हीटर या अंगीठी जलाएँ, तो कमरा पूरी तरह बंद मत कीजिए, और सोने से पहले उसे कमरे से बाहर रख दीजिए।',
     en: 'Good that nothing will burn in the room tonight. Keep warm with quilts and warm clothes. If you light a heater or angithi later, do not shut the room completely, and take it out of the room before you sleep.',
   },
+  unavailable: {
+    hi: 'माफ़ कीजिए, अभी आज रात का अनुमान नहीं बन पाया। एक बात याद रखिए: हीटर या अंगीठी जलाकर कमरा कभी पूरी तरह बंद मत कीजिए, और सोने से पहले उसे कमरे से बाहर रख दीजिए।',
+    en: "Sorry, tonight's forecast could not be made just now. Please remember: never shut the room completely with a heater or angithi burning, and take it out of the room before you sleep.",
+  },
   closing: {
     hi: 'अगर किसी को सिर दर्द, चक्कर, उल्टी या बहुत नींद आए, तो तुरंत खिड़की और दरवाज़ा खोलिए, सबको बाहर ले जाइए और 112 पर फ़ोन कीजिए। यह एक अनुमान है, प्रमाणित अलार्म नहीं। शुभ रात्रि।',
     en: 'If anyone gets a headache, feels dizzy, sick or very sleepy, open the window and door at once, take everyone outside and call 112. This is an estimate, not a certified alarm. Good night.',
@@ -133,8 +137,8 @@ export function readAnswers(a: CallAnswers): CallRoom | undefined {
 
 /**
  * The room as the air model (SageMaker, core/src/leak.ts) takes it: what the call asked, and for what it did not,
- * a common tight choice (one aluminium window, no roshandan, no gap under the door, ground floor), so a guess
- * errs towards less fresh air. Undefined when they did not know how the house is built.
+ * a common tight choice (one aluminium window, no roshandan, no gap under the door, ground floor: the planner's
+ * starting room), so a guess errs towards less fresh air. Undefined when they did not know how the house is built.
  */
 export function callDescription(r: CallRoom): RoomDescription | undefined {
   if (!r.build) return undefined
@@ -260,7 +264,9 @@ function fixLine(r: CallRoom, fix: CallForecast['fix']): Message {
  */
 export function callForecast(r: CallRoom, o: { now: number; ach?: number; sensitive?: boolean }): CallForecast {
   const d = callDescription(r)
-  const [ach, achSource] = d ? (o.ach && o.ach > 0 ? [o.ach, 'model' as const] : [shutAirChanges(d), 'described' as const]) : [ACH.sealed, 'assumed' as const]
+  // to two places, as the planner plays a described room, so the two give the same night
+  const [raw, achSource] = d ? (o.ach && o.ach > 0 ? [o.ach, 'model' as const] : [shutAirChanges(d), 'described' as const]) : [ACH.sealed, 'assumed' as const]
+  const ach = d ? Math.round(raw * 100) / 100 : raw
   if (r.heater === 'off') return { room: r, risky: false, ach, achSource, lines: [CALL_LINES.noHeater, CALL_LINES.closing] }
   const start = Math.floor(o.now / MIN) * MIN
   const line = o.sensitive ? 80 : 100
@@ -280,16 +286,16 @@ export function callForecast(r: CallRoom, o: { now: number; ach?: number; sensit
   return { room: r, risky: true, cause, at, fix, ach, achSource, night, lines: [assumption(r), warning, fixLine(r, fix), CALL_LINES.closing] }
 }
 
-/** The forecast lines joined into at most `n` parts of at most ~`max` characters each, for flows that speak a few prompts in a row. */
-export function speakParts(lines: Message[], lang: 'hi' | 'en' = 'hi', n = 3, max = 480): string[] {
-  const out: string[] = []
-  for (const l of lines) {
-    const s = l[lang]
-    const last = out.length - 1
-    if (last >= 0 && (out[last].length + 1 + s.length <= max || out.length >= n)) out[last] = `${out[last]} ${s}`
-    else out.push(s)
+/** The words in the two prompts the phone speaks after the questions: the forecast, and what to do (always the closing line). */
+export function callParts(lines: Message[], lang: 'hi' | 'en' = 'hi'): { p1: string; p2: string } {
+  return {
+    p1:
+      lines
+        .slice(0, -1)
+        .map((l) => l[lang])
+        .join(' ') || lines[0][lang],
+    p2: lines[lines.length - 1][lang],
   }
-  return out
 }
 
 /** The night alert chain's neighbour step, as a phone call. */
