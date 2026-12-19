@@ -48,7 +48,7 @@ export interface Incident {
   ackBy?: string
   ackAt?: number
   closedAt?: number
-  steps: { at: number; step: string; sent?: number; fan?: boolean; by?: string }[]
+  steps: { at: number; step: string; sent?: number; fan?: boolean; by?: string; waitingAt?: string }[]
 }
 
 export interface SensorCheck {

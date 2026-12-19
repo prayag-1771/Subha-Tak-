@@ -2,7 +2,7 @@
 // learn how fast a room breathes, and check the dust sensor against a reference reading.
 import { useState } from 'react'
 import { post, type RoomView, type ValidationRun } from './api.ts'
-import { Card } from './ui.tsx'
+import { Panel, Tag } from './kit.tsx'
 
 const PIN_KEY = 'subahtak-pin'
 const loadPin = () => {
@@ -35,10 +35,10 @@ export function Experiments({ room, runs, onChange }: { room: RoomView; runs: Va
       setNote(`${label}: ${String(e).replace('Error: ', '')}`)
     }
   }
-  const btn = 'micro rounded-lg border border-line-strong px-3 py-2 text-ink hover:border-accent/60 disabled:opacity-40'
+  const btn = 'rounded-lg border border-line-strong px-3 py-2 text-[0.875rem] text-ink hover:border-ink disabled:opacity-40'
 
   return (
-    <Card title="Experiments, team only" actions={<span className="micro text-faint">admin PIN</span>}>
+    <Panel label="Experiments · team only" right={<Tag>Admin PIN</Tag>}>
       <div className="space-y-4 text-sm">
         <input value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Admin PIN" inputMode="numeric" className="w-40 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 font-mono text-ink outline-none focus:border-accent" />
         <div className="space-y-2">
@@ -98,6 +98,6 @@ export function Experiments({ room, runs, onChange }: { room: RoomView; runs: Va
         )}
         {note && <p className="rounded-lg bg-surface-2 p-3 font-mono text-xs break-all text-muted">{note}</p>}
       </div>
-    </Card>
+    </Panel>
   )
 }

@@ -1,0 +1,199 @@
+// The morning report: one night in a sentence, a few figures and one small chart, ready to send to the family
+// group. A replayed night fills it from its run; the live room fills it from tonight's readings and alert.
+import clsx from 'clsx'
+import { Copy, MessageCircle } from 'lucide-react'
+import { toast } from 'sonner'
+import { clockEn } from '../../core/src/index.ts'
+import type { Incident, ReadingRow, RoomView } from './api.ts'
+import { Panel, Tag } from './kit.tsx'
+import { hm } from './live.ts'
+import { clock, MIN, summary, type NightRun } from './replay.ts'
+
+export interface ReportData {
+  person: string
+  from: number
+  to: number
+  points: { t: number; v: number }[]
+  peak: number
+  minutesAbove: number
+  warnedAt?: number
+  warnedFor?: number
+  actions: { t: number; text: string }[]
+  alarmAt?: number
+  answeredBy?: string
+  /** How long after the alarm someone answered, and the alert closed (minutes). */
+  answeredIn?: number
+  clearedIn?: number
+  fanMinutes?: number
+  sentence: string
+  done: boolean
+}
+
+export function fromRun(r: NightRun, upTo?: number): ReportData {
+  const end = upTo ?? r.frames.length - 1
+  const pts = r.frames.slice(0, end + 1).map((f) => ({ t: f.t, v: f.v }))
+  const t = pts[pts.length - 1]?.t ?? r.start
+  const seen = <T,>(at: number | undefined, v: T) => (at !== undefined && at <= t ? v : undefined)
+  return {
+    person: r.setup.person,
+    from: r.start,
+    to: r.end,
+    points: pts,
+    peak: Math.max(0, ...pts.map((p) => p.v)),
+    minutesAbove: r.minutesAbove,
+    warnedAt: seen(r.warnedAt, r.warnedAt),
+    warnedFor: seen(r.warnedAt, r.warnedFor),
+    actions: r.actions.filter((a) => a.t <= t),
+    alarmAt: seen(r.alarmAt, r.alarmAt),
+    answeredBy: seen(r.answeredAt, r.answeredBy),
+    answeredIn: seen(r.answeredAt, r.answeredAt && r.alarmAt ? (r.answeredAt - r.alarmAt) / MIN : undefined),
+    clearedIn: seen(r.clearAt, r.clearAt && r.alarmAt ? (r.clearAt - r.alarmAt) / MIN : undefined),
+    fanMinutes: r.fanMinutes,
+    sentence: end >= r.frames.length - 1 ? summary(r) : 'The night is still playing.',
+    done: end >= r.frames.length - 1,
+  }
+}
+
+/** Tonight so far in the live room. Alert durations are in real minutes: the alert chain waits in real time. */
+export function fromLive(room: RoomView, rows: ReadingRow[], incident?: Incident): ReportData | undefined {
+  const from = room.sim?.nightStartedAt ?? rows[0]?.t
+  if (!from || !room.state) return undefined
+  const night = rows.filter((r) => r.t >= from)
+  if (night.length < 2) return undefined
+  const step = night.length > 1 ? (night[night.length - 1].t - night[0].t) / (night.length - 1) / MIN : 0.5
+  const peak = Math.max(...night.map((r) => r.index))
+  const minutesAbove = Math.round(night.filter((r) => r.index >= 100).length * step)
+  const ep = room.episode
+  const tonight = incident && incident.startedAt >= from ? incident : undefined
+  const answeredIn = tonight?.ackAt ? (tonight.ackAt - tonight.openedAt) / MIN : undefined
+  const clearedIn = tonight?.closedAt ? (tonight.closedAt - tonight.openedAt) / MIN : undefined
+  const last = night[night.length - 1].t
+  const done = last - from > 8.5 * 60 * MIN
+  const warnedAt = ep?.warnedAt && ep.warnedAt >= from ? ep.warnedAt : undefined
+  let sentence: string
+  if (tonight)
+    sentence = `The air crossed the danger line at ${clock(tonight.startedAt)}. ${
+      tonight.ackBy
+        ? `${tonight.ackBy === 'room' ? 'Someone in the room' : tonight.ackBy} answered after ${hm(Math.max(1, Math.round(answeredIn ?? 0)))}${clearedIn !== undefined ? `, and the air was clean ${hm(Math.round(clearedIn))} after the alarm` : ''}.`
+        : clearedIn !== undefined
+          ? `The air cleared before anyone had to answer, and the alert closed itself after ${hm(Math.round(clearedIn))}.`
+          : 'Nobody has answered yet; the alert is still climbing the chain.'
+    }`
+  else if (warnedAt) sentence = `Warned at ${clock(warnedAt)} that the air could turn poisonous by ${ep?.warnedFor ? clockEn(ep.warnedFor) : 'later tonight'}.${ep?.safeAt ? ' Then the room turned safe.' : ' The air has stayed under the line so far.'}`
+  else if (peak < 100) sentence = `The air has peaked at ${Math.round(peak)} so far tonight, under the danger line of 100.`
+  else sentence = `The air has reached ${Math.round(peak)} tonight.`
+  return {
+    person: room.person,
+    from,
+    to: from + 9 * 60 * MIN,
+    points: night.map((r) => ({ t: r.t, v: r.index })),
+    peak,
+    minutesAbove,
+    warnedAt,
+    warnedFor: warnedAt ? ep?.warnedFor : undefined,
+    actions: [],
+    alarmAt: tonight?.startedAt,
+    answeredBy: tonight?.ackBy === 'room' ? 'Someone in the room' : tonight?.ackBy,
+    answeredIn,
+    clearedIn,
+    sentence,
+    done,
+  }
+}
+
+function NightStrip({ d }: { d: ReportData }) {
+  const W = 600
+  const H = 120
+  const top = Math.max(150, d.peak * 1.1)
+  const x = (t: number) => ((t - d.from) / (d.to - d.from)) * W
+  const y = (v: number) => H - (Math.min(v, top) / top) * (H - 8)
+  const pts = d.points.filter((_, i, a) => i % Math.max(1, Math.ceil(a.length / 240)) === 0)
+  const line = pts.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
+  const area = pts.length ? `M${x(pts[0].t).toFixed(1)},${H} L${line.replaceAll(' ', ' L')} L${x(pts[pts.length - 1].t).toFixed(1)},${H} Z` : ''
+  const marks: [number | undefined, string, string][] = [
+    [d.warnedAt, 'W', 'var(--warn)'],
+    [d.alarmAt, 'A', 'var(--danger)'],
+    ...d.actions.map((a): [number, string, string] => [a.t, '✓', 'var(--good)']),
+  ]
+  const hours = [22, 24, 26, 28, 30].map((h) => d.from - ((d.from + 5.5 * 3_600_000) % 86_400_000) + h * 3_600_000).filter((t) => t > d.from && t < d.to)
+  return (
+    <svg viewBox={`0 -14 ${W} ${H + 30}`} className="w-full" role="img" aria-label="The night's Smoke-Gas Index">
+      <defs>
+        <linearGradient id="rep-fill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="var(--ember)" stopOpacity="0.45" />
+          <stop offset="100%" stopColor="var(--ember)" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="-14" width={W} height={y(100) + 14} fill="var(--danger)" opacity="0.06" />
+      <line x1="0" x2={W} y1={y(100)} y2={y(100)} stroke="var(--danger)" strokeDasharray="5 4" />
+      <text x={W - 4} y={y(100) - 5} textAnchor="end" fontSize="11" fill="var(--bad)" fontFamily="JetBrains Mono, monospace">
+        DANGER LINE 100
+      </text>
+      <path d={area} fill="url(#rep-fill)" />
+      <polyline points={line} fill="none" stroke="var(--ember)" strokeWidth="2" strokeLinejoin="round" />
+      {marks
+        .filter((m): m is [number, string, string] => m[0] !== undefined)
+        .map(([t, label, c], k) => (
+          <g key={k}>
+            <line x1={x(t)} x2={x(t)} y1={-2} y2={H} stroke={c} strokeOpacity="0.6" />
+            <circle cx={x(t)} cy={-4} r="8" fill={c} />
+            <text x={x(t)} y={0} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0e0d0c">
+              {label}
+            </text>
+          </g>
+        ))}
+      <line x1="0" x2={W} y1={H} y2={H} stroke="var(--border-strong)" />
+      {hours.map((t) => (
+        <text key={t} x={x(t)} y={H + 14} textAnchor="middle" fontSize="11" fill="var(--faint)" fontFamily="JetBrains Mono, monospace">
+          {clock(t).replace(':00', '')}
+        </text>
+      ))}
+    </svg>
+  )
+}
+
+export function MorningReport({ d, live, className, tour }: { d: ReportData; live?: boolean; className?: string; tour?: string }) {
+  // while the night is still running, nothing has been "not needed" yet
+  const none = (word: string) => (d.done ? word : 'Not yet')
+  const calm = d.done ? 'good' : undefined
+  const figures: [string, string, string?][] = [
+    ['Peak air', String(Math.round(d.peak)), d.peak >= 100 ? 'bad' : d.peak >= 60 ? 'ember' : calm],
+    ['Above the line', d.minutesAbove ? hm(d.minutesAbove) : none('Never'), d.minutesAbove ? 'bad' : calm],
+    [d.warnedAt && d.alarmAt && d.warnedAt > d.alarmAt ? 'Warned again at' : 'Warned at', d.warnedAt ? clock(d.warnedAt) : none('Not needed')],
+    ['Alarm', d.alarmAt ? clock(d.alarmAt) : none('None'), d.alarmAt ? 'bad' : calm],
+    ['Answered', d.answeredBy ? `${hm(Math.max(1, Math.round(d.answeredIn ?? 0)))}` : d.alarmAt ? '—' : none('Not needed')],
+    ['Air clean after', d.clearedIn !== undefined ? hm(Math.round(d.clearedIn)) : d.alarmAt ? '—' : none('Not needed')],
+  ]
+  const text = `सुबह की रिपोर्ट · ${d.person}\n${d.sentence}\n\n${typeof window !== 'undefined' ? window.location.origin : ''}`
+  const copy = () => navigator.clipboard?.writeText(text).then(() => toast.success('Report copied'), () => toast('Copy did not work in this browser.'))
+  return (
+    <Panel
+      label={live ? 'Tonight so far · morning report' : 'Morning report'}
+      right={<Tag tone={d.alarmAt ? 'danger' : d.done ? 'good' : 'muted'}>{d.done ? (d.alarmAt ? 'Alarm night' : 'Quiet night') : 'In progress'}</Tag>}
+      className={className}
+      tour={tour}
+    >
+      <p className="text-[1.25rem] leading-snug font-semibold text-balance">{d.sentence}</p>
+      <div className="mt-4">
+        <NightStrip d={d} />
+      </div>
+      <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {figures.map(([k, v, tone]) => (
+          <div key={k} className="tile px-3.5 py-2.5">
+            <dt className="text-[0.8125rem] text-faint">{k}</dt>
+            <dd className={clsx('tnum text-[1.125rem] font-bold', tone === 'bad' && 'text-bad', tone === 'good' && 'text-good', tone === 'ember' && 'text-ember')}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {live && d.alarmAt && <p className="mt-3 text-[0.8125rem] text-faint">Answer and close times are real minutes: the demo room's clock runs 20× faster, but the alert chain waits in real time.</p>}
+      <div className="no-print mt-4 flex flex-wrap gap-2">
+        <a className="btn btn-line" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+          <MessageCircle size={16} /> Send on WhatsApp
+        </a>
+        <button type="button" className="btn btn-line" onClick={copy}>
+          <Copy size={16} /> Copy
+        </button>
+      </div>
+    </Panel>
+  )
+}

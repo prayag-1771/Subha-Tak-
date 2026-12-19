@@ -1,0 +1,434 @@
+// Play a night: a whole winter night in about a minute, run in the browser by the same room model, forecast and
+// alert rules as the cloud (see replay.ts). The player lingers on every moment that matters and says each message
+// aloud; the dial, the room phone, the box's screen, the family's Telegram and the alert chain follow minute by minute.
+import clsx from 'clsx'
+import { FastForward, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { clockEn } from '../../../core/src/index.ts'
+import { ChainSteps, STEPS, type ChainStep, type StepState } from '../Chain.tsx'
+import { Gauge } from '../Gauge.tsx'
+import { Foot, Panel, Stat, Tag } from '../kit.tsx'
+import { Lcd, lcdLines } from '../Lcd.tsx'
+import { HEATER_NAME, breath, hm } from '../live.ts'
+import { PhonePreview, TelegramPreview, type Chat, type PhoneState } from '../Previews.tsx'
+import { MorningReport, fromRun } from '../Report.tsx'
+import { SCENARIOS, clock, runNight, type Beat, type Frame, type NightRun } from '../replay.ts'
+import { say, stop, type Speaker } from '../speech.ts'
+import { Header } from '../TopBar.tsx'
+import { Waveform } from '../Voice.tsx'
+
+const TONE = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', muted: 'text-muted', good: 'text-good' } as const
+
+/** Plays a run: moves through its frames, faster through quiet stretches, and stops on each beat. */
+function usePlayer(run: NightRun, sound: boolean, speed: number) {
+  const [idx, setIdx] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const [beat, setBeat] = useState<Beat | undefined>(run.beats[0])
+  const [speaker, setSpeaker] = useState<Speaker>()
+  const [talking, setTalking] = useState(false)
+  const st = useRef({ idx: 0, next: 0, holdUntil: 0, voiceUntil: 0 })
+  const soundRef = useRef(sound)
+  soundRef.current = sound
+
+  const reset = () => {
+    stop()
+    st.current = { idx: 0, next: 0, holdUntil: 0, voiceUntil: 0 }
+    setIdx(0)
+    setBeat(run.beats[0])
+    setTalking(false)
+  }
+  useEffect(() => {
+    reset()
+    setPlaying(false)
+    return () => stop()
+  }, [run])
+
+  useEffect(() => {
+    if (!playing) return
+    let raf = 0
+    let prev = performance.now()
+    const last = run.frames.length - 1
+    const tick = (now: number) => {
+      const dt = Math.min(100, Math.max(0, now - prev))
+      prev = now
+      const s = st.current
+      if (now >= s.holdUntil && now >= s.voiceUntil) {
+        const nb = run.beats[s.next]
+        if (nb && nb.i <= s.idx) {
+          // arrive on the beat: linger, and say it if it is spoken
+          s.next++
+          setBeat(nb)
+          s.holdUntil = now + nb.hold / speed
+          if (nb.say && soundRef.current) {
+            s.voiceUntil = now + 14_000
+            setTalking(true)
+            void say(nb.say.hi, undefined, () => {
+              st.current.voiceUntil = 0
+              setTalking(false)
+            }).then((v) => {
+              setSpeaker(v)
+              if (v === 'none') {
+                st.current.voiceUntil = 0
+                setTalking(false)
+              }
+            })
+          }
+        } else {
+          const gap = (nb?.i ?? last) - s.idx
+          const fps = (gap > 40 ? 34 : 12) * speed
+          s.idx = Math.min(last, s.idx + (dt / 1000) * fps, nb ? nb.i : last)
+          setIdx(s.idx)
+          if (s.idx >= last && s.next >= run.beats.length) setPlaying(false)
+        }
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [playing, run, speed])
+
+  const seek = (i: number) => {
+    stop()
+    setTalking(false)
+    setPlaying(false)
+    const s = st.current
+    s.idx = i
+    s.holdUntil = 0
+    s.voiceUntil = 0
+    s.next = run.beats.findIndex((b) => b.i > i)
+    if (s.next < 0) s.next = run.beats.length
+    setIdx(i)
+    setBeat([...run.beats].reverse().find((b) => b.i <= i) ?? run.beats[0])
+  }
+  const toggle = () => {
+    if (!playing && st.current.idx >= run.frames.length - 1) reset()
+    if (playing) {
+      stop()
+      setTalking(false)
+      st.current.voiceUntil = 0
+    }
+    setPlaying(!playing)
+  }
+  return { idx, frame: run.frames[Math.floor(idx)], playing, beat, toggle, seek, reset, speaker, talking }
+}
+
+function chainOf(f: Frame): ChainStep[] {
+  const over = f.chain.clear === 'done'
+  const state = (s: StepState): StepState => (s === 'waiting' && (over || Object.values(f.chain).includes('answered')) ? 'skipped' : s)
+  const fired = f.chain.room !== 'waiting'
+  return [
+    { ...STEPS[0], state: fired ? 'done' : 'waiting' },
+    { ...STEPS[1], state: state(f.chain.room) },
+    { ...STEPS[2], state: state(f.chain.family) },
+    { ...STEPS[3], state: state(f.chain.neighbour) },
+    { ...STEPS[4], state: state(f.chain.everyone) },
+    { ...STEPS[5], state: f.chain.clear === 'done' ? 'done' : fired && !over ? 'waiting' : 'waiting' },
+  ]
+}
+
+function phoneOf(f: Frame): PhoneState {
+  if (!f.online) return { kind: 'offline' }
+  if (f.alarm) return { kind: 'alarm' }
+  if (f.said?.kind === 'all-clear') return { kind: 'clear' }
+  if (f.f?.status === 'danger-soon' && f.f.at) return { kind: 'soon', at: f.f.at }
+  if (f.f?.status === 'safe') return { kind: 'safe' }
+  return { kind: 'learning' }
+}
+
+/** The whole night: what has been measured so far, the forecast from here, and the moments that mattered. */
+function ReplayChart({ run, idx }: { run: NightRun; idx: number }) {
+  const W = 1000
+  const H = 230
+  const top = Math.max(150, run.peak * 1.08)
+  const x = (t: number) => ((t - run.start) / (run.end - run.start)) * W
+  const y = (v: number) => H - (Math.min(v, top) / top) * (H - 10)
+  const now = run.frames[Math.floor(idx)]
+  const seen = run.frames.slice(0, Math.floor(idx) + 1).filter((_, i) => i % 2 === 0)
+  const line = seen.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
+  const area = seen.length > 1 ? `M${x(seen[0].t)},${H} L${line.replaceAll(' ', ' L')} L${x(seen[seen.length - 1].t)},${H} Z` : ''
+  const f = now.f
+  const fc: string[] = []
+  if (f?.airChangesPerHour && f.settle !== undefined && f.status !== 'learning') {
+    for (let m = 0; m <= 180; m += 6) {
+      const t = now.t + m * 60_000
+      if (t > run.end) break
+      fc.push(`${x(t).toFixed(1)},${y(f.settle + (now.v - f.settle) * Math.exp((-f.airChangesPerHour * m) / 60)).toFixed(1)}`)
+    }
+  }
+  const hours = [22, 23, 24, 25, 26, 27, 28, 29, 30].map((h) => run.start + (h - run.setup.on) * 3_600_000)
+  const marks = run.beats.filter((b) => b.i <= idx && ['warning', 'alarm', 'action', 'answer', 'clear', 'local', 'safe'].includes(b.kind))
+  return (
+    <svg viewBox={`0 -20 ${W} ${H + 44}`} className="w-full" role="img" aria-label="The night so far">
+      <defs>
+        <linearGradient id="night-fill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="var(--ember)" stopOpacity="0.5" />
+          <stop offset="100%" stopColor="var(--ember)" stopOpacity="0.02" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="-20" width={W} height={y(100) + 20} fill="var(--danger)" opacity="0.07" />
+      <line x1="0" x2={W} y1={y(100)} y2={y(100)} stroke="var(--danger)" strokeDasharray="6 5" />
+      <text x={W - 6} y={y(100) - 7} textAnchor="end" fontSize="12" fill="var(--bad)" fontFamily="JetBrains Mono, monospace">
+        DANGER LINE 100
+      </text>
+      {hours.map((t) => (
+        <g key={t}>
+          <line x1={x(t)} x2={x(t)} y1={-20} y2={H} stroke="var(--border)" />
+          <text x={x(t)} y={H + 18} textAnchor="middle" fontSize="12" fill="var(--faint)" fontFamily="JetBrains Mono, monospace">
+            {clock(t).replace(':00', '')}
+          </text>
+        </g>
+      ))}
+      <path d={area} fill="url(#night-fill)" />
+      <polyline points={line} fill="none" stroke="var(--ember)" strokeWidth="2.5" strokeLinejoin="round" />
+      {fc.length > 1 && <polyline points={fc.join(' ')} fill="none" stroke="var(--text)" strokeWidth="2" strokeDasharray="5 7" opacity="0.75" />}
+      {marks.map((b) => (
+        <g key={`${b.kind}${b.i}`}>
+          <circle cx={x(b.t)} cy={y(run.frames[b.i].v)} r="6" fill="var(--bg)" stroke={b.tone === 'bad' ? 'var(--danger)' : b.tone === 'warn' ? 'var(--warn)' : 'var(--good)'} strokeWidth="2.5" />
+        </g>
+      ))}
+      <line x1={x(now.t)} x2={x(now.t)} y1={-20} y2={H} stroke="var(--text)" strokeOpacity="0.5" />
+      <line x1="0" x2={W} y1={H} y2={H} stroke="var(--border-strong)" />
+    </svg>
+  )
+}
+
+export function NightPage() {
+  const initial = SCENARIOS.findIndex((s) => s.id === window.location.hash.slice(1))
+  const [pick, setPick] = useState(Math.max(0, initial))
+  const [sound, setSound] = useState(true)
+  const [speed, setSpeed] = useState(1)
+  const scenario = SCENARIOS[pick]
+  const run = useMemo(() => runNight(scenario.setup), [scenario])
+  const { idx, frame, playing, beat, toggle, seek, reset, speaker, talking } = usePlayer(run, sound, speed)
+  const choose = (k: number) => {
+    setPick(k)
+    history.replaceState(null, '', `#${SCENARIOS[k].id}`)
+  }
+
+  const f = frame.f
+  const chats = useMemo(() => {
+    const out: { i: number; chat: Chat }[] = []
+    let last: unknown
+    run.frames.forEach((fr, i) => {
+      if (fr.telegram && fr.telegram !== last) {
+        last = fr.telegram
+        out.push({ i, chat: { hi: fr.telegram.hi, en: fr.telegram.en, alert: fr.telegram.kind === 'family' || fr.telegram.kind === 'neighbour', time: clock(fr.t) } })
+      }
+    })
+    return out
+  }, [run])
+  const shown = chats.filter((c) => c.i <= idx).map((c) => c.chat)
+  const past = run.beats.filter((b) => b.i <= idx || b === beat)
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    // keep the current moment in view inside the list, without moving the page
+    const ol = list.current
+    const li = ol?.querySelector<HTMLElement>('[data-now]')
+    if (!ol || !li) return
+    const top = li.offsetTop
+    if (top < ol.scrollTop || top + li.offsetHeight > ol.scrollTop + ol.clientHeight) ol.scrollTo({ top: top - ol.clientHeight / 3, behavior: 'smooth' })
+  }, [beat])
+  const done = idx >= run.frames.length - 1
+  const c = frame.c
+
+  return (
+    <div className="min-h-dvh">
+      <Header />
+      <main className="wrap">
+        <section className="grid grid-cols-2 gap-2 pt-4 lg:grid-cols-4" aria-label="Choose a night">
+          {SCENARIOS.map((s, k) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => choose(k)}
+              aria-pressed={k === pick}
+              className={clsx('rounded-[14px] border px-4 py-3 text-left transition', k === pick ? 'border-ember bg-ember/10' : 'border-line bg-surface hover:border-line-strong')}
+            >
+              <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                <span className="text-[1rem] font-bold">{s.name}</span>
+                <span className="hindi text-[0.875rem] text-muted">{s.hi}</span>
+              </span>
+              <span className="mt-0.5 line-clamp-2 hidden text-[0.8125rem] leading-snug text-muted sm:block">{s.blurb}</span>
+            </button>
+          ))}
+        </section>
+
+        <section className="grid gap-4 py-4 lg:grid-cols-12">
+          <section className="panel flex flex-col rounded-[18px] p-5 lg:col-span-7">
+            <header className="flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[1.0625rem] font-semibold">{scenario.setup.person}'s room · a replayed night</p>
+                <p className="mono mt-1 text-faint">Same room model, forecast and alert rules as the cloud · in your browser</p>
+              </div>
+              <p className="tnum shrink-0 font-mono text-[1.25rem] leading-none font-medium whitespace-nowrap sm:text-[1.75rem]">{clock(frame.t)}</p>
+            </header>
+            <div className="grid items-center gap-4 pt-2 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+              <Gauge value={frame.v} settle={f?.settle} className="w-full max-w-[440px] justify-self-center" />
+              <div className="grid gap-2.5">
+                <Stat
+                  value={!frame.online ? 'Offline' : f?.status === 'danger-soon' && f.at ? clockEn(f.at) : f?.status === 'danger-now' ? 'Now' : f?.status === 'safe' ? 'Safe' : f?.status === 'clear' ? 'Clean' : 'Learning'}
+                  label={!frame.online ? 'the cloud hears nothing' : f?.status === 'danger-soon' ? `poisonous by, in ${hm(Math.round(((f.at ?? frame.t) - frame.t) / 60_000))}` : f?.status === 'danger-now' ? 'above the danger line' : f?.status === 'safe' ? 'no crossing before morning' : f?.status === 'clear' ? 'the air is clean so far' : 'the forecast needs a few minutes'}
+                  tone={!frame.online ? 'ember' : f?.status?.startsWith('danger') ? 'bad' : f?.status === 'safe' ? 'good' : f?.status === 'clear' ? 'ok' : undefined}
+                />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Stat value={f?.settle !== undefined ? Math.round(f.settle) : '—'} label="where it settles" />
+                  <Stat value={breath(f?.airChangesPerHour)} label="how it breathes" />
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Tag tone={c.heater === 'off' ? 'muted' : 'ember'}>{HEATER_NAME[c.heater]}</Tag>
+                  <Tag tone={c.window === 'closed' ? 'danger' : 'ok'}>{c.window === 'closed' ? 'Window shut' : c.window === 'crack' ? 'Window a crack' : 'Window open'}</Tag>
+                  <Tag tone={c.door === 'ajar' ? 'ok' : 'muted'}>{c.door === 'ajar' ? 'Door ajar' : 'Door shut'}</Tag>
+                  <Tag tone={c.fan ? 'ok' : 'muted'}>Fan {c.fan ? 'on' : 'off'}</Tag>
+                  {!frame.online && <Tag tone="ember">No internet</Tag>}
+                </div>
+              </div>
+            </div>
+
+            <div className={clsx('mt-4 rounded-[14px] border p-4 transition-colors', beat?.tone === 'bad' ? 'border-danger/50 bg-danger/8' : beat?.tone === 'warn' ? 'border-warn/40 bg-warn/6' : beat?.tone === 'good' ? 'border-good/40 bg-good/6' : 'border-line bg-surface-2')} aria-live="polite">
+              {beat && (
+                <>
+                  <p className="mono flex flex-wrap items-center gap-x-3 text-faint">
+                    <span className={TONE[beat.tone]}>{clock(beat.t)}</span> {beat.service}
+                    {talking && (
+                      <span className="inline-flex items-center gap-1.5 text-ember">
+                        <Volume2 size={13} /> speaking
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-1 text-[1.375rem] leading-tight font-bold">{beat.title}</p>
+                  <p className="mt-1 text-[0.9375rem] leading-snug text-muted">{beat.text}</p>
+                  {beat.say && <p className="hindi mt-2 text-[1.0625rem] leading-snug">{beat.say.hi}</p>}
+                </>
+              )}
+            </div>
+
+            <div className="mt-4 flex items-center gap-3">
+              <button type="button" onClick={toggle} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110" aria-label={playing ? 'Pause' : done ? 'Play again' : 'Play the night'}>
+                {playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" className="translate-x-px" />}
+              </button>
+              <div className="relative min-w-0 flex-1">
+                <input type="range" min={0} max={run.frames.length - 1} step={1} value={Math.floor(idx)} onChange={(e) => seek(Number(e.target.value))} className="block w-full" aria-label="Time of night" aria-valuetext={clock(frame.t)} />
+                <div className="pointer-events-none absolute inset-x-[7px] -bottom-2 h-1.5" aria-hidden>
+                  {run.beats
+                    .filter((b) => ['warning', 'alarm', 'answer', 'clear', 'local', 'action', 'safe'].includes(b.kind))
+                    .map((b) => (
+                      <span key={`${b.kind}${b.i}`} className={clsx('absolute top-0 h-1.5 w-1.5 -translate-x-1/2 rounded-full', b.tone === 'bad' ? 'bg-danger' : b.tone === 'warn' ? 'bg-warn' : 'bg-good')} style={{ left: `${(b.i / (run.frames.length - 1)) * 100}%` }} />
+                    ))}
+                </div>
+              </div>
+              <button type="button" onClick={() => setSpeed(speed === 1 ? 2 : 1)} className={clsx('grid h-10 min-w-10 place-items-center rounded-full border px-2.5 font-mono text-[0.8125rem]', speed === 2 ? 'border-ember text-ember' : 'border-line-strong text-muted')} aria-label="Speed" title="Speed">
+                {speed === 2 ? '2×' : <FastForward size={15} />}
+              </button>
+              <button type="button" onClick={() => (setSound(!sound), stop())} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label={sound ? 'Mute the voice' : 'Turn the voice on'} title={sound ? 'Voice on' : 'Voice off'}>
+                {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
+              </button>
+              <button type="button" onClick={() => reset()} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label="Back to 9 PM" title="Back to 9 PM">
+                <RotateCcw size={16} />
+              </button>
+            </div>
+            {!playing && idx === 0 && <p className="mt-2 text-[0.8125rem] text-faint">Press play. It stops on each moment that matters and reads every message aloud{speaker === 'none' ? '' : ' in Hindi'}.</p>}
+            {speaker === 'browser' && <p className="mt-2 text-[0.8125rem] text-faint">The voice is your browser's Hindi voice; the live room uses Amazon Polly.</p>}
+          </section>
+
+          <Panel label="What happened, minute by minute" right={<Tag>{past.length} of {run.beats.length} · tap to jump</Tag>} className="flex flex-col lg:col-span-5">
+            <div className="relative min-h-[320px] flex-1">
+              <ol ref={list} className="absolute inset-0 -mr-2 grid content-start gap-1 overflow-y-auto pr-2">
+                {run.beats.map((b) => (
+                  <li key={`${b.kind}${b.i}`} data-now={b === beat || undefined}>
+                    <button
+                      type="button"
+                      onClick={() => seek(b.i)}
+                      title="Jump to this moment"
+                      className={clsx('flex w-full gap-3 rounded-[10px] px-3 py-2 text-left transition hover:bg-surface-2', b === beat && 'bg-surface-2 ring-1 ring-line-strong', b.i > idx && b !== beat && 'opacity-40 hover:opacity-80')}
+                    >
+                      <span className={clsx('tnum w-[4.6rem] shrink-0 font-mono text-[0.8125rem]', TONE[b.tone])}>{clock(b.t)}</span>
+                      <span className="min-w-0">
+                        <span className="block text-[0.9375rem] leading-snug font-semibold">{b.title}</span>
+                        <span className="mono text-faint">{b.service}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </Panel>
+        </section>
+
+        <section className="pb-4">
+          <Panel label="The alert chain, as it climbs" right={<Tag>{frame.chain.room === 'waiting' ? 'Not started' : frame.chain.clear === 'done' ? 'Closed' : 'Running'}</Tag>}>
+            <ChainSteps steps={chainOf(frame)} />
+          </Panel>
+        </section>
+
+        <section className="grid gap-4 pb-4 lg:grid-cols-12">
+          <Panel label="The phone by the bed" right={<Tag>Polly</Tag>} className="lg:col-span-3">
+            <PhonePreview state={phoneOf(frame)} index={frame.v} time={clock(frame.t)} />
+          </Panel>
+          <Panel label={`${scenario.setup.family?.split(' (')[0] ?? 'The family'}'s Telegram`} right={<Tag tone="tg">Telegram</Tag>} className="lg:col-span-5">
+            <TelegramPreview chats={shown} person={scenario.setup.person} note={scenario.setup.family ? 'Nothing yet. The bot only writes when something needs doing.' : 'No family linked in this room.'} />
+          </Panel>
+          <div className="grid content-start gap-4 lg:col-span-4">
+            <Panel label="The box on the wall" right={<Tag>{frame.online ? 'IoT Core' : 'Offline'}</Tag>}>
+              <Lcd lines={lcdLines(frame.pm25, c.fan, frame.said?.kind, frame.local)} />
+              <dl className="mt-4 grid grid-cols-2 gap-2 text-[0.875rem]">
+                <div className="tile px-3 py-2">
+                  <dt className="text-faint">PM2.5</dt>
+                  <dd className="tnum font-semibold">{frame.pm25} µg/m³</dd>
+                </div>
+                <div className="tile px-3 py-2">
+                  <dt className="text-faint">Room</dt>
+                  <dd className="tnum font-semibold">
+                    {frame.temp} °C · {frame.rh}%
+                  </dd>
+                </div>
+              </dl>
+            </Panel>
+            <Panel label="Last thing said in the room">
+              {frame.said ? (
+                <>
+                  <p className="hindi text-[1rem] leading-snug">{frame.said.hi}</p>
+                  <p className="mt-1 text-[0.8125rem] text-muted">{frame.said.en}</p>
+                  <Waveform playing={talking} bars={40} className="mt-3" />
+                </>
+              ) : (
+                <p className="text-muted">Nothing yet.</p>
+              )}
+            </Panel>
+          </div>
+        </section>
+
+        <section className="grid gap-4 pb-4">
+          <Panel label="The night so far · measured, and the forecast from here" right={<Tag>Smoke-Gas Index</Tag>}>
+            <ReplayChart run={run} idx={idx} />
+          </Panel>
+        </section>
+
+        <section className="grid gap-4 pb-4 lg:grid-cols-12">
+          <MorningReport d={fromRun(run, Math.floor(idx))} className="lg:col-span-7" />
+          <Panel label="How this replay is made" className="lg:col-span-5">
+            <ul className="grid gap-3 text-[0.9375rem] leading-relaxed text-muted">
+              <li>
+                <b className="text-ink">The room</b> is the same well-mixed box model that drives the live demo room in the cloud (core/room.ts): heater strength, air changes per hour, people's
+                breath.
+              </li>
+              <li>
+                <b className="text-ink">The forecast</b> is the same engine the ingest Lambda runs (core/forecast.ts), fitted every minute to what the box has sent.
+              </li>
+              <li>
+                <b className="text-ink">The decisions</b> follow the Lambda's rules: warn after four agreeing forecasts with r² ≥ 0.9, call it safe after six calm ones, alarm at 100.
+              </li>
+              <li>
+                <b className="text-ink">The chain</b> waits as the Step Functions workflow does: 1 minute for the room, 2 for the family, 3 for the neighbour.
+              </li>
+              <li>
+                <b className="text-ink">The box offline</b> does what its firmware does: fan on at 100, off once under 50 for two minutes.
+              </li>
+            </ul>
+            <p className="mt-4 text-[0.8125rem] text-faint">Change the room and the times change with it: nothing on this page is drawn by hand. The people and their replies are a scripted example.</p>
+          </Panel>
+        </section>
+      </main>
+      <Foot />
+    </div>
+  )
+}

@@ -1,208 +1,149 @@
-// The overview. First the night itself (Story), then what is left to know in daylight: the pages to open, how a
-// reading travels, what to do if someone is already unwell, and the questions people ask.
-import clsx from 'clsx'
-import { useEffect } from 'react'
-import { ArrowRight, ArrowUpRight, Phone } from 'lucide-react'
-import { clockEn } from '../../../core/src/index.ts'
-import { get, usePoll, type RoomView } from '../api.ts'
-import { Foot, Reveal } from '../kit.tsx'
-import { Story } from '../Story.tsx'
+// The home page is the instrument: the demo room live on the first screen, everything it does one scroll below,
+// then the other pages, what to do if someone is already unwell, and the questions people ask.
+import { ArrowRight, Box, Map, MessagesSquare, Network, Phone, PlayCircle, ShieldAlert, SlidersHorizontal, type LucideIcon } from 'lucide-react'
+import { useState } from 'react'
+import { Dashboard } from '../Dashboard.tsx'
+import { Foot, Panel, Reveal, Tag } from '../kit.tsx'
+import { useRoom } from '../live.ts'
+import { Header } from '../TopBar.tsx'
+import { Tour, type TourStep } from '../Tour.tsx'
 
-const DOORS: { href: string; name: string; photo: string; at?: string; span: string; text: string }[] = [
-  { href: '/family/demo', name: 'Live room', photo: 'live', at: '40% 100%', span: 'lg:col-span-7 lg:row-span-2', text: 'What a daughter in another city would keep open: the air now, where it is heading, how long is left.' },
-  { href: '/plan', name: 'Plan tonight', photo: 'coal', at: '60% 100%', span: 'lg:col-span-5', text: 'Set up your own room and heater, watch the whole night before it happens, then try the fixes.' },
-  { href: '/system', name: 'How it runs', photo: 'box', at: '60% 90%', span: 'lg:col-span-5', text: 'Every reading from the demo room, moving through AWS as it arrives.' },
-  { href: '/room/demo', name: 'Room phone', photo: 'alarm', at: '50% 85%', span: 'lg:col-span-4', text: 'An old phone by the bed becomes the voice of the room. Open it on yours.' },
-  { href: '/safety', name: 'Safety', photo: 'window', at: '50% 30%', span: 'lg:col-span-4', text: 'What to do if someone feels unwell. In Hindi and English, ready to print.' },
-  { href: '/family/demo#validation', name: 'Test bench', photo: 'morning-floor', at: '40% 60%', span: 'lg:col-span-4', text: 'Each sealed-box run puts the forecast next to the time the air really crossed the line.' },
-]
-
-const PATH: [string, string][] = [
-  ['The box', 'Smoke, gas and dust sensors on an Arduino Mega. A reading every two seconds.'],
-  ['IoT Core', 'Lets in only boxes with their own certificate.'],
-  ['Lambda', 'Scores the air, fits the curve, keeps it in DynamoDB.'],
-  ['EventBridge', 'Announces a change once: this room will turn dangerous.'],
-  ['Step Functions', 'Runs the alert chain and waits for a person to answer.'],
-  ['Polly', 'Says it in Hindi on the phone in the room.'],
+const PAGES: [string, string, string, LucideIcon][] = [
+  ['/night', 'Play a night', 'Four whole nights in about a minute each: the warning heard, ignored, a Wi-Fi cut, a safe room. Same code as the cloud.', PlayCircle],
+  ['/street', 'Neighbourhood', 'Sixteen homes on one winter night. How many cross the line without Subah Tak, and with it.', Map],
+  ['/plan', 'Plan tonight', 'Describe your own room and heater and watch the whole night before it happens, then try the fixes.', SlidersHorizontal],
+  ['/system', 'How it works', 'Every reading from the demo room moving through IoT Core, Lambda, EventBridge, Step Functions and Polly.', Network],
+  ['/box', 'The box', 'The sensors, the wiring, what the screen says, and how it protects the room when the internet is down.', Box],
+  ['/safety', 'Safety', 'What to do if someone feels unwell, in Hindi and English, ready to print or send to the family group.', ShieldAlert],
 ]
 
 const FIRST: [string, string][] = [
   ['Open everything', 'Doors and windows, wide. Heater off, LPG regulator closed.'],
   ['Get everyone outside', 'Into fresh air, even if they say they are fine. Confusion is a symptom.'],
-  ['Call for help', 'If anyone will not wake up or is breathing badly.'],
+  ['Call for help', 'If anyone will not wake up or is breathing badly: 108 or 112.'],
 ]
 
 const QUESTIONS: [string, string][] = [
-  [
-    'Is this a carbon monoxide alarm?',
-    'No. It estimates how much combustion gas and smoke have built up, using low-cost sensors. It does not measure carbon monoxide and it is not certified. If you can buy a certified CO alarm, buy one and use both.',
-  ],
+  ['Is this a carbon monoxide alarm?', 'No. It estimates how much combustion gas and smoke have built up, using low-cost sensors. It does not measure carbon monoxide and it is not certified. If you can buy a certified CO alarm, buy one and use both.'],
   ['Then why not just use an alarm?', 'An alarm starts when the air is already bad, and by then people can be too drowsy to get up. Subah Tak speaks at bedtime, while opening a window is still easy.'],
-  [
-    'How can it know about 1 AM?',
-    'A closed room fills along a curve, fast at first and then slower as it leaks. The box fits that curve to the first readings of the evening and reads off when it meets the danger line.',
-  ],
+  ['How can it know about 1 AM?', 'A closed room fills along a curve, fast at first and then slower as it leaks. The box fits that curve to the first readings of the evening and reads off when it meets the danger line.'],
   ['Does AI decide if a room is safe?', 'Never. Fixed rules make every safety decision. A language model may only reword one sentence, and its answer is thrown away unless the time and the instruction survive.'],
-  ['Do you test with a real heater indoors?', 'No. We use incense smoke in a sealed box, and the box only ever switches a fan.'],
-  [
-    'Is this built on an earlier project?',
-    'The sensor kit comes from our earlier project, BreatheIQ, and the README says so. The forecast, the bedtime flow, the alert chain and this site were built for Winter Hacks.',
-  ],
+  ['What if the internet goes down?', 'The box keeps its own danger line. If the air crosses it, it switches the exhaust fan on and shows a warning on its screen, with or without the cloud.'],
+  ['Is this built on an earlier project?', 'The sensor kit comes from our earlier project, BreatheIQ, and the README says so. The forecast, the bedtime flow, the alert chain and this site were built for Winter Hacks.'],
 ]
 
-const BIG = 'title text-[clamp(2.5rem,4.8vw,4.5rem)]'
-
-function now(demo?: RoomView): string | undefined {
-  const f = demo?.state?.forecast
-  if (!demo?.state || !f) return undefined
-  const clock = clockEn(demo.state.t)
-  if (f.status === 'danger-soon' && f.at) return `${clock} in the demo room. Poisonous by ${clockEn(f.at)}.`
-  if (f.status === 'danger-now') return `${clock} in the demo room. The alarm is sounding.`
-  if (f.status === 'safe' || f.status === 'clear') return `${clock} in the demo room. Safe till morning.`
-  return `${clock} in the demo room. Still learning how it breathes.`
-}
-
-// The photographs below the story cost a few hundred milliseconds to decode the first time they are drawn, which
-// lands as one hitch just as the story ends. Decoding them while the visitor is still reading the night spreads it out.
-const held: HTMLImageElement[] = []
-function warm() {
-  if (held.length) return
-  const names = [...DOORS.map((d) => d.photo), 'razai']
-  const next = () => {
-    const name = names.shift()
-    if (!name) return
-    const img = new Image()
-    img.src = `/film/${name}.webp`
-    held.push(img)
-    img.decode().catch(() => {}).finally(() => setTimeout(next, 120))
-  }
-  next()
-}
+const TOUR: TourStep[] = [
+  {
+    target: 'gauge',
+    title: 'A bedroom with a gas heater, live',
+    service: 'IoT Core',
+    text: 'A simulated bedroom plays a winter night at 20× speed and sends its readings into the real AWS pipeline, exactly like a box on a wall. 100 on the dial is the danger line.',
+  },
+  { target: 'forecast', title: 'When the air will turn poisonous', service: 'Lambda', text: 'Every reading re-fits how the room is filling and says when it will cross the line, as a window of times. This is the warning people get at bedtime.' },
+  { target: 'controls', title: 'Change the room yourself', text: 'Open the window or switch the heater off. Everyone watching sees it, and the forecast bends within a minute on the room’s clock.' },
+  { target: 'voice', title: 'Said in Hindi, by the bed', service: 'Polly', text: 'Amazon Polly speaks the warning on an old phone kept by the bed, while opening a window is still easy. Press play.' },
+  { target: 'chart', title: 'Tonight on one chart', service: 'DynamoDB', text: 'Measured air in orange, the fitted forecast dashed, the danger zone in red.' },
+  { target: 'chain', title: 'If nobody acts on the warning', service: 'Step Functions', text: 'The room, then the family, then a neighbour, then everyone, until someone answers and the air is clean. One tap stops it.' },
+  { target: 'telegram', title: 'What the family gets', service: 'Telegram', text: 'A Hindi voice note and one button. A daughter in Bengaluru can wake her mother in Bareilly.' },
+  { target: 'aws', title: 'AWS, as it happens', text: 'Each line is something AWS just did with this room. The How it works page draws it on the full map.' },
+  { target: 'report', title: 'The morning report', text: 'The night in one sentence and one chart, ready to send to the family group.' },
+  {
+    title: 'Now watch a whole night',
+    text: (
+      <>
+        <a href="/night" className="link text-ink">
+          Play a night
+        </a>{' '}
+        shows four nights in about a minute each, including the alarm and the family alert. The{' '}
+        <a href="/street" className="link text-ink">
+          Neighbourhood
+        </a>{' '}
+        shows what it does for sixteen homes.
+      </>
+    ),
+  },
+]
 
 export function Home() {
-  const { data: demo } = usePoll(() => get<RoomView>('/rooms/demo'), 4000)
-  const live = now(demo)
-  useEffect(() => {
-    const id = setTimeout(() => (window.requestIdleCallback ?? setTimeout)(warm), 2500)
-    return () => clearTimeout(id)
-  }, [])
+  const live = useRoom('demo')
+  const [tour, setTour] = useState(false)
   return (
-    <div>
-      <Story demo={demo} />
+    <div className="min-h-dvh">
+      <Header room={live.room} onTour={() => setTour(true)} />
+      <main className="wrap">
+        <Dashboard live={live} />
 
-      {/* the limewashed half of the wall, in daylight */}
-      <section className="day">
-        <div className="wrap pt-20 pb-20 lg:pt-28 lg:pb-28">
-          <Reveal className="flex flex-wrap items-end justify-between gap-x-16 gap-y-5">
-            <h2 className={clsx(BIG, 'max-w-[15ch]')}>That night is running right now.</h2>
-            <p className="max-w-[40ch] text-[1.125rem] leading-relaxed text-muted">A demo room lives through it again and again on AWS. Open any part of it. No sign-in, nothing to install.</p>
-          </Reveal>
-          <div className="mt-12 grid auto-rows-[260px] gap-3 sm:grid-cols-2 lg:mt-14 lg:grid-cols-12 lg:gap-4">
-            {DOORS.map((d, k) => (
-              <Reveal key={d.name} delay={(k % 3) * 0.06} className={clsx('h-full max-lg:first:sm:col-span-2', d.span)}>
-                <a href={d.href} className="group relative isolate flex h-full flex-col justify-end overflow-hidden rounded-[14px] bg-night p-6 text-cream">
-                  <img
-                    src={`/film/${d.photo}.webp`}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-[1200ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] group-hover:scale-[1.045]"
-                    style={{ objectPosition: d.at }}
-                  />
-                  <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,rgba(11,12,17,0.92)_0%,rgba(11,12,17,0.6)_30%,transparent_65%)]" />
-                  <h3 className={clsx('title flex items-center gap-2', k === 0 ? 'text-[2.25rem] lg:text-[3rem]' : 'text-[1.75rem]')}>
-                    {d.name}
-                    <ArrowUpRight size={k === 0 ? 30 : 22} className="opacity-60 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
-                  </h3>
-                  <p className={clsx('mt-1 max-w-[46ch] leading-snug text-cream/85', k === 0 && 'text-[1.125rem]')}>{d.text}</p>
-                  {k === 0 && live && <p className="tnum mt-3 text-[1rem] text-[#ff9a4d]">{live}</p>}
-                </a>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
+        <Reveal className="grid gap-4 pt-10 pb-4 md:grid-cols-2 lg:grid-cols-3">
+          {PAGES.map(([href, name, text, Icon]) => (
+            <a key={href} href={href} className="panel group flex gap-4 p-5 transition hover:border-line-strong hover:bg-surface-2">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] bg-ember/12 text-ember">
+                <Icon size={20} />
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-center justify-between text-[1.125rem] font-bold">
+                  {name} <ArrowRight size={17} className="text-muted transition group-hover:translate-x-1 group-hover:text-ink" />
+                </span>
+                <span className="mt-1 block text-[0.9375rem] leading-snug text-muted">{text}</span>
+              </span>
+            </a>
+          ))}
+        </Reveal>
 
-      {/* the painted half, under the red line */}
-      <section className="border-t-[6px] border-razai bg-wall text-cream">
-        <div className="wrap pt-20 pb-20 lg:pt-28 lg:pb-28">
-          <Reveal className="flex flex-wrap items-end justify-between gap-x-16 gap-y-5">
-            <h2 className={clsx(BIG, 'max-w-[16ch]')}>From a heater to a voice in the room</h2>
-            <div className="max-w-[44ch]">
-              <p className="text-[1.125rem] leading-relaxed text-cream/85">One box by the bed, the rest on AWS, put up with a single CDK command. The demo room goes through exactly the same steps as the real box.</p>
-              <a href="/system" className="link mt-4 inline-flex items-center gap-2 text-[1.0625rem]">
-                Watch readings arrive <ArrowRight size={17} />
+        <Reveal className="grid gap-4 py-4 lg:grid-cols-12">
+          <section className="panel flex flex-col justify-between gap-6 p-6 lg:col-span-5">
+            <div>
+              <p className="mono text-ember">Why it exists</p>
+              <p className="title mt-3 text-[clamp(1.75rem,2.6vw,2.5rem)]">Alarms ring when the air is already bad. By then people are too drowsy to get up.</p>
+              <p className="mt-4 leading-relaxed text-muted">
+                Every winter in North India families warm closed bedrooms with an LPG heater or a coal angithi, often because the power goes out at night. The room fills with gas nobody can
+                see or smell. An AIIMS New Delhi study found 95% of fatal carbon monoxide cases happen in winter.
+              </p>
+            </div>
+            <p className="text-[1.0625rem] font-semibold">Subah Tak speaks at bedtime, while opening a window is still easy.</p>
+          </section>
+          <section className="panel p-6 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="mono text-bad">If someone feels unwell right now</p>
+              <Tag tone="danger">Act first, read later</Tag>
+            </div>
+            <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+              {FIRST.map(([t, d], k) => (
+                <li key={t} className="tile p-4">
+                  <p className="tnum font-mono text-[1.5rem] font-medium text-bad">{k + 1}</p>
+                  <p className="mt-1 font-bold">{t}</p>
+                  <p className="mt-1 text-[0.9375rem] leading-snug text-muted">{d}</p>
+                </li>
+              ))}
+            </ol>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <a href="tel:112" className="btn bg-danger text-white hover:brightness-110">
+                <Phone size={16} /> Call 112
+              </a>
+              <a href="tel:108" className="btn btn-line">
+                <Phone size={16} /> Ambulance 108
+              </a>
+              <a href="/safety" className="btn btn-line">
+                Full safety guide <ArrowRight size={16} />
               </a>
             </div>
-          </Reveal>
-          <Reveal className="mt-14 lg:mt-20">
-            <ol className="grid gap-y-9 lg:grid-cols-6 lg:gap-x-8">
-              {PATH.map(([name, text], k) => (
-                <li key={name} className="relative max-lg:pl-8 lg:pt-9">
-                  <span className={clsx('absolute bg-cream/35 max-lg:top-3 max-lg:left-[5px] max-lg:w-px lg:top-[5px] lg:left-0 lg:h-px', k === PATH.length - 1 ? 'hidden' : 'max-lg:-bottom-12 lg:-right-8')} aria-hidden />
-                  <span className="absolute top-[7px] left-0 h-[11px] w-[11px] rounded-full bg-[#ff9a4d] lg:top-0" aria-hidden />
-                  <h3 className="title text-[1.625rem]">{name}</h3>
-                  <p className="mt-2 text-[1.0625rem] leading-snug text-cream/80">{text}</p>
-                </li>
-              ))}
-            </ol>
-          </Reveal>
-        </div>
-      </section>
+          </section>
+        </Reveal>
 
-      {/* the razai, pulled back */}
-      <section className="relative isolate overflow-hidden bg-[#4d0d11] text-cream">
-        <img src="/film/razai.webp" alt="" loading="lazy" decoding="async" className="absolute inset-0 -z-10 h-full w-full object-cover" />
-        <div className="absolute inset-0 -z-10 bg-[#3a080c]/72" />
-        <div className="wrap grid gap-12 py-20 lg:grid-cols-[1fr_1fr] lg:gap-20 lg:py-28">
-          <Reveal>
-            <h2 className={BIG}>Dizzy near a heater? Get out first.</h2>
-            <p className="mt-5 max-w-[44ch] text-[1.1875rem] leading-relaxed">A headache, dizziness or odd sleepiness near a flame can be carbon monoxide. It has no smell, and it does not pass on its own.</p>
-            <div className="mt-9 flex flex-wrap gap-3">
-              {[
-                ['112', 'Emergency'],
-                ['108', 'Ambulance'],
-              ].map(([n, what]) => (
-                <a key={n} href={`tel:${n}`} className="inline-flex items-center gap-4 rounded-[12px] bg-cream px-5 py-3.5 text-[#5f1216] transition-colors hover:bg-white">
-                  <Phone size={22} />
-                  <span className="title tnum text-[2.25rem] leading-none">{n}</span>
-                  <span className="text-[1rem]">{what}</span>
-                </a>
+        <Reveal className="py-4">
+          <Panel label="Questions people ask" right={<MessagesSquare size={16} className="text-faint" />}>
+            <dl className="grid gap-x-8 gap-y-6 md:grid-cols-2 lg:grid-cols-3">
+              {QUESTIONS.map(([q, a]) => (
+                <div key={q}>
+                  <dt className="text-[1.0625rem] font-bold">{q}</dt>
+                  <dd className="mt-1.5 text-[0.9375rem] leading-relaxed text-muted">{a}</dd>
+                </div>
               ))}
-            </div>
-          </Reveal>
-          <Reveal delay={0.08} className="self-center">
-            <ol>
-              {FIRST.map(([t, d]) => (
-                <li key={t} className="border-t border-cream/25 py-5 first:border-t-0 first:pt-0">
-                  <h3 className="title text-[1.75rem]">{t}</h3>
-                  <p className="mt-1 max-w-[44ch] text-[1.125rem] leading-relaxed text-cream/90">{d}</p>
-                </li>
-              ))}
-            </ol>
-            <a href="/safety" className="link mt-3 inline-flex items-center gap-2 text-[1.0625rem]">
-              The full guide, in Hindi and English <ArrowRight size={17} />
-            </a>
-          </Reveal>
-        </div>
-      </section>
-
-      <section className="day">
-        <div className="wrap grid gap-x-16 gap-y-12 py-20 lg:grid-cols-[1fr_2fr] lg:py-28">
-          <Reveal>
-            <h2 className={clsx(BIG, 'lg:sticky lg:top-16')}>Fair questions</h2>
-          </Reveal>
-          <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
-            {QUESTIONS.map(([q, a]) => (
-              <Reveal key={q} className="border-t border-line-strong pt-5">
-                <h3 className="title text-[1.5rem]">{q}</h3>
-                <p className="mt-2.5 leading-relaxed text-muted">{a}</p>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
+            </dl>
+          </Panel>
+        </Reveal>
+      </main>
       <Foot />
+      <Tour steps={TOUR} open={tour} onClose={() => setTour(false)} />
     </div>
   )
 }

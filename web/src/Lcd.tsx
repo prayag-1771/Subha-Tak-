@@ -1,7 +1,7 @@
 // The room box's 16×2 LCD, character for character: what the real box on the wall shows right now.
 export function Lcd({ lines }: { lines: [string, string] }) {
   return (
-    <div className="rounded-[8px] border-[7px] border-[#0b0c11] bg-[var(--lcd-bg)] px-3 py-2 shadow-[0_0_34px_-6px_rgba(189,240,122,0.4),inset_0_0_18px_rgba(60,110,20,0.5)]">
+    <div className="rounded-[8px] border-[7px] border-[#0b0a09] bg-[var(--lcd-bg)] px-3 py-2 shadow-[0_0_34px_-6px_rgba(189,240,122,0.4),inset_0_0_18px_rgba(60,110,20,0.5)]">
       {lines.map((line, row) => (
         <div key={row} className="grid grid-cols-16 gap-px">
           {line

@@ -20,6 +20,20 @@ A closed room with a steady heater fills along one curve, `C(t) = A + B·e^(−k
 
 **Fixed rules make every safety decision.** The danger line, the forecast and the alert chain are plain code. An AI model may only reword the friendly bedtime sentence, and its answer is discarded unless the time and the instruction survive unchanged.
 
+## The site
+
+| Page | What you can do there |
+|---|---|
+| **Live room** `/` | The demo room running through the real AWS pipeline at 20× speed: the dial, tonight's forecast, the alert chain as it climbs, the family's Telegram, what AWS is doing right now, tonight's morning report, every sensor, past alerts. A 60-second guided tour walks through it. |
+| **Play a night** `/night` | A whole night in about a minute, four ways: the warning ignored, the warning heard, the Wi-Fi down all night, a safe room. The same room model, forecast and alert rules as the cloud, run in the browser; it stops on each moment and reads every message aloud in Hindi. |
+| **Plan tonight** `/plan` | Describe a room and a heater; the night plays forward and shows the one change that keeps it safe. Plans are shareable links. |
+| **Neighbourhood** `/street` | Sixteen sample homes, each night played twice: with nobody watching, and with Subah Tak. |
+| **How it works** `/system` | The AWS map, lit up by each reading as it travels, with what each service does. |
+| **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. |
+| **Safety** `/safety` | What to do right now, in Hindi and English, with India's emergency numbers. |
+| **Room phone** `/room/demo` | The phone by the bed: the forecast in big type, the Hindi voice, and the full-screen alarm with one button to answer it. |
+| **Family page** `/family/<room>` | The same live view for one family's room, plus forecast-against-reality results. |
+
 ## Proof, not promises
 
 - **Forecast vs reality.** A test run locks the first bedtime forecast, then records when the box really crosses the danger line. The family page lists every run: forecast, actual, error, and how much warning it gave.
@@ -51,8 +65,7 @@ One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile>
 |---|---|
 | `core/` | Forecast engine, Smoke-Gas Index, simulated room, Hindi and English messages, tests |
 | `infra/` | AWS CDK stack and the Lambda functions |
-| `web/` | The site: one night as a scroll story, the live room, the night planner, the AWS map, safety guide and the room's phone page (React, Vite, Tailwind, WebGL) |
-| `art/` | The bedroom in the pictures: the 3D scene, the ray-tracing scripts and how it is relit live in the browser |
+| `web/` | The site above (React, Vite, Tailwind). `web/src/replay.ts` is the in-browser night: the core room model and forecast plus the ingest Lambda's rules and the alert chain's waits |
 | `firmware/` | Arduino Mega sketch for the room box |
 | `bridge/` | Laptop bridge: USB serial ⇄ AWS IoT Core |
 | `scripts/` | Deploy, Telegram setup, web publish, teardown |
