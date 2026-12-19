@@ -10,7 +10,7 @@ source: Subah Tak Safety page | /safety
 
 Sources: [Subah Tak README](https://github.com/prayag-1771/Subha-Tak-#readme) · [Subah Tak, Safety page](/safety)
 
-## At bedtime
+## What Subah Tak does at bedtime
 
 A small sensor box in the room learns how fast the air is filling with smoke and gas, and how fast the room changes its air. It forecasts when the air could cross its danger line, and when the oxygen could fall to 18%. Before anyone sleeps it says so in Hindi, and says what to change: open a window a little, or take the heater out.
 
