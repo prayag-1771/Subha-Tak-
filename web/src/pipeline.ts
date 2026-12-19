@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clockEn } from '../../core/src/index.ts'
 import type { Incident, RoomView } from './api.ts'
+import { t } from './lang.ts'
 
 export interface LogLine {
   key: number
@@ -14,14 +15,18 @@ export interface LogLine {
 }
 export type Flow = 'reading-sim' | 'reading-box' | 'event' | 'voice' | 'alarm' | 'telegram' | 'step'
 
-const STEP_TEXT: Record<string, string> = {
-  'room-alarm': 'room alarm, Hindi voice and fan on',
-  family: 'family told on Telegram',
-  neighbour: 'neighbour asked to knock',
-  everyone: 'everyone told',
-  ack: 'someone answered; the chain stops escalating',
-  close: 'air clean: incident closed',
-}
+const stepText = (k: string) =>
+  ({
+    'room-alarm': t('room alarm, Hindi voice and fan on', 'कमरे का अलार्म, हिन्दी आवाज़ और पंखा चालू'),
+    family: t('family told on Telegram', 'Telegram पर परिवार को बताया'),
+    neighbour: t('neighbour asked to knock', 'पड़ोसी से दरवाज़ा खटखटाने को कहा'),
+    everyone: t('everyone told', 'सबको बताया'),
+    ack: t('someone answered; the chain stops escalating', 'किसी ने जवाब दिया; कड़ी आगे नहीं बढ़ेगी'),
+    close: t('air clean: incident closed', 'हवा साफ़: घटना बंद'),
+  })[k]
+const DRIVER: Record<string, [string, string]> = { smoke: ['smoke', 'धुआँ'], gas: ['gas', 'गैस'], air: ['stale air', 'बासी हवा'] }
+const STATUS: Record<string, [string, string]> = { learning: ['learning', 'सीख रहा है'], clear: ['clear', 'साफ़'], safe: ['safe', 'सुरक्षित'], 'danger-soon': ['danger soon', 'जल्द ख़तरा'], 'danger-now': ['danger now', 'अभी ख़तरा'] }
+const two = (m: Record<string, [string, string]>, k: string) => t(...(m[k] ?? [k, k]))
 
 export function usePipeline(room: RoomView | undefined, incidents: Incident[] | undefined, onFlow?: (flow: Flow) => void, keep = 9) {
   const [log, setLog] = useState<LogLine[]>([])
@@ -29,10 +34,7 @@ export function usePipeline(room: RoomView | undefined, incidents: Incident[] | 
   const counter = useRef(0)
   const flow = useRef(onFlow)
   flow.current = onFlow
-  const say = useCallback(
-    (service: string, text: string, tone: LogLine['tone'] = 'muted') => setLog((l) => [{ key: ++counter.current, at: Date.now(), service, text, tone }, ...l].slice(0, keep)),
-    [keep],
-  )
+  const say = useCallback((service: string, text: string, tone: LogLine['tone'] = 'muted') => setLog((l) => [{ key: ++counter.current, at: Date.now(), service, text, tone }, ...l].slice(0, keep)), [keep])
   const timers = useRef<number[]>([])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
@@ -45,19 +47,20 @@ export function usePipeline(room: RoomView | undefined, incidents: Incident[] | 
     if (s.updatedAt !== p.updatedAt) {
       if (!first) setSeen((n) => n + 1)
       flow.current?.(room.kind === 'sim' ? 'reading-sim' : 'reading-box')
-      say('IoT Core → Lambda', `reading scored: air ${Math.round(s.index)}, ${s.driver} leading`)
+      say('IoT Core → Lambda', t(`reading scored: air ${Math.round(s.index)}, ${two(DRIVER, s.driver)} leading`, `रीडिंग तौली: हवा ${Math.round(s.index)}, सबसे आगे ${two(DRIVER, s.driver)}`))
     }
     if (!first && s.forecast.status !== p.status) {
       const ev = s.forecast.status === 'danger-soon' ? 'BedtimeWarning' : s.forecast.status === 'danger-now' ? 'AirDangerous' : s.forecast.status === 'safe' || s.forecast.status === 'clear' ? 'ForecastSafe' : null
-      say('Lambda · forecast', `now ${s.forecast.status.replace('-', ' ')}${s.forecast.at ? `, crossing about ${clockEn(s.forecast.at)}` : ''}`, s.forecast.status.startsWith('danger') ? 'warn' : 'ok')
+      const at = s.forecast.at ? t(`, crossing about ${clockEn(s.forecast.at)}`, `, लगभग ${clockEn(s.forecast.at)} पर रेखा पार`) : ''
+      say('Lambda · forecast', t(`now ${two(STATUS, s.forecast.status)}${at}`, `अब ${two(STATUS, s.forecast.status)}${at}`), s.forecast.status.startsWith('danger') ? 'warn' : 'ok')
       if (ev) {
         flow.current?.('event')
-        timers.current.push(window.setTimeout(() => say('EventBridge', `${ev} event on the subahtak bus`, 'warn'), 500))
+        timers.current.push(window.setTimeout(() => say('EventBridge', t(`${ev} event on the subahtak bus`, `subahtak बस पर ${ev} इवेंट`), 'warn'), 500))
       }
     }
     if (!first && room.lastMessage && room.lastMessage.id !== p.msg) {
       flow.current?.('voice')
-      say('Polly → S3', `spoke "${room.lastMessage.kind}" in Hindi and saved the recording`, 'ok')
+      say('Polly → S3', t(`spoke "${room.lastMessage.kind}" in Hindi and saved the recording`, `"${room.lastMessage.kind}" हिन्दी में बोला और रिकॉर्डिंग रखी`), 'ok')
     }
     prev.current = { updatedAt: s.updatedAt, status: s.forecast.status, msg: room.lastMessage?.id, steps: p.steps }
   }, [room, say])
@@ -69,7 +72,7 @@ export function usePipeline(room: RoomView | undefined, incidents: Incident[] | 
     if (p.steps !== undefined && n > p.steps && inc) {
       const last = inc.status === 'closed' && n === inc.steps.length + 1 ? 'close' : inc.steps[inc.steps.length - 1]?.step
       flow.current?.(last === 'room-alarm' ? 'alarm' : last === 'family' || last === 'neighbour' || last === 'everyone' ? 'telegram' : 'step')
-      say('Step Functions', STEP_TEXT[last ?? ''] ?? last ?? 'step', last === 'close' || last === 'ack' ? 'ok' : 'bad')
+      say('Step Functions', stepText(last ?? '') ?? last ?? t('step', 'क़दम'), last === 'close' || last === 'ack' ? 'ok' : 'bad')
     }
     prev.current.steps = n
   }, [incidents, say])

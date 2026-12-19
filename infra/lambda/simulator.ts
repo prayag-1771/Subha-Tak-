@@ -53,7 +53,7 @@ async function takeLease(roomId: string): Promise<boolean> {
 }
 
 /** Morning: learn the room from last night's sealed build-up, then set the room up for the next night. */
-async function nextNight(room: Room, now: number) {
+export async function nextNight(room: Room, now: number) {
   const sim = room.sim!
   const rows = await recentReadings(room.roomId, sim.nightStartedAt, 5000, now)
   // learn only from the first clean build-up: stop at the danger line, or as soon as the curve turns
@@ -75,7 +75,9 @@ async function nextNight(room: Room, now: number) {
     })
     log('learned', { roomId: room.roomId, ...learned })
   }
-  const start = tenPmIst(now)
+  // the next 10 PM on the room's clock, never one this night has already passed
+  let start = tenPmIst(now)
+  if (start <= now) start += 24 * 3_600_000
   await ddb.send(
     new UpdateCommand({
       TableName: env.rooms,

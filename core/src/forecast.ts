@@ -212,3 +212,23 @@ export function forecast(samples: Sample[], opts: ForecastOptions = {}): Forecas
   const window: [number, number] = near.length ? [Math.min(...near), Math.max(...near)] : [at, at]
   return { ...out, status: 'danger-soon', at, etaMs: Math.max(0, at - last.t), window }
 }
+
+/**
+ * May a room that was warned tonight now be told it is safe after all? Only when the forecast is calm and
+ * settles clearly under the line AND the air has stopped climbing. Early in a build-up a curve fit can dip
+ * under the line for a few minutes while a shut room is still filling; a room that someone actually fixed
+ * (window open, heater out) stops rising. Measured in minutes of room time, so it works at any reading rate.
+ */
+export function safeAfterWarning(f: Forecast, samples: Sample[], line = 100, margin = 30): boolean {
+  if (f.status !== 'safe' && f.status !== 'clear') return false
+  if ((f.settle ?? 0) >= line - margin || !samples.length) return false
+  const end = samples[samples.length - 1].t
+  const mean = (from: number, to: number) => {
+    const xs = samples.filter((p) => p.t > end - from * 60_000 && p.t <= end - to * 60_000)
+    return xs.length ? xs.reduce((a, p) => a + p.v, 0) / xs.length : undefined
+  }
+  if (end - samples[0].t < 12 * 60_000) return false
+  const now = mean(3, 0)
+  const before = mean(13, 8)
+  return now !== undefined && before !== undefined && now - before <= 1
+}

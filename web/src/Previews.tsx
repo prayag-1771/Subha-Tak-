@@ -2,6 +2,7 @@
 // old phone kept by the bed. The replay drives both minute by minute; the live room shows the real sentences.
 import clsx from 'clsx'
 import { BellRing, Check, Play, WifiOff } from 'lucide-react'
+import { isHi, t } from './lang.ts'
 import { clockEn, clockHi } from '../../core/src/index.ts'
 
 export interface Chat {
@@ -19,11 +20,11 @@ export function TelegramPreview({ chats, person, className, note }: { chats: Cha
         <span className="grid h-9 w-9 place-items-center rounded-full bg-gradient-to-br from-[#ff8a3d] to-[#e2552a] text-[0.9375rem] font-bold text-[#0e0d0c]">ST</span>
         <span className="min-w-0">
           <span className="block text-[0.9375rem] leading-tight font-semibold">Subah Tak</span>
-          <span className="block text-[0.75rem] text-[#7f91a4]">bot · {person}'s room</span>
+          <span className="block text-[0.75rem] text-[#7f91a4]">{t(`bot · ${person}'s room`, `बॉट · ${person} का कमरा`)}</span>
         </span>
       </div>
       <div className="grid max-h-[340px] gap-2.5 overflow-y-auto p-3.5" style={{ backgroundImage: 'radial-gradient(circle at 20% 10%, rgba(42,171,238,0.06), transparent 50%)' }}>
-        {chats.length === 0 && <p className="py-8 text-center text-[0.875rem] text-[#7f91a4]">{note ?? 'No messages tonight. The bot only writes when something needs doing.'}</p>}
+        {chats.length === 0 && <p className="py-8 text-center text-[0.875rem] text-[#7f91a4]">{note ?? t('No messages tonight. The bot only writes when something needs doing.', 'आज रात कोई संदेश नहीं। बॉट तभी लिखता है जब कुछ करना ज़रूरी हो।')}</p>}
         {chats.map((c, k) => (
           <div key={k} className="max-w-[94%]">
             <div className="rounded-[14px] rounded-tl-[4px] bg-[#182533] px-3.5 py-2.5">
@@ -41,12 +42,12 @@ export function TelegramPreview({ chats, person, className, note }: { chats: Cha
                 </div>
               )}
               <p className="hindi text-[0.9375rem] leading-snug">{c.hi}</p>
-              <p className="mt-1 text-[0.8125rem] leading-snug text-[#9fb0c2]">{c.en}</p>
+              {!isHi() && <p className="mt-1 text-[0.8125rem] leading-snug text-[#9fb0c2]">{c.en}</p>}
               {c.time && <p className="mt-1 text-right text-[0.6875rem] text-[#6c8095]">{c.time}</p>}
             </div>
             {c.alert && (
               <span className="mt-1 flex items-center justify-center gap-1.5 rounded-[10px] bg-[#1d2c3b] px-2 py-2 text-[0.8125rem] font-medium">
-                <Check size={13} /> मैं संभाल रहा हूँ · I am on it
+                <Check size={13} /> मैं संभाल रहा हूँ{isHi() ? '' : ' · I am on it'}
               </span>
             )}
           </div>
@@ -97,12 +98,12 @@ export function PhonePreview({ state, index, time, className }: { state: PhoneSt
           {state.kind === 'offline' && (
             <>
               <WifiOff size={28} className="mx-auto text-warn" />
-              <p className="mt-2 text-[0.875rem] leading-snug text-muted">No internet. The box on the wall is watching on its own.</p>
+              <p className="mt-2 text-[0.875rem] leading-snug text-muted">{t('No internet. The box on the wall is watching on its own.', 'इंटरनेट नहीं है। दीवार पर लगा बॉक्स अपने-आप नज़र रख रहा है।')}</p>
             </>
           )}
         </div>
         <div className={clsx('rounded-[12px] px-3 py-2 text-left', alarm ? 'bg-black/25' : 'bg-white/5')}>
-          <p className="text-[10px] opacity-70">हवा अभी · air now</p>
+          <p className="text-[10px] opacity-70">हवा अभी{isHi() ? '' : ' · air now'}</p>
           <p className="tnum text-[1.25rem] leading-none font-bold">{Math.round(index)}</p>
         </div>
       </div>

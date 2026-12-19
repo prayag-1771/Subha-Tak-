@@ -3,8 +3,8 @@
 // EventBridge event when the room's story changes: a warning is due, the room turned safe,
 // or the air crossed the danger line.
 import { PutCommand } from '@aws-sdk/lib-dynamodb'
-import { baselineFrom, forecast, smokeGasIndex, type Reading } from '../../core/src/index.ts'
-import { ddb, emit, env, getRoom, log, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
+import { baselineFrom, forecast, safeAfterWarning, smokeGasIndex, type Reading } from '../../core/src/index.ts'
+import { dangerLine, ddb, emit, env, getRoom, log, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
 
 const MIN = 60_000
 const num = (x: unknown, fallback = 0) => (Number.isFinite(Number(x)) ? Number(x) : fallback)
@@ -47,10 +47,10 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   )
 
   const rows = await recentReadings(roomId, reading.t - 40 * MIN, 1500, reading.t)
-  const f = forecast(
-    rows.map((r) => ({ t: r.t, v: r.index, driver: r.driver })),
-    { knownAirChanges: room.knownAirChanges },
-  )
+  // rooms with someone more vulnerable asleep get the warning and the alarm earlier, at 80 instead of 100
+  const line = dangerLine(room)
+  const samples = rows.map((r) => ({ t: r.t, v: r.index, driver: r.driver }))
+  const f = forecast(samples, { knownAirChanges: room.knownAirChanges, line })
 
   // ── the room's story for tonight ──
   const ep = { ...(room.episode ?? { startedAt: reading.t }) }
@@ -66,6 +66,8 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
       safeAt: undefined,
       soonStreak: 0,
       calmStreak: 0,
+      soonSince: undefined,
+      calmSince: undefined,
     })
   }
   if (ix.value < 5) ep.cleanSince ??= reading.t
@@ -76,12 +78,19 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   }
 
   // Hysteresis: early in a build-up the fit can wobble between "danger" and "safe". A warning needs
-  // the forecast to hold for four readings with a good fit; "safe" needs it to hold for six and settle
-  // clearly below the line. If a room called safe turns dangerous again, it is warned again.
-  ep.soonStreak = f.status === 'danger-soon' ? (ep.soonStreak ?? 0) + 1 : 0
-  ep.calmStreak = f.status === 'safe' || f.status === 'clear' ? (ep.calmStreak ?? 0) + 1 : 0
+  // the forecast to hold for four readings and two minutes with a good fit; "safe" needs six readings
+  // and three minutes, and to settle clearly below the line. The minutes matter for a real box, which
+  // reads every 2 seconds; the demo room reads every 30 seconds of its clock. If a room called safe
+  // turns dangerous again, it is warned again.
+  const soon = f.status === 'danger-soon'
+  const calm = f.status === 'safe' || f.status === 'clear'
+  ep.soonStreak = soon ? (ep.soonStreak ?? 0) + 1 : 0
+  ep.soonSince = soon ? (ep.soonSince ?? reading.t) : undefined
+  ep.calmStreak = calm ? (ep.calmStreak ?? 0) + 1 : 0
+  ep.calmSince = calm ? (ep.calmSince ?? reading.t) : undefined
+  const held = (since: number | undefined, min: number) => since !== undefined && reading.t - since >= min * MIN
   const who = { roomId, person: room.person, heater: room.heater }
-  const steadyDanger = ep.soonStreak >= 4 && (f.fit?.r2 ?? 0) >= 0.9
+  const steadyDanger = ep.soonStreak >= 4 && held(ep.soonSince, 2) && (f.fit?.r2 ?? 0) >= 0.9
   if (steadyDanger && (!ep.warnedAt || ep.safeAt) && !ep.incidentId) {
     await emit('BedtimeWarning', { ...who, at: f.at, window: f.window, airChangesPerHour: f.airChangesPerHour, r2: f.fit?.r2 })
     ep.warnedAt = reading.t
@@ -89,7 +98,9 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
     delete ep.safeAt
     log('bedtime-warning', { roomId, at: f.at, window: f.window })
   }
-  if (ep.warnedAt && !ep.safeAt && !ep.incidentId && ep.calmStreak >= 6 && (f.settle ?? 0) < 85) {
+  // "safe after all" only once the forecast settles well under the line and the air has stopped climbing:
+  // an early fit can dip under the line for minutes while a shut room is still filling (see web/src/accuracy.ts)
+  if (ep.warnedAt && !ep.safeAt && !ep.incidentId && ep.calmStreak >= 6 && held(ep.calmSince, 3) && safeAfterWarning(f, samples, line)) {
     await emit('ForecastSafe', { ...who, settle: f.settle })
     ep.safeAt = reading.t
   }
@@ -117,7 +128,7 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
     if (!validation.forecastMadeAt && f.status === 'danger-soon' && f.at) {
       Object.assign(validation, { forecastMadeAt: reading.t, forecastAt: f.at, window: f.window })
     }
-    if (ix.value >= 100) {
+    if (ix.value >= line) {
       const forecastAt = validation.forecastAt
       await ddb.send(
         new PutCommand({

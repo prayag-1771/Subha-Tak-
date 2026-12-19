@@ -13,6 +13,7 @@ import { Foot, PageHead, Panel, Stat, Tag } from '../kit.tsx'
 import { hm as minutes } from '../live.ts'
 import { DEFAULT, FIXES, MIN, SIZE, simulate, type Night, type Plan } from '../night.ts'
 import { say } from '../speech.ts'
+import { isHi, t } from '../lang.ts'
 import { Header } from '../TopBar.tsx'
 
 function Choice<T extends string | number | boolean | null>({ label, value, options, onPick }: { label: string; value: T; options: [T, string, string?][]; onPick: (v: T) => void }) {
@@ -37,7 +38,7 @@ function Choice<T extends string | number | boolean | null>({ label, value, opti
   )
 }
 
-const tone = (v: number) => (v >= 100 ? 'var(--bad)' : v >= 60 ? 'var(--ember)' : 'var(--ok)')
+const tone = (v: number, line = 100) => (v >= line ? 'var(--bad)' : v >= line * 0.6 ? 'var(--ember)' : 'var(--ok)')
 const hm = (t: number) => new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()
 const PLOT_LEFT = 40
 const PLOT_RIGHT = 8
@@ -59,8 +60,8 @@ const NightPlot = memo(function NightPlot({ night, alt, onPick }: { night: Night
         data={data}
         margin={{ top: 8, right: PLOT_RIGHT, bottom: 0, left: 0 }}
         onClick={(e) => {
-          const t = Number((e as { activeLabel?: number }).activeLabel)
-          if (Number.isFinite(t) && t > 0) onPick(Math.round((t - night.points[0].t) / MIN))
+          const at = Number((e as { activeLabel?: number }).activeLabel)
+          if (Number.isFinite(at) && at > 0) onPick(Math.round((at - night.points[0].t) / MIN))
         }}
       >
         <defs>
@@ -70,8 +71,8 @@ const NightPlot = memo(function NightPlot({ night, alt, onPick }: { night: Night
           </linearGradient>
         </defs>
         <CartesianGrid stroke="var(--border)" vertical={false} />
-        <ReferenceArea y1={100} y2={top} fill="var(--danger)" fillOpacity={0.08} />
-        <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} ticks={hours} tickFormatter={(t: number) => hm(t).replace(':00', '')} tick={tick} tickLine={false} axisLine={false} />
+        <ReferenceArea y1={night.line} y2={top} fill="var(--danger)" fillOpacity={0.08} />
+        <XAxis dataKey="t" type="number" domain={['dataMin', 'dataMax']} ticks={hours} tickFormatter={(at: number) => hm(at).replace(':00', '')} tick={tick} tickLine={false} axisLine={false} />
         <YAxis domain={[0, top]} tick={tick} tickLine={false} axisLine={false} width={PLOT_LEFT} />
         <Tooltip
           cursor={{ stroke: 'var(--border-strong)' }}
@@ -79,15 +80,21 @@ const NightPlot = memo(function NightPlot({ night, alt, onPick }: { night: Night
             active && payload?.length ? (
               <div className="rounded-lg border border-line-strong bg-surface-2 px-4 py-2.5 text-[0.9375rem] shadow-xl">
                 <p className="text-faint">{hm(payload[0].payload.t)}</p>
-                <p className="text-ember">as planned: {Math.round(payload[0].payload.v)}</p>
-                {payload[0].payload.alt !== undefined && <p className="text-ok">with the fix: {Math.round(payload[0].payload.alt)}</p>}
+                <p className="text-ember">
+                  {t('as planned', 'योजना के मुताबिक़')}: {Math.round(payload[0].payload.v)}
+                </p>
+                {payload[0].payload.alt !== undefined && (
+                  <p className="text-ok">
+                    {t('with the fix', 'उपाय के साथ')}: {Math.round(payload[0].payload.alt)}
+                  </p>
+                )}
               </div>
             ) : null
           }
         />
         <Area type="monotone" dataKey="v" stroke="var(--ember)" strokeWidth={2} fill="url(#plan-fill)" isAnimationActive={false} />
         {alt && <Line type="monotone" dataKey="alt" stroke="var(--ok)" strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />}
-        <ReferenceLine y={100} stroke="var(--danger)" strokeDasharray="4 4" label={{ value: 'DANGER LINE 100', position: 'insideTopRight', ...tick, fill: 'var(--bad)' }} />
+        <ReferenceLine y={night.line} stroke="var(--danger)" strokeDasharray="4 4" label={{ value: t(`DANGER LINE ${night.line}`, `ख़तरे की रेखा ${night.line}`), position: 'insideTopRight', ...tick, fill: 'var(--bad)' }} />
       </ComposedChart>
     </ResponsiveContainer>
   )
@@ -140,6 +147,7 @@ const KEYS: [keyof Plan, string][] = [
   ['sleepers', 'p'],
   ['on', 'o'],
   ['hours', 'b'],
+  ['sensitive', 'v'],
 ]
 function readPlan(): Plan {
   const q = new URLSearchParams(window.location.hash.slice(1))
@@ -152,6 +160,7 @@ function readPlan(): Plan {
   pick('window', q.get('w'), (x) => ['closed', 'crack', 'open'].includes(String(x)))
   pick('door', q.get('d'), (x) => ['closed', 'ajar'].includes(String(x)))
   if (q.has('f')) p.fan = q.get('f') === '1'
+  if (q.has('v')) p.sensitive = q.get('v') === '1'
   pick('sleepers', Number(q.get('p')), (x) => Number(x) >= 1 && Number(x) <= 6)
   pick('on', Number(q.get('o')), (x) => [20, 21, 22].includes(Number(x)))
   if (q.has('b')) p.hours = q.get('b') === 'all' ? null : [1, 2].includes(Number(q.get('b'))) ? Number(q.get('b')) : null
@@ -159,7 +168,7 @@ function readPlan(): Plan {
 }
 function linkOf(p: Plan): string {
   const q = new URLSearchParams()
-  for (const [k, short] of KEYS) q.set(short, k === 'fan' ? (p.fan ? '1' : '0') : k === 'hours' ? (p.hours === null ? 'all' : String(p.hours)) : String(p[k]))
+  for (const [k, short] of KEYS) q.set(short, k === 'fan' || k === 'sensitive' ? (p[k] ? '1' : '0') : k === 'hours' ? (p.hours === null ? 'all' : String(p.hours)) : String(p[k]))
   return `${window.location.origin}/plan#${q.toString()}`
 }
 
@@ -172,7 +181,7 @@ export function PlanPage() {
   const night = useMemo(() => simulate(plan), [plan])
   const fixes = useMemo(
     () =>
-      FIXES.flatMap((f) => {
+      FIXES().flatMap((f) => {
         const p = f.apply(plan)
         return p ? [{ label: f.label, plan: p, night: simulate(p) }] : []
       }),
@@ -188,12 +197,13 @@ export function PlanPage() {
   const { i, playing, pick, toggle } = useClock(last)
   const at = night.points[i]
   const frac = i / last
-  const state = at.v >= 100 ? 'poisonous' : at.v >= 60 ? 'getting heavy' : 'fine'
+  const line = night.line
+  const state = at.v >= line ? t('poisonous', 'ज़हरीली') : at.v >= line * 0.6 ? t('getting heavy', 'भारी हो रही है') : t('fine', 'ठीक')
   const share = async () => {
     const link = linkOf(plan)
     try {
       await navigator.clipboard.writeText(link)
-      toast.success('Link copied. Whoever opens it sees this room and this night.')
+      toast.success(t('Link copied. Whoever opens it sees this room and this night.', 'लिंक कॉपी हो गया। जो भी इसे खोलेगा, उसे यही कमरा और यही रात दिखेगी।'))
     } catch {
       toast(link)
     }
@@ -203,52 +213,128 @@ export function PlanPage() {
     <div className="min-h-dvh">
       <Header />
       <PageHead
-        crumb="Plan tonight"
-        title={night.crossAt ? <>Your room turns poisonous by <span className="text-bad">{clockEn(night.crossAt)}</span></> : <span className="text-ok">Your room stays safe till morning</span>}
+        crumb={t('Plan tonight', 'आज रात की योजना')}
+        title={
+          night.crossAt ? (
+            isHi() ? (
+              <>
+                आपके कमरे की हवा <span className="text-bad">{clockEn(night.crossAt)}</span> तक ज़हरीली हो जाएगी
+              </>
+            ) : (
+              <>
+                Your room turns poisonous by <span className="text-bad">{clockEn(night.crossAt)}</span>
+              </>
+            )
+          ) : (
+            <span className="text-ok">{t('Your room stays safe till morning', 'आपका कमरा सुबह तक सुरक्षित रहेगा')}</span>
+          )
+        }
         hi={night.crossAt ? `हवा लगभग ${clockHi(night.crossAt)} तक ज़हरीली हो जाएगी।` : 'आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।'}
         right={
           <button type="button" className="btn btn-line" onClick={share}>
-            <Link2 size={16} /> Share this plan
+            <Link2 size={16} /> {t('Share this plan', 'यह योजना भेजिए')}
           </button>
         }
       >
-        Describe the room and the heater. The whole night plays forward with the same room model and forecast the box uses.
+        {t('Describe the room and the heater. The whole night plays forward with the same room model and forecast the box uses.', 'कमरा और हीटर चुनिए। पूरी रात उसी कमरे के मॉडल और पूर्वानुमान से आगे चलती है जो बॉक्स इस्तेमाल करता है।')}
       </PageHead>
 
       <main className="wrap grid gap-4 pb-4">
         <section className="grid gap-4 lg:grid-cols-12">
-          <Panel label="The room" right={<button type="button" onClick={() => setPlan(DEFAULT)} className="mono inline-flex items-center gap-1.5 text-faint hover:text-ink"><RotateCcw size={13} /> Start again</button>} className="grid content-start gap-3 lg:col-span-4">
-            <Choice label="Heater" value={plan.heater} onPick={(heater) => set({ heater })} options={[['gas-heater', 'LPG heater'], ['angithi', 'Coal angithi'], ['off', 'None']]} />
-            <Choice label="Room" value={plan.size} onPick={(size) => set({ size })} options={(Object.keys(SIZE) as Plan['size'][]).map((k) => [k, SIZE[k].label, SIZE[k].note])} />
-            <Choice label="Window" value={plan.window} onPick={(window) => set({ window })} options={[['closed', 'Shut'], ['crack', 'A little'], ['open', 'Open']]} />
+          <Panel
+            label={t('The room', 'कमरा')}
+            right={
+              <button type="button" onClick={() => setPlan(DEFAULT)} className="mono inline-flex items-center gap-1.5 text-faint hover:text-ink">
+                <RotateCcw size={13} /> {t('Start again', 'फिर से शुरू')}
+              </button>
+            }
+            className="grid content-start gap-3 lg:col-span-4"
+          >
+            <Choice
+              label={t('Heater', 'हीटर')}
+              value={plan.heater}
+              onPick={(heater) => set({ heater })}
+              options={[
+                ['gas-heater', t('LPG heater', 'एलपीजी हीटर')],
+                ['angithi', t('Coal angithi', 'अंगीठी')],
+                ['off', t('None', 'कोई नहीं')],
+              ]}
+            />
+            <Choice label={t('Room', 'कमरा')} value={plan.size} onPick={(size) => set({ size })} options={(Object.keys(SIZE) as Plan['size'][]).map((k) => [k, t(SIZE[k].label, SIZE[k].hi), SIZE[k].note])} />
+            <Choice
+              label={t('Window', 'खिड़की')}
+              value={plan.window}
+              onPick={(window) => set({ window })}
+              options={[
+                ['closed', t('Shut', 'बंद')],
+                ['crack', t('A little', 'थोड़ी')],
+                ['open', t('Open', 'खुली')],
+              ]}
+            />
             <div className="grid grid-cols-2 gap-3">
-              <Choice label="Door" value={plan.door} onPick={(door) => set({ door })} options={[['closed', 'Shut'], ['ajar', 'Ajar']]} />
-              <Choice label="Exhaust fan" value={plan.fan} onPick={(fan) => set({ fan })} options={[[false, 'Off'], [true, 'On']]} />
+              <Choice
+                label={t('Door', 'दरवाज़ा')}
+                value={plan.door}
+                onPick={(door) => set({ door })}
+                options={[
+                  ['closed', t('Shut', 'बंद')],
+                  ['ajar', t('Ajar', 'थोड़ा खुला')],
+                ]}
+              />
+              <Choice
+                label={t('Exhaust fan', 'एग्ज़ॉस्ट फ़ैन')}
+                value={plan.fan}
+                onPick={(fan) => set({ fan })}
+                options={[
+                  [false, t('Off', 'बंद')],
+                  [true, t('On', 'चालू')],
+                ]}
+              />
             </div>
-            <Choice label="Heater goes on at" value={plan.on} onPick={(on) => set({ on })} options={[[20, '8 PM'], [21, '9 PM'], [22, '10 PM']]} />
-            <Choice label="and burns for" value={plan.hours} onPick={(hours) => set({ hours })} options={[[null, 'All night'], [2, '2 hours'], [1, '1 hour']]} />
+            <Choice label={t('Heater goes on at', 'हीटर कब जलेगा')} value={plan.on} onPick={(on) => set({ on })} options={[[20, '8 PM'], [21, '9 PM'], [22, '10 PM']]} />
+            <Choice
+              label={t('and burns for', 'और कितनी देर')}
+              value={plan.hours}
+              onPick={(hours) => set({ hours })}
+              options={[
+                [null, t('All night', 'पूरी रात')],
+                [2, t('2 hours', '2 घंटे')],
+                [1, t('1 hour', '1 घंटा')],
+              ]}
+            />
+            <Choice
+              label={t('Who sleeps here', 'यहाँ कौन सोता है')}
+              value={plan.sensitive}
+              onPick={(sensitive) => set({ sensitive })}
+              options={[
+                [false, t('Adults', 'बड़े लोग')],
+                [true, t('A baby or elderly', 'बच्चा या बुज़ुर्ग'), t('warned at 80', '80 पर चेतावनी')],
+              ]}
+            />
             <div className="flex items-center justify-between pt-1">
-              <span className="mono text-faint">People sleeping</span>
+              <span className="mono text-faint">{t('People sleeping', 'सोने वाले लोग')}</span>
               <div className="flex items-center gap-1">
-                <button type="button" aria-label="Fewer people" onClick={() => set({ sleepers: Math.max(1, plan.sleepers - 1) })} className="grid h-10 w-10 place-items-center rounded-[10px] bg-surface-2 hover:bg-surface-3">
+                <button type="button" aria-label={t('Fewer people', 'कम लोग')} onClick={() => set({ sleepers: Math.max(1, plan.sleepers - 1) })} className="grid h-10 w-10 place-items-center rounded-[10px] bg-surface-2 hover:bg-surface-3">
                   <Minus size={15} />
                 </button>
                 <span className="tnum w-9 text-center text-[1.25rem] font-bold">{plan.sleepers}</span>
-                <button type="button" aria-label="More people" onClick={() => set({ sleepers: Math.min(6, plan.sleepers + 1) })} className="grid h-10 w-10 place-items-center rounded-[10px] bg-surface-2 hover:bg-surface-3">
+                <button type="button" aria-label={t('More people', 'ज़्यादा लोग')} onClick={() => set({ sleepers: Math.min(6, plan.sleepers + 1) })} className="grid h-10 w-10 place-items-center rounded-[10px] bg-surface-2 hover:bg-surface-3">
                   <Plus size={15} />
                 </button>
               </div>
             </div>
           </Panel>
 
-          <Panel label="The night, played forward" right={<Tag tone={night.crossAt ? 'danger' : 'good'}>{night.crossAt ? `Crosses ${clockEn(night.crossAt)}` : 'Stays under the line'}</Tag>} className="flex flex-col lg:col-span-8">
+          <Panel
+            label={t('The night, played forward', 'आगे चलती हुई रात')}
+            right={<Tag tone={night.crossAt ? 'danger' : 'good'}>{night.crossAt ? t(`Crosses ${clockEn(night.crossAt)}`, `${clockEn(night.crossAt)} पर रेखा पार`) : t('Stays under the line', 'रेखा से नीचे रहती है')}</Tag>} className="flex flex-col lg:col-span-8">
             <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <Gauge value={at.v} className="w-full max-w-[400px] justify-self-center" />
+              <Gauge value={at.v} line={line} className="w-full max-w-[400px] justify-self-center" />
               <div className="grid gap-2.5">
-                <Stat value={hm(at.t)} label={`air ${Math.round(at.v)}, ${state}`} tone={at.v >= 100 ? 'bad' : undefined} big />
+                <Stat value={hm(at.t)} label={t(`air ${Math.round(at.v)}, ${state}`, `हवा ${Math.round(at.v)}, ${state}`)} tone={at.v >= line ? 'bad' : undefined} big />
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Stat value={Math.round(night.peak)} label="the night's peak" tone={night.peak >= 100 ? 'bad' : 'ok'} />
-                  <Stat value={night.minutesAbove ? minutes(night.minutesAbove) : 'Never'} label="above the line" tone={night.minutesAbove ? 'bad' : 'ok'} />
+                  <Stat value={Math.round(night.peak)} label={t("the night's peak", 'रात में सबसे ज़्यादा')} tone={night.peak >= line ? 'bad' : 'ok'} />
+                  <Stat value={night.minutesAbove ? minutes(night.minutesAbove) : t('Never', 'कभी नहीं')} label={t('above the line', 'रेखा के ऊपर')} tone={night.minutesAbove ? 'bad' : 'ok'} />
                 </div>
               </div>
             </div>
@@ -259,11 +345,11 @@ export function PlanPage() {
               <span className="pointer-events-none absolute top-2 bottom-[30px] w-px bg-ink/70" style={{ left: `calc(${PLOT_LEFT}px + (100% - ${PLOT_LEFT + PLOT_RIGHT}px) * ${frac})` }} aria-hidden />
             </div>
             <div className="mt-3 flex items-center gap-3">
-              <button type="button" onClick={toggle} aria-label={playing ? 'Pause the night' : 'Play the night'} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110">
+              <button type="button" onClick={toggle} aria-label={playing ? t('Pause the night', 'रात रोकिए') : t('Play the night', 'रात चलाइए')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110">
                 {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" className="ml-0.5" />}
               </button>
               <div className="min-w-0 flex-1">
-                <input type="range" min={0} max={last} value={i} onChange={(e) => pick(Number(e.target.value))} className="block w-full" aria-label="Time of night" aria-valuetext={hm(at.t)} />
+                <input type="range" min={0} max={last} value={i} onChange={(e) => pick(Number(e.target.value))} className="block w-full" aria-label={t('Time of night', 'रात का समय')} aria-valuetext={hm(at.t)} />
                 <div className="mono mt-1 flex justify-between text-faint">
                   <span>{hm(night.points[0].t)}</span>
                   <span>7:00 AM</span>
@@ -273,12 +359,12 @@ export function PlanPage() {
             <p className="mt-2 flex flex-wrap gap-x-5 text-[0.875rem] text-muted">
               <span>
                 <span className="mr-1.5 inline-block h-2 w-3 rounded-sm bg-ember align-middle" />
-                as planned
+                {t('as planned', 'योजना के मुताबिक़')}
               </span>
               {alt && (
                 <span>
                   <span className="mr-1.5 inline-block h-0 w-4 border-t-2 border-dashed border-ok align-middle" />
-                  {alt.label.toLowerCase()}
+                  {isHi() ? alt.label : alt.label.toLowerCase()}
                 </span>
               )}
             </p>
@@ -286,12 +372,20 @@ export function PlanPage() {
         </section>
 
         <section className="grid gap-4 lg:grid-cols-12">
-          <Panel label="One change at a time" className="lg:col-span-7">
-            <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">{night.crossAt ? (best ? `${best.label}. That is enough.` : 'Only taking the heater out is enough.') : 'Nothing more is needed tonight.'}</p>
+          <Panel label={t('One change at a time', 'एक बार में एक बदलाव')} className="lg:col-span-7">
+            <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">
+              {night.crossAt ? (best ? t(`${best.label}. That is enough.`, `${best.label}। इतना काफ़ी है।`) : t('Only taking the heater out is enough.', 'सिर्फ़ हीटर बाहर रखना ही काफ़ी है।')) : t('Nothing more is needed tonight.', 'आज रात और कुछ करने की ज़रूरत नहीं।')}
+            </p>
             <p className="mt-2 max-w-[62ch] text-[0.9375rem] leading-relaxed text-muted">
               {night.crossAt
-                ? `As planned, the air peaks at ${Math.round(night.peak)} and stays above the danger line for ${minutes(night.minutesAbove)} while people sleep. Here is the same night with one thing changed.`
-                : `The air peaks at ${Math.round(night.peak)}, under the danger line of 100. Here is what one more change would do.`}
+                ? t(
+                    `As planned, the air peaks at ${Math.round(night.peak)} and stays above the danger line for ${minutes(night.minutesAbove)} while people sleep. Here is the same night with one thing changed.`,
+                    `योजना के मुताबिक़, हवा ${Math.round(night.peak)} तक जाती है और लोगों के सोते समय ${minutes(night.minutesAbove)} तक ख़तरे की रेखा के ऊपर रहती है। यह वही रात है, बस एक चीज़ बदली हुई।`,
+                  )
+                : t(
+                    `The air peaks at ${Math.round(night.peak)}, under the danger line of ${line}. Here is what one more change would do.`,
+                    `हवा ज़्यादा से ज़्यादा ${Math.round(night.peak)} तक जाती है, ${line} की ख़तरे की रेखा से नीचे। एक और बदलाव से क्या होगा, यह देखिए।`,
+                  )}
             </p>
             <ul className="mt-4">
               {fixes.map((x, k) => (
@@ -299,13 +393,13 @@ export function PlanPage() {
                   <button type="button" onClick={() => setCompare(k)} aria-pressed={k === compare} className="group block w-full py-3 text-left">
                     <span className="flex items-baseline justify-between gap-4">
                       <span className={clsx('font-semibold transition-colors', k === compare ? 'text-ink' : 'text-muted group-hover:text-ink')}>{x.label}</span>
-                      <span className="tnum shrink-0 text-[0.9375rem]" style={{ color: tone(x.night.crossAt ? 100 : Math.min(x.night.peak, 99)) }}>
-                        {x.night.crossAt ? `still crosses at ${clockEn(x.night.crossAt)}` : `safe, peaks at ${Math.round(x.night.peak)}`}
+                      <span className="tnum shrink-0 text-[0.9375rem]" style={{ color: tone(x.night.crossAt ? line : Math.min(x.night.peak, line - 1), line) }}>
+                        {x.night.crossAt ? t(`still crosses at ${clockEn(x.night.crossAt)}`, `फिर भी ${clockEn(x.night.crossAt)} पर पार`) : t(`safe, peaks at ${Math.round(x.night.peak)}`, `सुरक्षित, ${Math.round(x.night.peak)} तक`)}
                       </span>
                     </span>
                     <span className="relative mt-2 block h-1.5 rounded-full bg-surface-2">
-                      <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(x.night.peak, 180) / 1.8}%`, background: tone(x.night.crossAt ? 100 : Math.min(x.night.peak, 99)), opacity: k === compare ? 1 : 0.55 }} />
-                      <span className="absolute -top-1 h-3.5 w-px bg-danger" style={{ left: `${100 / 1.8}%` }} aria-hidden />
+                      <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(x.night.peak, 180) / 1.8}%`, background: tone(x.night.crossAt ? line : Math.min(x.night.peak, line - 1), line), opacity: k === compare ? 1 : 0.55 }} />
+                      <span className="absolute -top-1 h-3.5 w-px bg-danger" style={{ left: `${line / 1.8}%` }} aria-hidden />
                     </span>
                   </button>
                 </li>
@@ -321,35 +415,41 @@ export function PlanPage() {
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
               >
-                Use “{alt.label.toLowerCase()}”
+                {t(`Use “${alt.label.toLowerCase()}”`, `“${alt.label}” अपनाइए`)}
               </button>
             )}
           </Panel>
-          <Panel label="What the box would say at bedtime" right={<Tag>Polly · Hindi</Tag>} className="flex flex-col lg:col-span-5">
+          <Panel label={t('What the box would say at bedtime', 'सोने से पहले बॉक्स क्या कहेगा')} right={<Tag>{t('Polly · Hindi', 'Polly · हिन्दी')}</Tag>} className="flex flex-col lg:col-span-5">
             <p className="text-[0.9375rem] text-muted">
-              At {clockEn(night.bedtime)}, a box that has learned this room would say
-              {told.status === 'danger-soon' && told.window && clockEn(told.window[0]) !== clockEn(told.window[1]) ? `, for a crossing between ${clockEn(told.window[0])} and ${clockEn(told.window[1])}` : ''}:
+              {told.status === 'danger-soon' && told.window && clockEn(told.window[0]) !== clockEn(told.window[1])
+                ? t(
+                    `At ${clockEn(night.bedtime)}, a box that has learned this room would say, for a crossing between ${clockEn(told.window[0])} and ${clockEn(told.window[1])}:`,
+                    `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स ${clockEn(told.window[0])} से ${clockEn(told.window[1])} के बीच रेखा पार होने के लिए यह कहेगा:`,
+                  )
+                : t(`At ${clockEn(night.bedtime)}, a box that has learned this room would say:`, `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स यह कहेगा:`)}
             </p>
             <p className="hindi mt-3 text-[1.1875rem] leading-relaxed">{said.hi}</p>
-            <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted">{said.en}</p>
+            {!isHi() && <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted">{said.en}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <button
                 type="button"
                 className="btn btn-line"
                 onClick={async () => {
                   const v = await say(said.hi)
-                  if (v === 'none') toast('This browser has no Hindi voice. The box speaks it with Amazon Polly.')
+                  if (v === 'none') toast(t('This browser has no Hindi voice. The box speaks it with Amazon Polly.', 'इस ब्राउज़र में हिन्दी आवाज़ नहीं है। बॉक्स इसे Amazon Polly से बोलता है।'))
                 }}
               >
-                <Volume2 size={16} /> Listen
+                <Volume2 size={16} /> {t('Listen', 'सुनिए')}
               </button>
               <a className="btn btn-line" href="/night">
-                See a whole night play out
+                {t('See a whole night play out', 'पूरी रात चलती देखिए')}
               </a>
             </div>
             <p className="mt-auto pt-5 text-[0.8125rem] leading-relaxed text-faint">
-              An estimate from a simple well-mixed room model with rough heater strengths and air-change rates for a small Indian bedroom. Real rooms leak differently, which is why the box
-              learns each room's own rate from its first nights. This page is for planning; it is not an alarm.
+              {t(
+                "An estimate from a simple well-mixed room model with rough heater strengths and air-change rates for a small Indian bedroom. Real rooms leak differently, which is why the box learns each room's own rate from its first nights. This page is for planning; it is not an alarm.",
+                'यह एक सीधे-सादे कमरे के मॉडल से लगाया गया अनुमान है, जिसमें छोटे भारतीय कमरे के लिए हीटर की ताक़त और हवा बदलने की दर मोटे तौर पर ली गई है। असली कमरों से हवा अलग तरह से निकलती है, इसीलिए बॉक्स पहली कुछ रातों में हर कमरे की अपनी दर सीखता है। यह पन्ना योजना के लिए है; यह अलार्म नहीं है।',
+              )}
             </p>
           </Panel>
         </section>

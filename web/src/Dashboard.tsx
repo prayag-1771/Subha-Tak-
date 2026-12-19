@@ -11,7 +11,8 @@ import { ChainSteps, liveSteps } from './Chain.tsx'
 import { Gauge } from './Gauge.tsx'
 import { Panel, Spark, Stat, Tag, thin } from './kit.tsx'
 import { Lcd, lcdLines } from './Lcd.tsx'
-import { HEATER_NAME, MOVES, SHUT, breath, hm, readRoom, type useRoom } from './live.ts'
+import { isHi, nameOf, t } from './lang.ts'
+import { SHUT, breath, heaterName, hm, moves, readRoom, type useRoom } from './live.ts'
 import { NightChart } from './NightChart.tsx'
 import { usePipeline } from './pipeline.ts'
 import { TelegramPreview, type Chat } from './Previews.tsx'
@@ -22,12 +23,18 @@ import { Voice } from './Voice.tsx'
 
 type Live = ReturnType<typeof useRoom>
 
-const ago = (t: number) => {
-  const s = Math.max(0, Math.round((Date.now() - t) / 1000))
-  return s < 60 ? `${s} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : s < 86_400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86_400)} d ago`
+const ago = (at: number) => {
+  const s = Math.max(0, Math.round((Date.now() - at) / 1000))
+  return s < 60
+    ? t(`${s} s ago`, `${s} सेकंड पहले`)
+    : s < 3600
+      ? t(`${Math.round(s / 60)} min ago`, `${Math.round(s / 60)} मिनट पहले`)
+      : s < 86_400
+        ? t(`${Math.round(s / 3600)} h ago`, `${Math.round(s / 3600)} घंटे पहले`)
+        : t(`${Math.round(s / 86_400)} d ago`, `${Math.round(s / 86_400)} दिन पहले`)
 }
 
-export function Dashboard({ live }: { live: Live }) {
+export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void }) {
   const { room, rows, incidents, incident, control } = live
   const n = readRoom(room)
   const [busy, setBusy] = useState('')
@@ -45,34 +52,35 @@ export function Dashboard({ live }: { live: Live }) {
     setBusy('ack')
     const r = await post<{ released: boolean }>(`/rooms/${room!.roomId}/ack`, { by: 'family page' }).catch(() => ({ released: false }))
     setBusy('')
-    toast(r.released ? 'Thank you. The alert chain stops escalating and keeps watching the air.' : 'Nothing is waiting for an answer right now.')
+    toast(r.released ? t('Thank you. The alert chain stops escalating and keeps watching the air.', 'धन्यवाद। अलर्ट अब आगे नहीं बढ़ेगा, पर हवा पर नज़र बनी रहेगी।') : t('Nothing is waiting for an answer right now.', 'अभी किसी जवाब का इंतज़ार नहीं है।'))
     live.refresh()
   }
 
   const sim = room?.kind === 'sim'
+  const line = room?.sensitive ? 80 : 100
   const danger = n && (n.status === 'danger-soon' || n.status === 'danger-now')
   const f = room?.state?.forecast
   const m = room?.lastMessage
   const r = room?.state?.reading
   const parts = room?.state?.parts
-  const person = room?.person ?? 'Sunita ji'
+  const person = nameOf(room?.person ?? 'Sunita ji')
   const report = room ? fromLive(room, rows, incident) : undefined
   const from = room?.sim?.nightStartedAt ?? rows[0]?.t ?? 0
   const tonightAlerts = (incidents ?? []).filter((i) => i.startedAt >= from)
   const counts: [string, number, string][] = [
-    ['Readings stored', rows.filter((x) => x.t >= from).length, 'DynamoDB'],
-    ['Alerts opened', tonightAlerts.length, 'Step Functions'],
-    ['Telegram messages', tonightAlerts.reduce((a, i) => a + i.steps.reduce((b, st) => b + (st.sent ?? 0), 0), 0), 'Telegram'],
-    ['Answered by a person', tonightAlerts.filter((i) => i.ackBy).length, 'API Gateway'],
+    [t('Readings stored', 'रीडिंग सहेजी गईं'), rows.filter((x) => x.t >= from).length, 'DynamoDB'],
+    [t('Alerts opened', 'अलर्ट शुरू हुए'), tonightAlerts.length, 'Step Functions'],
+    [t('Telegram messages', 'टेलीग्राम संदेश'), tonightAlerts.reduce((a, i) => a + i.steps.reduce((b, st) => b + (st.sent ?? 0), 0), 0), 'Telegram'],
+    [t('Answered by a person', 'किसी ने जवाब दिया'), tonightAlerts.filter((i) => i.ackBy).length, 'API Gateway'],
   ]
 
   const sensors: [string, string, string, number[], number | undefined, string][] = r
     ? [
-        ['PMS7003', 'Smoke · PM2.5', `${r.pm25} µg/m³`, thin(rows.map((x) => x.pm25)), parts?.smoke, 'smoke'],
-        ['MQ-2', 'LPG and smoke', `${r.gas}`, thin(rows.map((x) => x.gas)), parts?.gas, 'gas'],
-        ['MQ-135', 'Combustion gases', `${r.air}`, thin(rows.map((x) => x.air)), parts?.air, 'air'],
-        ['DHT11', 'Temperature', `${r.temp} °C`, thin(rows.map((x) => x.temp)), undefined, ''],
-        ['DHT11', 'Humidity', `${r.rh} %`, thin(rows.map((x) => x.rh)), undefined, ''],
+        ['PMS7003', t('Smoke · PM2.5', 'धुआँ · PM2.5'), `${r.pm25} µg/m³`, thin(rows.map((x) => x.pm25)), parts?.smoke, 'smoke'],
+        ['MQ-2', t('LPG and smoke', 'एलपीजी और धुआँ'), `${r.gas}`, thin(rows.map((x) => x.gas)), parts?.gas, 'gas'],
+        ['MQ-135', t('Combustion gases', 'जलने से बनी गैसें'), `${r.air}`, thin(rows.map((x) => x.air)), parts?.air, 'air'],
+        ['DHT11', t('Temperature', 'तापमान'), `${r.temp} °C`, thin(rows.map((x) => x.temp)), undefined, ''],
+        ['DHT11', t('Humidity', 'नमी'), `${r.rh} %`, thin(rows.map((x) => x.rh)), undefined, ''],
       ]
     : []
 
@@ -94,47 +102,56 @@ export function Dashboard({ live }: { live: Live }) {
         <section className="panel flex min-h-[440px] flex-col rounded-[18px] p-5 lg:col-span-7" data-tour="gauge">
           <header className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-[1.0625rem] font-semibold">{person}'s room tonight</p>
-              <p className="mono mt-1 text-faint">{sim ? `Simulated room · real AWS pipeline · ${room?.sim?.speed ?? 20}× speed` : 'Live from the box on the wall'}</p>
+              <p className="text-[1.0625rem] font-semibold">{t(`${person}'s room tonight`, `आज रात ${person} का कमरा`)}</p>
+              <p className="mono mt-1 text-faint">
+                {sim ? t(`Simulated room · real AWS pipeline · ${room?.sim?.speed ?? 20}× speed`, `नकली कमरा · असली AWS पाइपलाइन · ${room?.sim?.speed ?? 20} गुना रफ़्तार`) : t('Live from the box on the wall', 'दीवार पर लगे बॉक्स से लाइव')}
+              </p>
+              {room?.sensitive && (
+                <Tag tone="ember" className="mt-2" title={t('A baby or an elderly person sleeps here, so the warning and the alarm work to a lower line', 'यहाँ कोई बच्चा या बुज़ुर्ग सोता है, इसलिए चेतावनी और अलार्म नीची रेखा पर काम करते हैं')}>
+                  {t('Danger line 80 · a baby or elderly person sleeps here', 'ख़तरे की रेखा 80 · यहाँ बच्चा या बुज़ुर्ग सोता है')}
+                </Tag>
+              )}
             </div>
-            <p className="tnum shrink-0 font-mono text-[1.25rem] leading-none font-medium whitespace-nowrap sm:text-[1.75rem]" title={sim ? "The demo room's own clock" : undefined}>
+            <p className="tnum shrink-0 font-mono text-[1.25rem] leading-none font-medium whitespace-nowrap sm:text-[1.75rem]" title={sim ? t("The demo room's own clock", 'डेमो कमरे की अपनी घड़ी') : undefined}>
               {n ? clockEn(n.t) : '--:--'}
             </p>
           </header>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
-            <Gauge value={n?.index ?? 0} settle={n?.settle} className="w-full max-w-[500px]" />
+            <Gauge value={n?.index ?? 0} settle={n?.settle} line={line} className="w-full max-w-[500px]" />
             <div className="grid w-full max-w-[660px] gap-3 min-[480px]:grid-cols-3">
-              {n?.minutes !== undefined ? (
-                <Stat value={hm(n.minutes)} label="until the danger line" tone="bad" />
+              {!n ? (
+                <Stat value="—" label={t('connecting to the room', 'कमरे से जुड़ रहे हैं')} />
+              ) : n.minutes !== undefined ? (
+                <Stat value={hm(n.minutes)} label={t('until the danger line', 'ख़तरे की रेखा तक')} tone="bad" />
               ) : n?.status === 'danger-now' ? (
-                <Stat value="Now" label="above the danger line" tone="bad" />
+                <Stat value={t('Now', 'अभी')} label={t('above the danger line', 'ख़तरे की रेखा के ऊपर')} tone="bad" />
               ) : n?.status === 'learning' ? (
-                <Stat value="…" label="still learning the room" />
+                <Stat value="…" label={t('still learning the room', 'कमरे को अभी समझ रहे हैं')} />
               ) : n?.status === 'clear' ? (
-                <Stat value="Clean" label="the air is clean right now" tone="ok" />
+                <Stat value={t('Clean', 'साफ़')} label={t('the air is clean right now', 'अभी हवा साफ़ है')} tone="ok" />
               ) : (
-                <Stat value="Safe" label="no crossing before morning" tone="good" />
+                <Stat value={t('Safe', 'सुरक्षित')} label={t('no crossing before morning', 'सुबह तक रेखा पार नहीं होगी')} tone="good" />
               )}
-              <Stat value={n?.settle !== undefined ? String(Math.round(n.settle)) : '—'} label="where it settles (dashed ring)" />
-              <Stat value={breath(f?.airChangesPerHour)} label="how fast the room breathes" />
+              <Stat value={n?.settle !== undefined ? String(Math.round(n.settle)) : '—'} label={t('where it settles (dashed ring)', 'हवा कहाँ जाकर थमेगी (टूटा घेरा)')} />
+              <Stat value={breath(f?.airChangesPerHour)} label={t('how fast the room breathes', 'कमरा कितनी तेज़ी से साँस लेता है')} />
             </div>
           </div>
           <footer className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-            <p className="mono text-faint">The room right now</p>
+            <p className="mono text-faint">{t('The room right now', 'कमरा अभी')}</p>
             <div className="flex flex-wrap gap-2">
               {n && (
                 <>
                   <Tag tone={n.heater === 'off' ? 'muted' : 'ember'}>
-                    <Flame size={12} /> {HEATER_NAME[n.heater]}
+                    <Flame size={12} /> {heaterName(n.heater)}
                   </Tag>
                   <Tag tone={n.win === 'closed' ? 'danger' : 'ok'}>
-                    <Wind size={12} /> {n.win === 'closed' ? 'Window shut' : n.win === 'crack' ? 'Window a crack' : 'Window open'}
+                    <Wind size={12} /> {n.win === 'closed' ? t('Window shut', 'खिड़की बंद') : n.win === 'crack' ? t('Window a crack', 'खिड़की थोड़ी खुली') : t('Window open', 'खिड़की खुली')}
                   </Tag>
                   <Tag tone={n.fan ? 'ok' : 'muted'}>
-                    <Fan size={12} /> Fan {n.fan ? 'on' : 'off'}
+                    <Fan size={12} /> {n.fan ? t('Fan on', 'पंखा चालू') : t('Fan off', 'पंखा बंद')}
                   </Tag>
                   <Tag>
-                    <Users size={12} /> {n.sleepers} asleep
+                    <Users size={12} /> {t(`${n.sleepers} asleep`, `${n.sleepers} सो रहे`)}
                   </Tag>
                 </>
               )}
@@ -143,15 +160,27 @@ export function Dashboard({ live }: { live: Live }) {
         </section>
 
         <div className="grid gap-4 lg:col-span-5 lg:grid-rows-[auto_auto_minmax(0,1fr)]">
-          <Panel label="Bedtime forecast" tour="forecast" right={n && <Tag tone={danger ? 'danger' : n.status === 'learning' ? 'muted' : 'ok'}>{danger ? 'Act tonight' : n.status === 'learning' ? 'Learning' : 'Safe'}</Tag>}>
+          <Panel
+            label={t('Bedtime forecast', 'सोने से पहले का पूर्वानुमान')}
+            tour="forecast"
+            right={n && <Tag tone={danger ? 'danger' : n.status === 'learning' ? 'muted' : 'ok'}>{danger ? t('Act tonight', 'आज रात कदम उठाइए') : n.status === 'learning' ? t('Learning', 'समझ रहे हैं') : t('Safe', 'सुरक्षित')}</Tag>}
+          >
             {!n ? (
-              <p className="text-muted">Opening the room…</p>
+              <p className="text-muted">{t('Opening the room…', 'कमरा खुल रहा है…')}</p>
             ) : (
               <>
                 <p className={clsx('title text-[clamp(2rem,3vw,3rem)] leading-[1]', danger ? 'text-ink' : n.status === 'learning' ? 'text-muted' : 'text-ok')} aria-live="polite">
                   {n.at ? (
                     <>
-                      Poisonous by <span className="text-bad">{clockEn(n.at)}</span>
+                      {isHi() ? (
+                        <>
+                          <span className="text-bad">{clockEn(n.at)}</span> तक ज़हरीली
+                        </>
+                      ) : (
+                        <>
+                          Poisonous by <span className="text-bad">{clockEn(n.at)}</span>
+                        </>
+                      )}
                     </>
                   ) : (
                     n.verdict
@@ -160,23 +189,23 @@ export function Dashboard({ live }: { live: Live }) {
                 <p className="mt-2 text-[0.9375rem] text-muted">
                   {n.minutes !== undefined ? (
                     <>
-                      In <span className="text-ink">{hm(n.minutes)}</span> on the room's clock
-                      {n.window && clockEn(n.window[0]) !== clockEn(n.window[1]) && ` · likely ${clockEn(n.window[0])}–${clockEn(n.window[1])}`}
+                      {t('In', 'कमरे की घड़ी पर')} <span className="text-ink">{hm(n.minutes)}</span> {t("on the room's clock", 'में')}
+                      {n.window && clockEn(n.window[0]) !== clockEn(n.window[1]) && t(` · likely ${clockEn(n.window[0])}–${clockEn(n.window[1])}`, ` · शायद ${clockEn(n.window[0])} से ${clockEn(n.window[1])} के बीच`)}
                     </>
                   ) : n.status === 'learning' ? (
-                    'It needs about eight minutes of the evening’s readings before it can say.'
+                    t('It needs about eight minutes of the evening’s readings before it can say.', 'बताने से पहले इसे शाम की लगभग आठ मिनट की रीडिंग चाहिए।')
                   ) : n.status === 'danger-now' ? (
-                    'Above the line now. Open the window and get everyone outside.'
+                    t('Above the line now. Open the window and get everyone outside.', 'हवा अभी रेखा के ऊपर है। खिड़की खोलिए और सबको बाहर ले जाइए।')
                   ) : (
-                    'Fitted to this evening’s readings and re-checked with every reading.'
+                    t('Fitted to this evening’s readings and re-checked with every reading.', 'आज शाम की रीडिंग से बना, और हर नई रीडिंग पर दोबारा जाँचा जाता है।')
                   )}
                 </p>
                 <p className="hindi mt-0.5 mb-8 text-[1rem] text-muted">{n.hindi}</p>
                 <div className="relative mt-4 h-2 rounded-full bg-surface-2">
                   <span className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-ok via-ember to-danger transition-[width] duration-700" style={{ width: `${Math.min(n.index / 150, 1) * 100}%` }} />
-                  <span className="absolute -top-1 -bottom-1 w-[2px] bg-ink" style={{ left: `${(100 / 150) * 100}%` }} />
-                  <span className="mono absolute -top-6 -translate-x-1/2 text-faint" style={{ left: `${(100 / 150) * 100}%` }}>
-                    Danger line
+                  <span className="absolute -top-1 -bottom-1 w-[2px] bg-ink" style={{ left: `${(line / 150) * 100}%` }} />
+                  <span className="mono absolute -top-6 -translate-x-1/2 text-faint" style={{ left: `${(line / 150) * 100}%` }}>
+                    {t('Danger line', 'ख़तरे की रेखा')}
                   </span>
                 </div>
               </>
@@ -185,23 +214,30 @@ export function Dashboard({ live }: { live: Live }) {
 
           {sim ? (
             <Panel
-              label="Change the demo room"
+              label={t('Change the demo room', 'डेमो कमरा बदलिए')}
               tour="controls"
               right={
-                <button type="button" onClick={() => press('shut', SHUT, 'Window shut and heater on again. Watch the forecast come back.')} className="mono text-faint hover:text-ink">
-                  Shut it all
-                </button>
+                <span className="flex items-center gap-4">
+                  <button type="button" onClick={() => press('shut', SHUT, t('Window shut and heater on again. Watch the forecast come back.', 'खिड़की बंद और हीटर फिर चालू। देखिए पूर्वानुमान कैसे लौटता है।'))} className="mono text-faint hover:text-ink">
+                    {t('Shut it all', 'सब बंद कीजिए')}
+                  </button>
+                  {onDemo && (
+                    <button type="button" onClick={onDemo} className="mono text-ember hover:text-ink" title={t('Demo controls (P)', 'डेमो कंट्रोल (P)')}>
+                      {t('More · P', 'और · P')}
+                    </button>
+                  )}
+                </span>
               }
             >
               <div className="grid grid-cols-2 gap-2">
-                {MOVES.map((mv) => {
+                {moves().map((mv) => {
                   const on = n ? mv.done(n) : false
                   return (
                     <button
                       key={mv.key}
                       type="button"
                       disabled={!n || busy !== ''}
-                      onClick={() => press(mv.key, mv.change, `${mv.label}. Everyone watching the demo room sees it; the curve bends within a minute on the room's clock.`)}
+                      onClick={() => press(mv.key, mv.change, t(`${mv.label}. Everyone watching the demo room sees it; the curve bends within a minute on the room's clock.`, `${mv.label}। डेमो कमरा देखने वाले सबको यह दिखेगा; कमरे की घड़ी पर एक मिनट में वक्र मुड़ जाएगा।`))}
                       className={clsx(
                         'flex h-11 items-center justify-between gap-2 rounded-[12px] border px-4 text-left text-[0.9375rem] font-semibold transition',
                         on ? 'border-ok/60 bg-ok/12 text-ok' : 'border-line-strong hover:border-ink hover:bg-surface-2',
@@ -216,20 +252,22 @@ export function Dashboard({ live }: { live: Live }) {
               </div>
               <a href="/night" className="mt-3 flex items-center justify-between gap-3 rounded-[12px] bg-surface-2 px-4 py-2.5 text-[0.9375rem] hover:bg-surface-3">
                 <span className="flex items-center gap-2.5">
-                  <PlayCircle size={18} className="text-ember" /> Or play a whole night in about a minute
+                  <PlayCircle size={18} className="text-ember" /> {t('Or play a whole night in about a minute', 'या पूरी रात लगभग एक मिनट में चलाइए')}
                 </span>
                 <ArrowRight size={16} />
               </a>
             </Panel>
           ) : (
-            <Panel label="Answer for the room" tour="controls">
-              <p className="text-[0.9375rem] text-muted">If the alarm is sounding and you are on it, say so here. The chain stops waking more people and keeps watching the air.</p>
+            <Panel label={t('Answer for the room', 'कमरे की ओर से जवाब')} tour="controls">
+              <p className="text-[0.9375rem] text-muted">
+                {t('If the alarm is sounding and you are on it, say so here. The chain stops waking more people and keeps watching the air.', 'अगर अलार्म बज रहा है और आप संभाल रहे हैं, तो यहाँ बताइए। फिर और लोगों को नहीं जगाया जाएगा, पर हवा पर नज़र बनी रहेगी।')}
+              </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className="btn btn-main" onClick={answer} disabled={busy !== '' || !room?.waiting}>
-                  I am on it
+                  {t('I am on it', 'मैं संभाल रहा हूँ')}
                 </button>
                 <a className="btn btn-line" href={`/room/${room?.roomId ?? ''}`}>
-                  Open the room phone
+                  {t('Open the room phone', 'कमरे का फ़ोन खोलिए')}
                 </a>
               </div>
             </Panel>
@@ -238,8 +276,8 @@ export function Dashboard({ live }: { live: Live }) {
           {m ? (
             <Voice hi={m.hi} en={m.en} url={m.audioUrl} kind={m.kind} by={m.by} tour="voice" />
           ) : (
-            <Panel label="Said in the room" tour="voice">
-              <p className="text-muted">Nothing said yet tonight. The voice speaks when the forecast turns dangerous, and again when the room is safe.</p>
+            <Panel label={t('Said in the room', 'कमरे में क्या कहा गया')} tour="voice">
+              <p className="text-muted">{t('Nothing said yet tonight. The voice speaks when the forecast turns dangerous, and again when the room is safe.', 'आज रात अभी कुछ नहीं कहा गया। पूर्वानुमान ख़तरनाक होने पर आवाज़ बोलती है, और कमरा सुरक्षित होने पर फिर से।')}</p>
             </Panel>
           )}
         </div>
@@ -247,17 +285,17 @@ export function Dashboard({ live }: { live: Live }) {
 
       {/* everything else, one scroll down */}
       <section className="grid gap-4 pb-4 lg:grid-cols-12">
-        <Panel label="Tonight · measured and forecast" tour="chart" right={<Tag>Lambda · DynamoDB</Tag>} className="lg:col-span-8">
+        <Panel label={t('Tonight · measured and forecast', 'आज रात · नापा गया और अनुमान')} tour="chart" right={<Tag>Lambda · DynamoDB</Tag>} className="lg:col-span-8">
           <NightChart rows={rows} forecast={f} now={n?.t ?? Date.now()} />
         </Panel>
-        <Panel label="On the box" tour="box" right={<Tag>IoT Core</Tag>} className="flex flex-col lg:col-span-4">
+        <Panel label={t('On the box', 'बॉक्स पर')} tour="box" right={<Tag>IoT Core</Tag>} className="flex flex-col lg:col-span-4">
           <Lcd lines={lcdLines(r?.pm25, Boolean(n?.fan), m?.kind, n?.status === 'danger-now' && !room?.episode?.incidentId)} />
           <dl className="mt-5 grid grid-cols-2 gap-3 text-[0.875rem]">
             {[
-              ['Exhaust fan relay', n?.fan ? 'On' : 'Off'],
-              ['Room phone siren', n?.alarm ? 'Sounding' : 'Quiet'],
-              ['A reading every', '2 s'],
-              [sim ? 'Demo speed' : 'Box', sim ? `${room?.sim?.speed ?? 20}× real time` : 'Real hardware'],
+              [t('Exhaust fan relay', 'एग्ज़ॉस्ट फ़ैन रिले'), n?.fan ? t('On', 'चालू') : t('Off', 'बंद')],
+              [t('Room phone siren', 'कमरे के फ़ोन का सायरन'), n?.alarm ? t('Sounding', 'बज रहा है') : t('Quiet', 'शांत')],
+              [t('A reading every', 'हर रीडिंग'), t('2 s', '2 सेकंड में')],
+              [sim ? t('Demo speed', 'डेमो की रफ़्तार') : t('Box', 'बॉक्स'), sim ? t(`${room?.sim?.speed ?? 20}× real time`, `असली समय से ${room?.sim?.speed ?? 20} गुना`) : t('Real hardware', 'असली हार्डवेयर')],
             ].map(([k, v]) => (
               <div key={k} className="tile px-3.5 py-3">
                 <dt className="text-faint">{k}</dt>
@@ -266,54 +304,63 @@ export function Dashboard({ live }: { live: Live }) {
             ))}
           </dl>
           <p className="mt-auto pt-4 text-[0.8125rem] text-faint">
-            Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas; it is not a certified CO alarm.{' '}
+            {t('Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas; it is not a certified CO alarm.', 'Arduino Mega, साथ में MQ-2, MQ-135, PMS7003 और DHT11। यह धुएँ और गैस का अनुमान लगाता है; यह प्रमाणित CO अलार्म नहीं है।')}{' '}
             <a href="/box" className="link text-muted">
-              How the box works
+              {t('How the box works', 'बॉक्स कैसे काम करता है')}
             </a>
           </p>
         </Panel>
 
         <Panel
-          label="If nobody opens the window"
+          label={t('If nobody opens the window', 'अगर कोई खिड़की न खोले')}
           tour="chain"
           className="lg:col-span-8"
           right={
             incident ? (
               <Tag tone={incident.status === 'closed' ? 'good' : incident.status === 'unresolved' ? 'danger' : 'ember'}>
-                {incident.status === 'closed' ? `Last alert closed · ${ago(incident.closedAt ?? incident.openedAt)}` : incident.status === 'unresolved' ? 'Unresolved' : 'Alert running now'}
+                {incident.status === 'closed'
+                  ? t(`Last alert closed · ${ago(incident.closedAt ?? incident.openedAt)}`, `पिछला अलर्ट बंद · ${ago(incident.closedAt ?? incident.openedAt)}`)
+                  : incident.status === 'unresolved'
+                    ? t('Unresolved', 'अनसुलझा')
+                    : t('Alert running now', 'अलर्ट अभी चल रहा है')}
               </Tag>
             ) : (
-              <Tag>No alert yet</Tag>
+              <Tag>{t('No alert yet', 'अभी कोई अलर्ट नहीं')}</Tag>
             )
           }
         >
           <ChainSteps steps={liveSteps(incident)} />
           <p className="mt-6 border-t border-line pt-4 text-[0.9375rem] text-muted">
-            Each step waits on an AWS Step Functions task token. One tap from anyone, in the room or on Telegram, stops the escalation; the workflow keeps checking the air every 20 seconds
-            until it has been clean for two minutes.{' '}
-            <span className="text-faint">
-              Linked to this room: {linked('family')} family, {linked('neighbour')} neighbour.
-            </span>
+            {t(
+              'Each step waits on an AWS Step Functions task token. One tap from anyone, in the room or on Telegram, stops the escalation; the workflow keeps checking the air every 20 seconds until it has been clean for two minutes.',
+              'हर कदम AWS Step Functions के एक टास्क टोकन पर रुकता है। कमरे में या टेलीग्राम पर, किसी का भी एक टैप अलर्ट को आगे बढ़ने से रोक देता है; फिर भी हर 20 सेकंड हवा जाँची जाती है, जब तक वह दो मिनट तक साफ़ न रहे।',
+            )}{' '}
+            <span className="text-faint">{t(`Linked to this room: ${linked('family')} family, ${linked('neighbour')} neighbour.`, `इस कमरे से जुड़े: ${linked('family')} परिवार, ${linked('neighbour')} पड़ोसी।`)}</span>
           </p>
           {cfg?.botUsername && room?.linkCode && (
             <div className="mt-3 flex flex-wrap gap-2">
               <a href={`https://t.me/${cfg.botUsername}?start=${room.linkCode}`} target="_blank" rel="noreferrer" className="btn btn-main">
-                Join as family on Telegram
+                {t('Join as family on Telegram', 'टेलीग्राम पर परिवार के रूप में जुड़िए')}
               </a>
               <a href={`https://t.me/${cfg.botUsername}?start=n_${room.linkCode}`} target="_blank" rel="noreferrer" className="btn btn-line">
-                Join as neighbour
+                {t('Join as neighbour', 'पड़ोसी के रूप में जुड़िए')}
               </a>
             </div>
           )}
         </Panel>
-        <Panel label={preview ? 'What the family gets · preview' : "The family's Telegram tonight"} tour="telegram" right={<Tag tone="tg">Telegram</Tag>} className="lg:col-span-4">
+        <Panel label={preview ? t('What the family gets · preview', 'परिवार को क्या मिलता है · नमूना') : t("The family's Telegram tonight", 'आज रात परिवार का टेलीग्राम')} tour="telegram" right={<Tag tone="tg">Telegram</Tag>} className="lg:col-span-4">
           <TelegramPreview chats={preview ? [{ ...messages.family(person), alert: true, time: 'sample' }] : chats} person={person} />
           <p className="mt-3 text-[0.8125rem] text-faint">
-            {preview ? 'Nothing sent tonight yet. This is the alert a daughter in another city gets if the room does not answer for a minute: a Hindi voice note and one button.' : 'Every message the bot sent about this room tonight.'}
+            {preview
+              ? t(
+                  'Nothing sent tonight yet. This is the alert a daughter in another city gets if the room does not answer for a minute: a Hindi voice note and one button.',
+                  'आज रात अभी कुछ नहीं भेजा गया। अगर कमरा एक मिनट तक जवाब न दे, तो दूसरे शहर में बैठी बेटी को यह अलर्ट मिलता है: हिन्दी में एक वॉइस नोट और एक बटन।',
+                )
+              : t('Every message the bot sent about this room tonight.', 'आज रात इस कमरे के बारे में बॉट के भेजे सारे संदेश।')}
           </p>
         </Panel>
 
-        <Panel label="AWS, right now" tour="aws" right={<Tag tone="ok">Live</Tag>} className="lg:col-span-5">
+        <Panel label={t('AWS, right now', 'AWS, अभी')} tour="aws" right={<Tag tone="ok">{t('Live', 'लाइव')}</Tag>} className="lg:col-span-5">
           <ol className="grid gap-2" aria-live="polite">
             {log.map((l) => (
               <li key={l.key} className="flex gap-3 text-[0.875rem] leading-snug">
@@ -323,12 +370,12 @@ export function Dashboard({ live }: { live: Live }) {
                 </span>
               </li>
             ))}
-            {!log.length && <li className="text-[0.875rem] text-faint">Waiting for the next reading…</li>}
+            {!log.length && <li className="text-[0.875rem] text-faint">{t('Waiting for the next reading…', 'अगली रीडिंग का इंतज़ार…')}</li>}
           </ol>
           <a href="/system" className="mt-4 inline-flex items-center gap-1.5 text-[0.9375rem] text-ink hover:underline">
-            See it move through the whole AWS map <ArrowRight size={15} />
+            {t('See it move through the whole AWS map', 'पूरे AWS नक्शे पर चलता देखिए')} <ArrowRight size={15} />
           </a>
-          <p className="mono mt-6 text-faint">Tonight in numbers</p>
+          <p className="mono mt-6 text-faint">{t('Tonight in numbers', 'आज रात, गिनती में')}</p>
           <div className="mt-2 grid grid-cols-2 gap-2">
             {counts.map(([label, value, svc]) => (
               <div key={label} className="tile p-3">
@@ -342,8 +389,8 @@ export function Dashboard({ live }: { live: Live }) {
         {report ? (
           <MorningReport d={report} live tour="report" className="lg:col-span-7" />
         ) : (
-          <Panel label="Tonight so far · morning report" tour="report" className="lg:col-span-7">
-            <p className="text-muted">The report fills in as the night's readings arrive.</p>
+          <Panel label={t('Tonight so far · morning report', 'अब तक की रात · सुबह की रिपोर्ट')} tour="report" className="lg:col-span-7">
+            <p className="text-muted">{t("The report fills in as the night's readings arrive.", 'रात की रीडिंग आने के साथ रिपोर्ट भरती जाती है।')}</p>
           </Panel>
         )}
       </section>
@@ -354,60 +401,67 @@ export function Dashboard({ live }: { live: Live }) {
           return (
             <div key={name} className={clsx('panel p-4', lead && 'border-ember/50')}>
               <p className="mono flex items-center justify-between text-faint">
-                {chip} {lead && <span className="text-ember">leading</span>}
+                {chip} {lead && <span className="text-ember">{t('leading', 'सबसे आगे')}</span>}
               </p>
               <p className="mt-2 text-[0.9375rem] text-muted">{name}</p>
               <p className="tnum text-[1.5rem] font-bold">{value}</p>
               <Spark values={line} className="mt-2 h-9 w-full" stroke={part !== undefined && part >= 0.6 ? 'var(--ember)' : 'var(--ok)'} />
-              {part !== undefined ? <p className="mt-1 text-[0.8125rem] text-faint">{Math.round(part * 100)}% of its danger line</p> : <p className="mt-1 text-[0.8125rem] text-faint">for comfort, not the index</p>}
+              {part !== undefined ? (
+                <p className="mt-1 text-[0.8125rem] text-faint">{t(`${Math.round(part * 100)}% of its danger line`, `अपनी ख़तरे की रेखा का ${Math.round(part * 100)}%`)}</p>
+              ) : (
+                <p className="mt-1 text-[0.8125rem] text-faint">{t('for comfort, not the index', 'आराम के लिए, इंडेक्स में नहीं')}</p>
+              )}
             </div>
           )
         })}
       </section>
 
       <section className="grid gap-4 pb-4 lg:grid-cols-12">
-        <Panel label="How the forecast is made" right={<Tag>Lambda</Tag>} className="lg:col-span-7">
+        <Panel label={t('How the forecast is made', 'पूर्वानुमान कैसे बनता है')} right={<Tag>Lambda</Tag>} className="lg:col-span-7">
           <div className="grid gap-6 md:grid-cols-[1.1fr_1fr]">
             <div>
               <p className="font-mono text-[clamp(1.375rem,2.2vw,2rem)] font-medium tracking-tight">
                 C(t) = A + B·e<sup>−k·t</sup>
               </p>
               <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted">
-                A shut room fills along a curve: fast at first, then slower as it leaks. Each reading re-fits the curve, and the forecast is where it meets the danger line, given as a window of
-                times, not one falsely exact minute.
+                {t(
+                  'A shut room fills along a curve: fast at first, then slower as it leaks. Each reading re-fits the curve, and the forecast is where it meets the danger line, given as a window of times, not one falsely exact minute.',
+                  'बंद कमरा एक वक्र पर भरता है: पहले तेज़, फिर धीरे, क्योंकि हवा थोड़ी-थोड़ी निकलती रहती है। हर रीडिंग पर वक्र दोबारा बनता है, और पूर्वानुमान वहाँ है जहाँ वह ख़तरे की रेखा से मिलता है: समय की एक खिड़की के रूप में, कोई झूठा-सटीक मिनट नहीं।',
+                )}
               </p>
               <svg viewBox="0 0 320 132" className="mt-5 w-full max-w-[420px]" aria-hidden>
                 <line x1="10" x2="310" y1="34" y2="34" stroke="var(--danger)" strokeDasharray="6 5" />
                 <text x="310" y="48" textAnchor="end" fontSize="11" fill="var(--bad)">
-                  danger line
+                  {t('danger line', 'ख़तरे की रेखा')}
                 </text>
                 <line x1="10" x2="310" y1="18" y2="18" stroke="var(--border-strong)" strokeDasharray="2 4" />
                 <text x="14" y="13" fontSize="11" fill="var(--faint)">
-                  A, where it settles
+                  {t('A, where it settles', 'A, जहाँ हवा थमती है')}
                 </text>
                 <path d="M10,110 C60,60 110,34 170,26 S270,19 310,18.5" fill="none" stroke="var(--ember)" strokeWidth="2.5" />
                 <circle cx="138" cy="34" r="5" fill="var(--bg)" stroke="var(--danger)" strokeWidth="2.5" />
                 <text x="138" y="56" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text)">
-                  the forecast
+                  {t('the forecast', 'पूर्वानुमान')}
                 </text>
                 <line x1="10" x2="310" y1="110" y2="110" stroke="var(--border)" />
                 <text x="10" y="126" fontSize="11" fill="var(--faint)">
-                  heater on
+                  {t('heater on', 'हीटर चालू')}
                 </text>
               </svg>
               {f?.freshAirNeeded && (
                 <p className="mt-3 text-[0.9375rem]">
-                  To stay under 80 this room needs <b>{f.freshAirNeeded.toFixed(1)}×</b> the fresh air it gets now. A window open a crack roughly does it.
+                  {t('To stay under 80 this room needs', '80 से नीचे रहने के लिए इस कमरे को अभी से')} <b>{f.freshAirNeeded.toFixed(1)}×</b>{' '}
+                  {t('the fresh air it gets now. A window open a crack roughly does it.', 'गुना ताज़ी हवा चाहिए। थोड़ी-सी खुली खिड़की लगभग इतना कर देती है।')}
                 </p>
               )}
             </div>
             <dl className="grid grid-cols-2 gap-3 self-start">
               {(
                 [
-                  ['k', breath(f?.airChangesPerHour), room?.learned ? `learned from ${room.learned.source}` : 'how fast the room breathes'],
-                  ['A', f?.settle !== undefined ? String(Math.round(f.settle)) : '—', 'where the air settles'],
-                  ['r²', f?.fit ? f.fit.r2.toFixed(3) : '—', 'how well the curve fits'],
-                  ['n', f?.fit ? `${f.fit.points}` : '—', f?.fit ? `readings over ${Math.round(f.fit.minutes)} min` : 'readings in the fit'],
+                  ['k', breath(f?.airChangesPerHour), room?.learned ? t(`learned from ${room.learned.source}`, `${room.learned.source} से सीखा`) : t('how fast the room breathes', 'कमरा कितनी तेज़ी से साँस लेता है')],
+                  ['A', f?.settle !== undefined ? String(Math.round(f.settle)) : '—', t('where the air settles', 'हवा कहाँ थमती है')],
+                  ['r²', f?.fit ? f.fit.r2.toFixed(3) : '—', t('how well the curve fits', 'वक्र कितना सही बैठा')],
+                  ['n', f?.fit ? `${f.fit.points}` : '—', f?.fit ? t(`readings over ${Math.round(f.fit.minutes)} min`, `${Math.round(f.fit.minutes)} मिनट की रीडिंग`) : t('readings in the fit', 'हिसाब में ली गई रीडिंग')],
                 ] as [string, string, string][]
               ).map(([k, v, note]) => (
                 <div key={k} className="tile px-4 py-3">
@@ -428,9 +482,9 @@ export function Dashboard({ live }: { live: Live }) {
 /** Every alert this room has had, newest first: how far it got, who answered, how long until the air was clean. */
 function History({ incidents, className }: { incidents: Incident[]; className?: string }) {
   return (
-    <Panel label="Past alerts" right={<Tag>DynamoDB · Incidents</Tag>} className={className}>
+    <Panel label={t('Past alerts', 'पिछले अलर्ट')} right={<Tag>DynamoDB · Incidents</Tag>} className={className}>
       {!incidents.length ? (
-        <p className="text-muted">No alerts yet. Each one is kept with every step the chain took.</p>
+        <p className="text-muted">{t('No alerts yet. Each one is kept with every step the chain took.', 'अभी कोई अलर्ट नहीं। हर अलर्ट उसके हर कदम के साथ सहेजा जाता है।')}</p>
       ) : (
         <ol className="grid gap-2">
           {incidents.slice(0, 6).map((x) => {
@@ -441,15 +495,21 @@ function History({ incidents, className }: { incidents: Incident[]; className?: 
               <li key={x.incidentId} className="tile flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3">
                 <span>
                   <span className="block text-[0.9375rem] font-semibold">
-                    {clock(x.startedAt)} <span className="font-normal text-faint">on the room's clock · {ago(x.openedAt)}</span>
+                    {clock(x.startedAt)} <span className="font-normal text-faint">{t(`on the room's clock · ${ago(x.openedAt)}`, `कमरे की घड़ी पर · ${ago(x.openedAt)}`)}</span>
                   </span>
                   <span className="text-[0.8125rem] text-muted">
-                    Reached {['the room', 'the family', 'the neighbour', 'everyone'][Math.max(0, reach - 1)]}
-                    {x.ackBy && ` · answered by ${x.ackBy} in ${answered! < 60 ? `${answered} s` : `${Math.round(answered! / 60)} min`}`}
-                    {closed !== undefined && ` · clean in ${closed} min`}
+                    {t('Reached', 'पहुँचा:')} {[t('the room', 'कमरा'), t('the family', 'परिवार'), t('the neighbour', 'पड़ोसी'), t('everyone', 'सब लोग')][Math.max(0, reach - 1)]}
+                    {x.ackBy &&
+                      t(
+                        ` · answered by ${x.ackBy} in ${answered! < 60 ? `${answered} s` : `${Math.round(answered! / 60)} min`}`,
+                        ` · ${x.ackBy} ने ${answered! < 60 ? `${answered} सेकंड` : `${Math.round(answered! / 60)} मिनट`} में जवाब दिया`,
+                      )}
+                    {closed !== undefined && t(` · clean in ${closed} min`, ` · ${closed} मिनट में साफ़`)}
                   </span>
                 </span>
-                <Tag tone={x.status === 'closed' ? 'good' : x.status === 'unresolved' ? 'danger' : 'ember'}>{x.status === 'acknowledged' ? 'answered' : x.status}</Tag>
+                <Tag tone={x.status === 'closed' ? 'good' : x.status === 'unresolved' ? 'danger' : 'ember'}>
+                  {x.status === 'acknowledged' ? t('answered', 'जवाब मिला') : x.status === 'closed' ? t('closed', 'बंद') : x.status === 'unresolved' ? t('unresolved', 'अनसुलझा') : t(x.status, 'चल रहा')}
+                </Tag>
               </li>
             )
           })}

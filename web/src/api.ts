@@ -8,6 +8,8 @@ export interface RoomView {
   person: string
   heater: Heater
   hasFan: boolean
+  /** Someone more vulnerable sleeps here: the room's danger line is 80 instead of 100. */
+  sensitive?: boolean
   knownAirChanges?: number
   learned?: { at: number; r2: number; minutes: number; source: string }
   contacts: { name: string; role: 'family' | 'neighbour' }[]

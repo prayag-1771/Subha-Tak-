@@ -1,38 +1,78 @@
 // The box on the wall: what it is made of, how it is wired, what its screen says, how it talks to AWS, and what it
 // does by itself when the internet is down. Every detail here is from firmware/subah_tak_box and bridge/bridge.mjs.
 import { ArrowRight, Cable, Cpu, Fan, Gauge as GaugeIcon, ShieldCheck, Thermometer, Wifi, WifiOff, Wind } from 'lucide-react'
+import { BoxConnect } from '../BoxConnect.tsx'
 import { Foot, PageHead, Panel, Tag } from '../kit.tsx'
 import { Lcd, lcdLines } from '../Lcd.tsx'
 import { readRoom, useRoom } from '../live.ts'
 import { Header } from '../TopBar.tsx'
+import { t } from '../lang.ts'
 
-const PARTS: [typeof Cpu, string, string, string][] = [
-  [Cpu, 'Arduino Mega 2560', 'Reads every sensor every 2 seconds, keeps the room’s clean-air baseline and its own danger line, drives the screen and the fan relay.', 'USB to the bridge'],
-  [Wind, 'PMS7003', 'Laser dust sensor: PM1, PM2.5 and PM10. Coal and wood smoke show up here first.', 'TX → D11, RX ← D12'],
-  [GaugeIcon, 'MQ-2', 'Combustible gas: LPG and smoke. Read from its analog output, compared with clean air.', 'AO → A0'],
-  [GaugeIcon, 'MQ-135', 'Combustion gases and stale air, including the CO₂ people breathe out.', 'AO → A1'],
-  [Thermometer, 'DHT11', 'Temperature and humidity. Shown for comfort; not part of the index.', 'D8'],
-  [Fan, 'Relay + exhaust fan', 'Active-low relay on the exhaust fan. The cloud switches it, and so does the box itself.', 'D26'],
-  [Cable, '16×2 LCD', 'What the room sees on the wall: PM2.5, the fan, and one line in Hinglish.', 'RS, EN, D4–D7 = 2, 3, 4, 5, 6, 7'],
-  [ShieldCheck, 'Ozone relays', 'Part of the old kit. Held off in firmware: Subah Tak never runs an ozone generator.', 'D53, D51 held OFF'],
+// Each row: what it is, then the words in English and in Hindi. Read at render time, so the language switch applies.
+const parts = (): [typeof Cpu, string, string, string][] => [
+  [
+    Cpu,
+    'Arduino Mega 2560',
+    t(
+      'Reads every sensor every 2 seconds, keeps the room’s clean-air baseline and its own danger line, drives the screen and the fan relay.',
+      'हर 2 सेकंड में हर सेंसर पढ़ता है, कमरे की साफ़ हवा का आधार और अपनी ख़तरे की रेखा याद रखता है, स्क्रीन और पंखे का रिले चलाता है।',
+    ),
+    t('USB to the bridge', 'USB से ब्रिज तक'),
+  ],
+  [Wind, 'PMS7003', t('Laser dust sensor: PM1, PM2.5 and PM10. Coal and wood smoke show up here first.', 'लेज़र से धूल नापने वाला सेंसर: PM1, PM2.5 और PM10. कोयले और लकड़ी का धुआँ सबसे पहले यहीं दिखता है।'), 'TX → D11, RX ← D12'],
+  [GaugeIcon, 'MQ-2', t('Combustible gas: LPG and smoke. Read from its analog output, compared with clean air.', 'जलने वाली गैस: LPG और धुआँ। इसके analog आउटपुट से पढ़ा जाता है, और साफ़ हवा से मिलाया जाता है।'), 'AO → A0'],
+  [GaugeIcon, 'MQ-135', t('Combustion gases and stale air, including the CO₂ people breathe out.', 'जलने से बनी गैसें और बासी हवा, जिसमें साँस से निकली CO₂ भी है।'), 'AO → A1'],
+  [Thermometer, 'DHT11', t('Temperature and humidity. Shown for comfort; not part of the index.', 'तापमान और नमी। आराम के लिए दिखाए जाते हैं; इंडेक्स का हिस्सा नहीं।'), 'D8'],
+  [Fan, t('Relay + exhaust fan', 'रिले + एग्ज़ॉस्ट पंखा'), t('Active-low relay on the exhaust fan. The cloud switches it, and so does the box itself.', 'एग्ज़ॉस्ट पंखे पर active-low रिले। इसे क्लाउड भी चलाता है, और बॉक्स ख़ुद भी।'), 'D26'],
+  [Cable, '16×2 LCD', t('What the room sees on the wall: PM2.5, the fan, and one line in Hinglish.', 'दीवार पर कमरे को यही दिखता है: PM2.5, पंखा, और हिंग्लिश में एक लाइन।'), 'RS, EN, D4–D7 = 2, 3, 4, 5, 6, 7'],
+  [
+    ShieldCheck,
+    t('Ozone relays', 'ओज़ोन रिले'),
+    t('Part of the old kit. Held off in firmware: Subah Tak never runs an ozone generator.', 'पुरानी किट का हिस्सा। फ़र्मवेयर इन्हें बंद रखता है: सुबह तक कभी ओज़ोन जनरेटर नहीं चलाता।'),
+    t('D53, D51 held OFF', 'D53, D51 बंद'),
+  ],
 ]
 
-const SCREEN: [string, string, string][] = [
-  ['Garam ho raha...', 'Warming up', 'The MQ sensors need two minutes to heat, then 30 readings set the clean-air baseline.'],
-  ['KHIDKI KHOLIYE', 'Open the window', 'After the bedtime warning.'],
-  ['AAJ RAAT SAFE', 'Safe tonight', 'When the forecast settles under the line.'],
-  ['UTHIYE! KHATRA', 'Wake up! Danger', 'The cloud’s alarm.'],
-  ['KHATRA! KHIDKI!', 'Danger! Window!', 'The box’s own line crossed, with or without the internet.'],
-  ['HAWA SAAF HAI', 'The air is clean', 'After the all-clear.'],
+const screen = (): [string, string, string][] => [
+  ['Garam ho raha...', t('Warming up', 'गरम हो रहा है'), t('The MQ sensors need two minutes to heat, then 30 readings set the clean-air baseline.', 'MQ सेंसर को गरम होने में दो मिनट लगते हैं, फिर 30 रीडिंग से साफ़ हवा का आधार बनता है।')],
+  ['KHIDKI KHOLIYE', t('Open the window', 'खिड़की खोलिए'), t('After the bedtime warning.', 'सोने से पहले की चेतावनी के बाद।')],
+  ['AAJ RAAT SAFE', t('Safe tonight', 'आज रात सुरक्षित'), t('When the forecast settles under the line.', 'जब अनुमान रेखा के नीचे ठहर जाए।')],
+  ['UTHIYE! KHATRA', t('Wake up! Danger', 'उठिए! ख़तरा'), t('The cloud’s alarm.', 'क्लाउड का अलार्म।')],
+  ['KHATRA! KHIDKI!', t('Danger! Window!', 'ख़तरा! खिड़की!'), t('The box’s own line crossed, with or without the internet.', 'बॉक्स की अपनी रेखा पार हुई, इंटरनेट हो या न हो।')],
+  ['HAWA SAAF HAI', t('The air is clean', 'हवा साफ़ है'), t('After the all-clear.', 'सब ठीक होने के बाद।')],
 ]
 
-const SETUP: [string, string][] = [
-  ['Flash the box', 'Open firmware/subah_tak_box in the Arduino IDE, move the MQ jumpers from DO to AO, upload to the Mega.'],
-  ['Give it a certificate', 'AWS IoT Core issues the box an X.509 certificate; it can only publish its own telemetry and hear its own commands.'],
-  ['Run the bridge', 'cd bridge && npm install && node bridge.mjs --port COM5. Each line from the box goes to subahtak/<room>/telemetry over MQTT and TLS.'],
-  ['Let it learn clean air', 'Two minutes of warm-up, then 30 readings in fresh air become this box’s baseline. Cheap sensors drift; their own baseline keeps them honest.'],
-  ['Let it learn the room', 'On the first nights the cloud fits how fast this room breathes. After that the bedtime forecast narrows from about three hours to about one.'],
-  ['Link the family', 'Family and a neighbour open the Telegram bot with the room’s code. That is the whole setup on their side.'],
+const setup = (): [string, string][] => [
+  [
+    t('Flash the box', 'बॉक्स में फ़र्मवेयर डालिए'),
+    t('Open firmware/subah_tak_box in the Arduino IDE, move the MQ jumpers from DO to AO, upload to the Mega.', 'Arduino IDE में firmware/subah_tak_box खोलिए, MQ के जम्पर DO से AO पर कीजिए, और Mega पर अपलोड कीजिए।'),
+  ],
+  [
+    t('Give it a certificate', 'उसे सर्टिफ़िकेट दीजिए'),
+    t('AWS IoT Core issues the box an X.509 certificate; it can only publish its own telemetry and hear its own commands.', 'AWS IoT Core बॉक्स को X.509 सर्टिफ़िकेट देता है; बॉक्स बस अपनी रीडिंग भेज सकता है और अपने ही आदेश सुन सकता है।'),
+  ],
+  [
+    t('Run the bridge', 'ब्रिज चलाइए'),
+    t(
+      'cd bridge && npm install && node bridge.mjs --port COM5. Each line from the box goes to subahtak/<room>/telemetry over MQTT and TLS.',
+      'cd bridge && npm install && node bridge.mjs --port COM5. बॉक्स की हर लाइन MQTT और TLS से subahtak/<room>/telemetry पर जाती है।',
+    ),
+  ],
+  [
+    t('Let it learn clean air', 'उसे साफ़ हवा सीखने दीजिए'),
+    t(
+      'Two minutes of warm-up, then 30 readings in fresh air become this box’s baseline. Cheap sensors drift; their own baseline keeps them honest.',
+      'दो मिनट गरम होने के बाद, ताज़ी हवा की 30 रीडिंग इस बॉक्स का आधार बनती हैं। सस्ते सेंसर खिसकते हैं; उनका अपना आधार उन्हें सही रखता है।',
+    ),
+  ],
+  [
+    t('Let it learn the room', 'उसे कमरा सीखने दीजिए'),
+    t(
+      'On the first nights the cloud fits how fast this room breathes. After that the window around the bedtime forecast narrows; the Accuracy page shows by how much.',
+      'पहली रातों में क्लाउड सीखता है कि यह कमरा कितनी तेज़ी से साँस लेता है। उसके बाद सोने से पहले वाले अनुमान का दायरा छोटा होता है; कितना, यह "कितना सही" पन्ने पर है।',
+    ),
+  ],
+  [t('Link the family', 'परिवार को जोड़िए'), t('Family and a neighbour open the Telegram bot with the room’s code. That is the whole setup on their side.', 'परिवार और एक पड़ोसी कमरे के कोड से Telegram बॉट खोलते हैं। उनकी तरफ़ बस इतना ही करना है।')],
 ]
 
 /** The box as it hangs on the wall, each part labelled where it sits. The screen and the fan follow the live room. */
@@ -61,7 +101,12 @@ function BoxDrawing({ lines, fan }: { lines: [string, string]; fan: boolean }) {
     </g>
   )
   return (
-    <svg viewBox="0 0 540 360" className="w-full" role="img" aria-label="The Subah Tak box: a screen, three air sensors, a temperature sensor and the exhaust fan on a relay">
+    <svg
+      viewBox="0 0 540 360"
+      className="w-full"
+      role="img"
+      aria-label={t('The Subah Tak box: a screen, three air sensors, a temperature sensor and the exhaust fan on a relay', 'सुबह तक का बॉक्स: एक स्क्रीन, हवा के तीन सेंसर, तापमान का सेंसर और रिले पर एग्ज़ॉस्ट पंखा')}
+    >
       <defs>
         <linearGradient id="shell" x1="0" y1="0" x2="0.4" y2="1">
           <stop offset="0" stopColor="#34302b" />
@@ -80,8 +125,12 @@ function BoxDrawing({ lines, fan }: { lines: [string, string]; fan: boolean }) {
       <rect x="42" y="40" width="286" height="76" rx="8" fill="#0b0a09" />
       <rect x="52" y="49" width="266" height="58" rx="3" fill="var(--lcd-bg)" />
       <g fontFamily="JetBrains Mono, monospace" fontSize="17" fill="var(--lcd-on)" fontWeight="500" letterSpacing="2.2">
-        <text x="62" y="73">{lines[0].padEnd(16).slice(0, 16)}</text>
-        <text x="62" y="97">{lines[1].padEnd(16).slice(0, 16)}</text>
+        <text x="62" y="73">
+          {lines[0].padEnd(16).slice(0, 16)}
+        </text>
+        <text x="62" y="97">
+          {lines[1].padEnd(16).slice(0, 16)}
+        </text>
       </g>
       {/* sensors */}
       {mesh(80, 168)}
@@ -96,11 +145,11 @@ function BoxDrawing({ lines, fan }: { lines: [string, string]; fan: boolean }) {
       ))}
       <rect x="250" y="184" width="72" height="8" rx="2" fill="#5d6670" opacity="0.6" />
       {label(80, 218, 'MQ-2', 'LPG')}
-      {label(150, 218, 'MQ-135', 'gases')}
+      {label(150, 218, 'MQ-135', t('gases', 'गैसें'))}
       {label(211, 218, 'DHT11', '°C %')}
-      {label(286, 218, 'PMS7003', 'smoke')}
+      {label(286, 218, 'PMS7003', t('smoke', 'धुआँ'))}
       <text x="185" y="258" textAnchor="middle" fontSize="10" fill="var(--faint)" fontFamily="JetBrains Mono, monospace">
-        ARDUINO MEGA INSIDE · 16×2 LCD
+        {t('ARDUINO MEGA INSIDE · 16×2 LCD', 'अंदर ARDUINO MEGA · 16×2 LCD')}
       </text>
       {/* wire to the relay and the fan */}
       <path d="M350 110 C 380 110, 385 92, 404 92" fill="none" stroke="#c0392b" strokeWidth="2.5" />
@@ -114,7 +163,7 @@ function BoxDrawing({ lines, fan }: { lines: [string, string]; fan: boolean }) {
         ))}
       </g>
       <circle cx="462" cy="92" r="8" fill="#2b2824" stroke="#4a453e" />
-      {label(462, 176, fan ? 'Exhaust fan · ON' : 'Exhaust fan · off', 'relay on D26')}
+      {label(462, 176, fan ? t('Exhaust fan · ON', 'एग्ज़ॉस्ट पंखा · चालू') : t('Exhaust fan · off', 'एग्ज़ॉस्ट पंखा · बंद'), t('relay on D26', 'D26 पर रिले'))}
       {/* USB to the bridge */}
       <path d="M185 270 C 185 306, 250 306, 300 318" fill="none" stroke="#3a3631" strokeWidth="5" strokeLinecap="round" />
       <rect x="298" y="308" width="26" height="18" rx="3" fill="#5d6670" />
@@ -131,8 +180,8 @@ export function BoxPage() {
     <div className="min-h-dvh">
       <Header room={room} />
       <PageHead
-        crumb="The box"
-        title="A box on the wall that learns the room"
+        crumb={t('The box', 'बॉक्स')}
+        title={t('A box on the wall that learns the room', 'दीवार पर एक डिब्बा, जो कमरे को समझता है')}
         hi="दीवार पर एक डिब्बा, जो कमरे को समझता है"
         right={
           <div className="w-full lg:w-[560px]">
@@ -140,21 +189,35 @@ export function BoxPage() {
           </div>
         }
       >
-        The same sensor kit as our earlier project, BreatheIQ, with new firmware. No new hardware: an Arduino Mega, three air sensors, a screen and a relay for the exhaust fan.
+        {t(
+          'The same sensor kit as our earlier project, BreatheIQ, with new firmware. No new hardware: an Arduino Mega, three air sensors, a screen and a relay for the exhaust fan.',
+          'हमारे पिछले प्रोजेक्ट BreatheIQ वाली ही सेंसर किट, नए फ़र्मवेयर के साथ। कोई नया हार्डवेयर नहीं: एक Arduino Mega, हवा के तीन सेंसर, एक स्क्रीन और एग्ज़ॉस्ट पंखे के लिए रिले।',
+        )}
       </PageHead>
       <main className="wrap grid gap-4 pb-4">
+        <BoxConnect />
         <section className="grid gap-4 lg:grid-cols-12">
-          <Panel label="The demo room’s screen, right now" right={<Tag tone="ok">Live</Tag>} className="lg:col-span-5">
+          <Panel label={t('The demo room’s screen, right now', 'डेमो कमरे की स्क्रीन, अभी')} right={<Tag tone="ok">{t('Live', 'लाइव')}</Tag>} className="lg:col-span-5">
             <Lcd lines={lcdLines(r?.pm25, Boolean(n?.fan), room?.lastMessage?.kind, n?.status === 'danger-now' && !room?.episode?.incidentId)} />
-            <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted">The second line is whatever the cloud last told the room, or the box’s own warning if its danger line is crossed.</p>
+            <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted">
+              {t(
+                'The second line is whatever the cloud last told the room, or the box’s own warning if its danger line is crossed.',
+                'दूसरी लाइन में वही होता है जो क्लाउड ने कमरे से आख़िरी बार कहा, या बॉक्स की अपनी चेतावनी, अगर उसकी ख़तरे की रेखा पार हो गई हो।',
+              )}
+            </p>
             <pre className="mt-4 overflow-x-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[0.8125rem] leading-relaxed text-muted">
               {`{"pm1":31,"pm25":${r?.pm25 ?? 48},"pm10":55,"gas":${r?.gas ?? 236},\n "air":${r?.air ?? 251},"temp":${r?.temp ?? 19.5},"rh":${r?.rh ?? 61},\n "fan":${n?.fan ? 1 : 0},"localDanger":0,"warm":1}`}
             </pre>
-            <p className="mt-2 text-[0.8125rem] text-faint">The line format, with an example: the box sends one every 2 seconds on USB serial at 115200 baud. Commands come back on the same line: F1 / F0 switch the fan, L&lt;text&gt; sets the screen’s second line.</p>
+            <p className="mt-2 text-[0.8125rem] text-faint">
+              {t(
+                'The line format, with an example: the box sends one every 2 seconds on USB serial at 115200 baud. Commands come back on the same line: F1 / F0 switch the fan, L<text> sets the screen’s second line.',
+                'लाइन का ढाँचा, एक उदाहरण के साथ: बॉक्स हर 2 सेकंड में USB सीरियल पर 115200 baud से एक लाइन भेजता है। आदेश उसी रास्ते लौटते हैं: F1 / F0 पंखा चालू या बंद करते हैं, L<text> स्क्रीन की दूसरी लाइन लिखता है।',
+              )}
+            </p>
           </Panel>
-          <Panel label="What the screen says" className="lg:col-span-7">
+          <Panel label={t('What the screen says', 'स्क्रीन क्या कहती है')} className="lg:col-span-7">
             <div className="grid gap-3 sm:grid-cols-2">
-              {SCREEN.map(([line, en, when]) => (
+              {screen().map(([line, en, when]) => (
                 <div key={line} className="tile p-3">
                   <Lcd lines={['PM2.5 48', line]} />
                   <p className="mt-2 font-semibold">{en}</p>
@@ -165,9 +228,9 @@ export function BoxPage() {
           </Panel>
         </section>
 
-        <Panel label="What it is made of" right={<Tag>Firmware pins</Tag>}>
+        <Panel label={t('What it is made of', 'यह किससे बना है')} right={<Tag>{t('Firmware pins', 'फ़र्मवेयर के पिन')}</Tag>}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {PARTS.map(([Icon, name, what, pins]) => (
+            {parts().map(([Icon, name, what, pins]) => (
               <div key={name} className="tile flex flex-col p-4">
                 <span className="grid h-9 w-9 place-items-center rounded-lg bg-ember/12 text-ember">
                   <Icon size={17} />
@@ -181,17 +244,27 @@ export function BoxPage() {
         </Panel>
 
         <section className="grid gap-4 lg:grid-cols-12">
-          <Panel label="When the internet is down" right={<Tag tone="ember"><WifiOff size={12} /> Offline</Tag>} className="lg:col-span-6">
-            <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">The box keeps its own danger line.</p>
+          <Panel
+            label={t('When the internet is down', 'जब इंटरनेट न हो')}
+            right={
+              <Tag tone="ember">
+                <WifiOff size={12} /> {t('Offline', 'ऑफ़लाइन')}
+              </Tag>
+            }
+            className="lg:col-span-6"
+          >
+            <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">{t('The box keeps its own danger line.', 'बॉक्स अपनी ख़तरे की रेखा ख़ुद रखता है।')}</p>
             <p className="mt-3 leading-relaxed text-muted">
-              It scores the air the same way the cloud does, against its own clean-air baseline. If the level reaches the line, it switches the exhaust fan on and shows KHATRA! KHIDKI! on its
-              screen, whether or not a command can reach it. The fan stays on until the air has been under half the line for two minutes.
+              {t(
+                'It scores the air the same way the cloud does, against its own clean-air baseline. If the level reaches the line, it switches the exhaust fan on and shows KHATRA! KHIDKI! on its screen, whether or not a command can reach it. The fan stays on until the air has been under half the line for two minutes.',
+                'यह हवा को क्लाउड की तरह ही, अपनी साफ़ हवा के आधार से तौलता है। अगर स्तर रेखा तक पहुँचे, तो यह एग्ज़ॉस्ट पंखा चला देता है और स्क्रीन पर KHATRA! KHIDKI! दिखाता है, चाहे कोई आदेश पहुँचे या न पहुँचे। पंखा तब तक चलता है जब तक हवा दो मिनट तक आधी रेखा से नीचे न रहे।',
+              )}
             </p>
             <div className="mt-4 grid grid-cols-3 gap-2 text-center">
               {[
-                ['100', 'fan on'],
-                ['< 50', 'for 2 min'],
-                ['off', 'fan off'],
+                ['100', t('fan on', 'पंखा चालू')],
+                ['< 50', t('for 2 min', '2 मिनट तक')],
+                [t('off', 'बंद'), t('fan off', 'पंखा बंद')],
               ].map(([a, b]) => (
                 <div key={b} className="tile px-3 py-3">
                   <p className="tnum font-mono text-[1.375rem] font-medium">{a}</p>
@@ -200,16 +273,27 @@ export function BoxPage() {
               ))}
             </div>
             <a href="/night#offline" className="btn btn-line mt-4">
-              Watch a night without Wi-Fi <ArrowRight size={16} />
+              {t('Watch a night without Wi-Fi', 'बिना Wi-Fi की एक रात देखिए')} <ArrowRight size={16} />
             </a>
           </Panel>
-          <Panel label="How it talks to AWS" right={<Tag><Wifi size={12} /> MQTT · TLS</Tag>} className="lg:col-span-6">
+          <Panel
+            label={t('How it talks to AWS', 'यह AWS से कैसे बात करता है')}
+            right={
+              <Tag>
+                <Wifi size={12} /> MQTT · TLS
+              </Tag>
+            }
+            className="lg:col-span-6"
+          >
             <ol className="grid gap-3">
               {[
-                ['Box → bridge', 'USB serial to a laptop running the bridge, so the box needs no Wi-Fi of its own.'],
-                ['Bridge → IoT Core', 'MQTT over TLS on port 8883 with the box’s own certificate, to subahtak/<room>/telemetry.'],
-                ['IoT Core → Lambda', 'A topic rule hands each reading to the ingest Lambda, which scores it and re-runs the forecast.'],
-                ['Back to the box', 'The alert chain publishes to subahtak/<room>/command: fan on, fan off, and the screen’s second line.'],
+                [t('Box → bridge', 'बॉक्स → ब्रिज'), t('USB serial to a laptop running the bridge, so the box needs no Wi-Fi of its own.', 'USB सीरियल से ब्रिज चला रहे लैपटॉप तक, इसलिए बॉक्स को अपना Wi-Fi नहीं चाहिए।')],
+                [t('Bridge → IoT Core', 'ब्रिज → IoT Core'), t('MQTT over TLS on port 8883 with the box’s own certificate, to subahtak/<room>/telemetry.', 'पोर्ट 8883 पर TLS के ऊपर MQTT, बॉक्स के अपने सर्टिफ़िकेट से, subahtak/<room>/telemetry तक।')],
+                ['IoT Core → Lambda', t('A topic rule hands each reading to the ingest Lambda, which scores it and re-runs the forecast.', 'एक टॉपिक नियम हर रीडिंग ingest Lambda को देता है, जो उसे तौलता है और अनुमान फिर से चलाता है।')],
+                [
+                  t('Back to the box', 'वापस बॉक्स तक'),
+                  t('The alert chain publishes to subahtak/<room>/command: fan on, fan off, and the screen’s second line.', 'अलर्ट की कड़ी subahtak/<room>/command पर भेजती है: पंखा चालू, पंखा बंद, और स्क्रीन की दूसरी लाइन।'),
+                ],
               ].map(([k, v], i) => (
                 <li key={k} className="flex gap-4">
                   <span className="tnum grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-2 font-mono text-[0.875rem]">{i + 1}</span>
@@ -223,9 +307,9 @@ export function BoxPage() {
           </Panel>
         </section>
 
-        <Panel label="Setting up a room">
+        <Panel label={t('Setting up a room', 'एक कमरा तैयार करना')}>
           <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {SETUP.map(([k, v], i) => (
+            {setup().map(([k, v], i) => (
               <li key={k} className="tile p-4">
                 <p className="tnum font-mono text-[1.25rem] font-medium text-ember">{i + 1}</p>
                 <p className="mt-1 font-bold">{k}</p>
@@ -235,18 +319,25 @@ export function BoxPage() {
           </ol>
         </Panel>
 
-        <Panel label="Honest limits" right={<Tag tone="danger">Read this</Tag>}>
+        <Panel label={t('Honest limits', 'सच्ची सीमाएँ')} right={<Tag tone="danger">{t('Read this', 'इसे पढ़िए')}</Tag>}>
           <div className="grid gap-6 md:grid-cols-3">
             <p className="leading-relaxed text-muted">
-              <b className="text-ink">It does not measure carbon monoxide.</b> The index estimates how much combustion gas and smoke have built up, from low-cost sensors. It is not a certified CO
-              alarm. If you can buy one, use both.
+              <b className="text-ink">{t('It does not measure carbon monoxide.', 'यह कार्बन मोनोऑक्साइड नहीं नापता।')}</b>{' '}
+              {t(
+                'The index estimates how much combustion gas and smoke have built up, from low-cost sensors. It is not a certified CO alarm. If you can buy one, use both.',
+                'इंडेक्स सस्ते सेंसरों से अंदाज़ा लगाता है कि कितनी गैस और धुआँ जमा हुआ है। यह प्रमाणित CO अलार्म नहीं है। अगर आप एक ख़रीद सकें, तो दोनों लगाइए।',
+              )}
             </p>
             <p className="leading-relaxed text-muted">
-              <b className="text-ink">The next box adds an electrochemical CO sensor.</b> The forecast, the alert chain and the cloud stay the same; only the index gains a direct CO reading.
+              <b className="text-ink">{t('The next box adds an electrochemical CO sensor.', 'अगले बॉक्स में electrochemical CO सेंसर जुड़ेगा।')}</b>{' '}
+              {t('The forecast, the alert chain and the cloud stay the same; only the index gains a direct CO reading.', 'अनुमान, अलर्ट की कड़ी और क्लाउड वही रहेंगे; बस इंडेक्स को CO की सीधी रीडिंग मिलेगी।')}
             </p>
             <p className="leading-relaxed text-muted">
-              <b className="text-ink">We test with incense in a sealed box,</b> never with a heater or an angithi indoors. The fan only helps where a room has one; elsewhere the alarm and the
-              people do the work.
+              <b className="text-ink">{t('We test with incense in a sealed box,', 'हम बंद डिब्बे में अगरबत्ती से जाँचते हैं,')}</b>{' '}
+              {t(
+                'never with a heater or an angithi indoors. The fan only helps where a room has one; elsewhere the alarm and the people do the work.',
+                'कभी घर के अंदर हीटर या अंगीठी से नहीं। पंखा वहीं मदद करता है जहाँ कमरे में हो; बाकी जगह अलार्म और लोग काम करते हैं।',
+              )}
             </p>
           </div>
         </Panel>

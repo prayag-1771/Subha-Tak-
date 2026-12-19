@@ -1,13 +1,16 @@
 // The family's view of one room (a real box, or the demo): the same live instrument as the home page, then the two
 // tests of the box itself, and, with ?admin, the team's experiment controls.
 import clsx from 'clsx'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { get, usePoll, type SensorCheck, type ValidationRun } from '../api.ts'
 import { Dashboard } from '../Dashboard.tsx'
 import { Experiments } from '../Experiments.tsx'
 import { Foot, Panel, Tag } from '../kit.tsx'
 import { useRoom } from '../live.ts'
+import { Shortcuts, type Shortcut } from '../keys.tsx'
+import { Presenter, SCENES, setScene } from '../Presenter.tsx'
 import { Header } from '../TopBar.tsx'
+import { t } from '../lang.ts'
 
 function Row({ k, v }: { k: ReactNode; v: ReactNode }) {
   return (
@@ -26,30 +29,33 @@ export function BenchPanel({ runs, checks }: { runs: ValidationRun[]; checks: Se
   const big = 'tnum text-[2.25rem] leading-none font-extrabold'
   return (
     <section id="validation" className="grid scroll-mt-20 gap-4 lg:grid-cols-2">
-      <Panel label="Forecast against reality" right={<Tag>DynamoDB · Validation</Tag>}>
-        <p className="max-w-[60ch] text-[0.9375rem] leading-relaxed text-muted">Each run burns incense in a sealed box, locks the first bedtime forecast, then records when the air really crosses the line.</p>
+      <Panel label={t('Forecast against reality', 'अनुमान बनाम असलियत')} right={<Tag>DynamoDB · Validation</Tag>}>
+        <p className="max-w-[60ch] text-[0.9375rem] leading-relaxed text-muted">
+          {t(
+            'Each run burns incense in a sealed box, locks the first bedtime forecast, then records when the air really crosses the line.',
+            'हर रन में बंद डिब्बे में अगरबत्ती जलती है, सोने से पहले का पहला अनुमान ताले में रखा जाता है, फिर लिखा जाता है कि हवा असल में कब रेखा पार करती है।',
+          )}
+        </p>
         {!runs.length ? (
-          <p className="mt-5 text-[0.9375rem] text-ember">No runs recorded yet.</p>
+          <p className="mt-5 text-[0.9375rem] text-ember">{t('No runs recorded yet.', 'अभी कोई रन दर्ज नहीं।')}</p>
         ) : (
           <>
             <div className="mt-5 flex gap-10">
               <div>
-                <p className={big}>{done.length ? `${mid(done.map((r) => r.errorMin!))} min` : '—'}</p>
-                <p className="mt-1.5 text-[0.8125rem] text-faint">median error</p>
+                <p className={big}>{done.length ? t(`${mid(done.map((r) => r.errorMin!))} min`, `${mid(done.map((r) => r.errorMin!))} मिनट`) : '—'}</p>
+                <p className="mt-1.5 text-[0.8125rem] text-faint">{t('median error', 'बीच की चूक')}</p>
               </div>
               <div>
-                <p className={big}>
-                  {done.filter((r) => r.insideWindow).length} of {done.length}
-                </p>
-                <p className="mt-1.5 text-[0.8125rem] text-faint">inside the forecast window</p>
+                <p className={big}>{t(`${done.filter((r) => r.insideWindow).length} of ${done.length}`, `${done.length} में ${done.filter((r) => r.insideWindow).length}`)}</p>
+                <p className="mt-1.5 text-[0.8125rem] text-faint">{t('inside the forecast window', 'अनुमान के दायरे के अंदर')}</p>
               </div>
             </div>
             <table className="tnum mt-5 w-full text-[0.9375rem]">
               <thead className="text-faint">
                 <tr>
-                  <th className="py-1 text-left font-normal">Forecast</th>
-                  <th className="py-1 text-left font-normal">Actual</th>
-                  <th className="py-1 text-right font-normal">Error</th>
+                  <th className="py-1 text-left font-normal">{t('Forecast', 'अनुमान')}</th>
+                  <th className="py-1 text-left font-normal">{t('Actual', 'असल')}</th>
+                  <th className="py-1 text-right font-normal">{t('Error', 'चूक')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -57,7 +63,7 @@ export function BenchPanel({ runs, checks }: { runs: ValidationRun[]; checks: Se
                   <tr key={r.runId} className="border-t border-line">
                     <td className="py-1.5">{hm(r.forecastAt)}</td>
                     <td className="py-1.5">{hm(r.actualAt)}</td>
-                    <td className={clsx('py-1.5 text-right', r.insideWindow ? 'text-good' : 'text-warn')}>{r.errorMin === null ? '—' : `${r.errorMin > 0 ? '+' : ''}${r.errorMin} min`}</td>
+                    <td className={clsx('py-1.5 text-right', r.insideWindow ? 'text-good' : 'text-warn')}>{r.errorMin === null ? '—' : `${r.errorMin > 0 ? '+' : ''}${r.errorMin} ${t('min', 'मिनट')}`}</td>
                   </tr>
                 ))}
               </tbody>
@@ -65,16 +71,25 @@ export function BenchPanel({ runs, checks }: { runs: ValidationRun[]; checks: Se
           </>
         )}
       </Panel>
-      <Panel label="Our dust sensor against a monitor" right={<Tag>PMS7003</Tag>}>
-        <p className="max-w-[60ch] text-[0.9375rem] leading-relaxed text-muted">The box sits next to a reference, the nearest government station or a calibrated meter, and both PM2.5 readings are saved together.</p>
+      <Panel label={t('Our dust sensor against a monitor', 'हमारा धूल सेंसर बनाम मॉनिटर')} right={<Tag>PMS7003</Tag>}>
+        <p className="max-w-[60ch] text-[0.9375rem] leading-relaxed text-muted">
+          {t(
+            'The box sits next to a reference, the nearest government station or a calibrated meter, and both PM2.5 readings are saved together.',
+            'बॉक्स एक भरोसेमंद पैमाने के पास रखा जाता है, सबसे पास का सरकारी स्टेशन या जाँचा हुआ मीटर, और दोनों की PM2.5 रीडिंग साथ में रखी जाती हैं।',
+          )}
+        </p>
         {!checks.length ? (
-          <p className="mt-5 text-[0.9375rem] text-ember">No checks recorded yet.</p>
+          <p className="mt-5 text-[0.9375rem] text-ember">{t('No checks recorded yet.', 'अभी कोई जाँच दर्ज नहीं।')}</p>
         ) : (
           <>
             <p className={clsx(big, 'mt-5')}>{mid(checks.map((c) => c.differencePct))}%</p>
-            <p className="mt-1.5 mb-4 text-[0.8125rem] text-faint">median difference, {checks.length} checks</p>
+            <p className="mt-1.5 mb-4 text-[0.8125rem] text-faint">{t(`median difference, ${checks.length} checks`, `बीच का अंतर, ${checks.length} जाँच`)}</p>
             {checks.slice(0, 5).map((c) => (
-              <Row key={c.runId} k={c.source} v={<span className={Math.abs(c.differencePct) <= 20 ? 'text-good' : 'text-warn'}>{`${c.oursPm25} vs ${c.referencePm25} (${c.differencePct > 0 ? '+' : ''}${c.differencePct}%)`}</span>} />
+              <Row
+                key={c.runId}
+                k={c.source}
+                v={<span className={Math.abs(c.differencePct) <= 20 ? 'text-good' : 'text-warn'}>{`${c.oursPm25} ${t('vs', 'बनाम')} ${c.referencePm25} (${c.differencePct > 0 ? '+' : ''}${c.differencePct}%)`}</span>}
+              />
             ))}
           </>
         )}
@@ -89,15 +104,24 @@ export function FamilyPage({ roomId }: { roomId: string }) {
   const admin = new URLSearchParams(window.location.search).has('admin')
   const runs = (results ?? []).filter((r): r is ValidationRun => r.type !== 'sensor')
   const checks = (results ?? []).filter((r): r is SensorCheck => r.type === 'sensor')
+  const [demo, setDemo] = useState(false)
+  const sim = live.room?.kind === 'sim'
+  const keys: Shortcut[] = sim
+    ? [
+        { key: 'p', label: t('Demo controls', 'डेमो कंट्रोल'), run: () => setDemo((d) => !d) },
+        ...SCENES.map((sc, k) => ({ key: sc.key, label: t(sc.name, sc.hi), run: () => void setScene(live, k) })),
+        { key: 'Escape', shows: 'Esc', label: t('Close', 'बंद कीजिए'), run: () => setDemo(false) },
+      ]
+    : []
 
   return (
     <div className="min-h-dvh">
       <Header room={live.room} />
       <main className="wrap">
         {live.error && !live.room ? (
-          <p className="py-24 text-center text-[1.25rem] text-muted">This room could not be found. Check the link, or open the demo room.</p>
+          <p className="py-24 text-center text-[1.25rem] text-muted">{t('This room could not be found. Check the link, or open the demo room.', 'यह कमरा नहीं मिला। लिंक देखिए, या डेमो कमरा खोलिए।')}</p>
         ) : (
-          <Dashboard live={live} />
+          <Dashboard live={live} onDemo={sim ? () => setDemo(true) : undefined} />
         )}
         <div className="grid gap-4 pb-4">
           <BenchPanel runs={runs} checks={checks} />
@@ -105,6 +129,8 @@ export function FamilyPage({ roomId }: { roomId: string }) {
         </div>
       </main>
       <Foot />
+      {sim && <Presenter live={live} open={demo} onClose={() => setDemo(false)} />}
+      <Shortcuts keys={keys} />
     </div>
   )
 }

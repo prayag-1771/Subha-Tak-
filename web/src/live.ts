@@ -2,6 +2,7 @@
 // same verdict in English and Hindi for every page that shows it.
 import { clockEn, clockHi, type Forecast } from '../../core/src/index.ts'
 import { get, post, usePoll, type Incident, type ReadingRow, type RoomView } from './api.ts'
+import { t } from './lang.ts'
 import { hourOf } from './night.ts'
 
 export function useRoom(roomId: string, minutes = 600) {
@@ -35,11 +36,11 @@ export interface Now {
 }
 
 export function verdictOf(status: Forecast['status'], at?: number): { en: string; hi: string } {
-  if (status === 'danger-soon' && at) return { en: `Poisonous by ${clockEn(at)}`, hi: `हवा लगभग ${clockHi(at)} तक ज़हरीली हो सकती है।` }
-  if (status === 'danger-now') return { en: 'Dangerous right now', hi: 'अभी खिड़की खोलिए और कमरे से बाहर निकलिए।' }
-  if (status === 'learning') return { en: 'Learning the room', hi: 'कमरे की हवा को समझा जा रहा है।' }
-  if (status === 'clear') return { en: 'Clean air', hi: 'कमरे की हवा साफ़ है।' }
-  return { en: 'Safe till morning', hi: 'आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।' }
+  if (status === 'danger-soon' && at) return { en: t(`Poisonous by ${clockEn(at)}`, `${clockEn(at)} तक ज़हरीली`), hi: `हवा लगभग ${clockHi(at)} तक ज़हरीली हो सकती है।` }
+  if (status === 'danger-now') return { en: t('Dangerous right now', 'अभी ख़तरनाक'), hi: 'अभी खिड़की खोलिए और कमरे से बाहर निकलिए।' }
+  if (status === 'learning') return { en: t('Learning the room', 'कमरे को समझ रहे हैं'), hi: 'कमरे की हवा को समझा जा रहा है।' }
+  if (status === 'clear') return { en: t('Clean air', 'हवा साफ़ है'), hi: 'कमरे की हवा साफ़ है।' }
+  return { en: t('Safe till morning', 'सुबह तक सुरक्षित'), hi: 'आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।' }
 }
 
 export function readRoom(room?: RoomView): Now | undefined {
@@ -70,17 +71,19 @@ export function readRoom(room?: RoomView): Now | undefined {
 }
 
 /** Air changes per hour; past about 20 the window is simply open and the number means nothing to a reader. */
-export const breath = (k?: number) => (!k ? '—' : k > 20 ? 'Wide open' : `${k.toFixed(2)} /h`)
+export const breath = (k?: number) => (!k ? '—' : k > 20 ? t('Wide open', 'पूरी खुली') : `${k.toFixed(2)} ${t('/h', '/घंटा')}`)
 
-export const hm = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${Math.round(minutes)} min`)
+export const hm = (minutes: number) =>
+  minutes >= 60 ? t(`${Math.floor(minutes / 60)} h ${minutes % 60} min`, `${Math.floor(minutes / 60)} घंटे ${minutes % 60} मिनट`) : t(`${Math.round(minutes)} min`, `${Math.round(minutes)} मिनट`)
 
 /** What a visitor may do to the simulated room. It is shared, so everyone watching sees the change. */
-export const MOVES: { key: string; label: string; change: Record<string, unknown>; done: (n: Now) => boolean }[] = [
-  { key: 'open', label: 'Open the window', change: { window: 'open' }, done: (n) => n.win === 'open' },
-  { key: 'crack', label: 'Open it a crack', change: { window: 'crack' }, done: (n) => n.win === 'crack' },
-  { key: 'off', label: 'Heater off', change: { heater: 'off' }, done: (n) => n.heater === 'off' },
-  { key: 'fan', label: 'Exhaust fan on', change: { fan: true }, done: (n) => n.fan },
+export const moves = (): { key: string; label: string; change: Record<string, unknown>; done: (n: Now) => boolean }[] => [
+  { key: 'open', label: t('Open the window', 'खिड़की खोलिए'), change: { window: 'open' }, done: (n) => n.win === 'open' },
+  { key: 'crack', label: t('Open it a crack', 'थोड़ी-सी खोलिए'), change: { window: 'crack' }, done: (n) => n.win === 'crack' },
+  { key: 'off', label: t('Heater off', 'हीटर बंद'), change: { heater: 'off' }, done: (n) => n.heater === 'off' },
+  { key: 'fan', label: t('Exhaust fan on', 'एग्ज़ॉस्ट फ़ैन चालू'), change: { fan: true }, done: (n) => n.fan },
 ]
 export const SHUT = { window: 'closed', door: 'closed', heater: 'gas-heater', fan: false }
 
-export const HEATER_NAME = { 'gas-heater': 'LPG heater', angithi: 'Coal angithi', off: 'Heater off' } as const
+const HEATERS = { 'gas-heater': ['LPG heater', 'एलपीजी हीटर'], angithi: ['Coal angithi', 'कोयले की अंगीठी'], off: ['Heater off', 'हीटर बंद'] } as const
+export const heaterName = (h: keyof typeof HEATERS) => t(HEATERS[h][0], HEATERS[h][1])

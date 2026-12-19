@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { forecast, learnAirChanges, type Sample } from '../src/forecast.ts'
+import { forecast, learnAirChanges, safeAfterWarning, type Forecast, type Sample } from '../src/forecast.ts'
 import { RoomSim, DEFAULT_CONTROLS, type RoomControls } from '../src/room.ts'
 import { baselineFrom, smokeGasIndex } from '../src/risk.ts'
 import type { Reading } from '../src/types.ts'
@@ -129,4 +129,18 @@ test('cracking the window in the simulated room makes it safe', () => {
   }
   const f = forecast(samples)
   assert.equal(f.status, 'safe', `status ${f.status}, settle ${f.settle}`)
+})
+
+test('a warned room is only called safe once the air has stopped climbing', () => {
+  const calm: Forecast = { status: 'safe', now: 40, driver: 'gas', settle: 55 }
+  // still filling: 3 points an hour, the kind of slow climb an early fit can mistake for settling
+  const climbing = curve((h) => 30 + 30 * h, 40, 10, 0.3)
+  assert.equal(safeAfterWarning(calm, climbing), false)
+  // a window was opened: the air levels off
+  const flat = curve(() => 40, 40, 10, 0.3)
+  assert.equal(safeAfterWarning(calm, flat), true)
+  // levelled off, but close to the line: keep the warning
+  assert.equal(safeAfterWarning({ ...calm, settle: 80 }, flat), false)
+  // the forecast itself still sees danger
+  assert.equal(safeAfterWarning({ ...calm, status: 'danger-soon' }, flat), false)
 })

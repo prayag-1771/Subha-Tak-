@@ -11,15 +11,20 @@ import { aws, ok, step, warn, WEB } from './lib.mjs'
 
 // Node runs the TypeScript directly; the replay is the same code the page uses, so the sentences match exactly
 const replay = await import(pathToFileURL(path.join(WEB, 'src', 'replay.ts')).href)
-const { SCENARIOS, runNight, clipOf } = replay
+const { setLang } = await import(pathToFileURL(path.join(WEB, 'src', 'lang.ts')).href)
+const { scenarios, runNight, clipOf } = replay
 
+// the site can be read in English or Hindi, and the names in the sentences follow it (Sunita ji / सुनीता जी)
 step('Collect the sentences')
 const lines = new Map()
-for (const s of SCENARIOS) {
-  const run = runNight(s.setup)
-  for (const b of run.beats) if (b.say?.hi) lines.set(clipOf(b.say.hi), b.say.hi)
+for (const lang of ['en', 'hi']) {
+  setLang(lang)
+  for (const s of scenarios()) {
+    const run = runNight(s.setup)
+    for (const b of run.beats) if (b.say?.hi) lines.set(clipOf(b.say.hi), b.say.hi)
+  }
 }
-ok(`${lines.size} sentences across ${SCENARIOS.length} nights`)
+ok(`${lines.size} sentences across ${scenarios().length} nights, in both languages`)
 
 const dir = path.join(WEB, 'public', 'voice')
 mkdirSync(dir, { recursive: true })

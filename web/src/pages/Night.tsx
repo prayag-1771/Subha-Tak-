@@ -5,15 +5,17 @@ import clsx from 'clsx'
 import { FastForward, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { clockEn } from '../../../core/src/index.ts'
-import { ChainSteps, STEPS, type ChainStep, type StepState } from '../Chain.tsx'
+import { ChainSteps, steps, type ChainStep, type StepState } from '../Chain.tsx'
 import { Gauge } from '../Gauge.tsx'
 import { Foot, Panel, Stat, Tag } from '../kit.tsx'
 import { Lcd, lcdLines } from '../Lcd.tsx'
-import { HEATER_NAME, breath, hm } from '../live.ts'
+import { isHi, t } from '../lang.ts'
+import { breath, heaterName, hm } from '../live.ts'
 import { PhonePreview, TelegramPreview, type Chat, type PhoneState } from '../Previews.tsx'
 import { MorningReport, fromRun } from '../Report.tsx'
-import { SCENARIOS, clock, runNight, type Beat, type Frame, type NightRun } from '../replay.ts'
+import { scenarios, clock, runNight, type Beat, type Frame, type NightRun } from '../replay.ts'
 import { say, stop, type Speaker } from '../speech.ts'
+import { Shortcuts, type Shortcut } from '../keys.tsx'
 import { Header } from '../TopBar.tsx'
 import { Waveform } from '../Voice.tsx'
 
@@ -116,6 +118,7 @@ function chainOf(f: Frame): ChainStep[] {
   const over = f.chain.clear === 'done'
   const state = (s: StepState): StepState => (s === 'waiting' && (over || Object.values(f.chain).includes('answered')) ? 'skipped' : s)
   const fired = f.chain.room !== 'waiting'
+  const STEPS = steps()
   return [
     { ...STEPS[0], state: fired ? 'done' : 'waiting' },
     { ...STEPS[1], state: state(f.chain.room) },
@@ -159,7 +162,7 @@ function ReplayChart({ run, ghost, idx }: { run: NightRun; ghost?: NightRun; idx
   const hours = [22, 23, 24, 25, 26, 27, 28, 29, 30].map((h) => run.start + (h - run.setup.on) * 3_600_000)
   const marks = run.beats.filter((b) => b.i <= idx && ['warning', 'alarm', 'action', 'answer', 'clear', 'local', 'safe'].includes(b.kind))
   return (
-    <svg viewBox={`0 -20 ${W} ${H + 44}`} className="w-full" role="img" aria-label="The night so far">
+    <svg viewBox={`0 -20 ${W} ${H + 44}`} className="w-full" role="img" aria-label={t('The night so far', 'अब तक की रात')}>
       <defs>
         <linearGradient id="night-fill" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor="var(--ember)" stopOpacity="0.5" />
@@ -169,7 +172,7 @@ function ReplayChart({ run, ghost, idx }: { run: NightRun; ghost?: NightRun; idx
       <rect x="0" y="-20" width={W} height={y(100) + 20} fill="var(--danger)" opacity="0.07" />
       <line x1="0" x2={W} y1={y(100)} y2={y(100)} stroke="var(--danger)" strokeDasharray="6 5" />
       <text x={W - 6} y={y(100) - 7} textAnchor="end" fontSize="12" fill="var(--bad)" fontFamily="JetBrains Mono, monospace">
-        DANGER LINE 100
+        {t('DANGER LINE 100', 'ख़तरे की रेखा 100')}
       </text>
       {hours.map((t) => (
         <g key={t}>
@@ -195,6 +198,8 @@ function ReplayChart({ run, ghost, idx }: { run: NightRun; ghost?: NightRun; idx
 }
 
 export function NightPage() {
+  // read once: a language switch redraws the page from the top
+  const SCENARIOS = useMemo(scenarios, [])
   const initial = SCENARIOS.findIndex((s) => s.id === window.location.hash.slice(1))
   const [pick, setPick] = useState(Math.max(0, initial))
   const [sound, setSound] = useState(true)
@@ -229,6 +234,11 @@ export function NightPage() {
     history.replaceState(null, '', `#${SCENARIOS[k].id}`)
   }
 
+  const keys: Shortcut[] = [
+    ...SCENARIOS.map((sc, k) => ({ key: String(k + 1), label: sc.name, run: () => choose(k) })),
+    { key: ' ', shows: 'Space', label: t('Play or pause', 'चलाइए या रोकिए'), run: () => undefined, listOnly: true },
+    { key: 'ArrowRight', shows: '← →', label: t('Previous or next moment', 'पिछला या अगला पल'), run: () => undefined, listOnly: true },
+  ]
   const f = frame.f
   const chats = useMemo(() => {
     const out: { i: number; chat: Chat }[] = []
@@ -259,7 +269,7 @@ export function NightPage() {
     <div className="min-h-dvh">
       <Header />
       <main className="wrap">
-        <section className="grid grid-cols-2 gap-2 pt-4 lg:grid-cols-4" aria-label="Choose a night">
+        <section className="grid grid-cols-2 gap-2 pt-4 lg:grid-cols-4" aria-label={t('Choose a night', 'एक रात चुनिए')}>
           {SCENARIOS.map((s, k) => (
             <button
               key={s.id}
@@ -270,7 +280,7 @@ export function NightPage() {
             >
               <span className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="text-[1rem] font-bold">{s.name}</span>
-                <span className="hindi text-[0.875rem] text-muted">{s.hi}</span>
+                {!isHi() && <span className="hindi text-[0.875rem] text-muted">{s.hi}</span>}
               </span>
               <span className="mt-0.5 line-clamp-2 hidden text-[0.8125rem] leading-snug text-muted sm:block">{s.blurb}</span>
             </button>
@@ -281,8 +291,8 @@ export function NightPage() {
           <section className="panel flex flex-col rounded-[18px] p-5 lg:col-span-7">
             <header className="flex items-start justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-[1.0625rem] font-semibold">{scenario.setup.person}'s room · a replayed night</p>
-                <p className="mono mt-1 text-faint">Same room model, forecast and alert rules as the cloud · in your browser</p>
+                <p className="text-[1.0625rem] font-semibold">{t(`${scenario.setup.person}'s room · a replayed night`, `${scenario.setup.person} का कमरा · दोहराई गई एक रात`)}</p>
+                <p className="mono mt-1 text-faint">{t('Same room model, forecast and alert rules as the cloud · in your browser', 'क्लाउड वाला ही कमरे का मॉडल, पूर्वानुमान और अलर्ट के नियम · आपके ब्राउज़र में')}</p>
               </div>
               <p className="tnum shrink-0 font-mono text-[1.25rem] leading-none font-medium whitespace-nowrap sm:text-[1.75rem]">{clock(frame.t)}</p>
             </header>
@@ -290,20 +300,44 @@ export function NightPage() {
               <Gauge value={frame.v} settle={f?.settle} className="w-full max-w-[440px] justify-self-center" />
               <div className="grid gap-2.5">
                 <Stat
-                  value={!frame.online ? 'Offline' : f?.status === 'danger-soon' && f.at ? clockEn(f.at) : f?.status === 'danger-now' ? 'Now' : f?.status === 'safe' ? 'Safe' : f?.status === 'clear' ? 'Clean' : 'Learning'}
-                  label={!frame.online ? 'the cloud hears nothing' : f?.status === 'danger-soon' ? `poisonous by, in ${hm(Math.round(((f.at ?? frame.t) - frame.t) / 60_000))}` : f?.status === 'danger-now' ? 'above the danger line' : f?.status === 'safe' ? 'no crossing before morning' : f?.status === 'clear' ? 'the air is clean so far' : 'the forecast needs a few minutes'}
+                  value={
+                    !frame.online
+                      ? t('Offline', 'ऑफ़लाइन')
+                      : f?.status === 'danger-soon' && f.at
+                        ? clockEn(f.at)
+                        : f?.status === 'danger-now'
+                          ? t('Now', 'अभी')
+                          : f?.status === 'safe'
+                            ? t('Safe', 'सुरक्षित')
+                            : f?.status === 'clear'
+                              ? t('Clean', 'साफ़')
+                              : t('Learning', 'समझ रहे हैं')
+                  }
+                  label={
+                    !frame.online
+                      ? t('the cloud hears nothing', 'क्लाउड तक कुछ नहीं पहुँच रहा')
+                      : f?.status === 'danger-soon'
+                        ? t(`poisonous by, in ${hm(Math.round(((f.at ?? frame.t) - frame.t) / 60_000))}`, `तक ज़हरीली, ${hm(Math.round(((f.at ?? frame.t) - frame.t) / 60_000))} में`)
+                        : f?.status === 'danger-now'
+                          ? t('above the danger line', 'ख़तरे की रेखा के ऊपर')
+                          : f?.status === 'safe'
+                            ? t('no crossing before morning', 'सुबह तक रेखा पार नहीं होगी')
+                            : f?.status === 'clear'
+                              ? t('the air is clean so far', 'अब तक हवा साफ़ है')
+                              : t('the forecast needs a few minutes', 'पूर्वानुमान को कुछ मिनट चाहिए')
+                  }
                   tone={!frame.online ? 'ember' : f?.status?.startsWith('danger') ? 'bad' : f?.status === 'safe' ? 'good' : f?.status === 'clear' ? 'ok' : undefined}
                 />
                 <div className="grid grid-cols-2 gap-2.5">
-                  <Stat value={f?.settle !== undefined ? Math.round(f.settle) : '—'} label="where it settles" />
-                  <Stat value={breath(f?.airChangesPerHour)} label="how it breathes" />
+                  <Stat value={f?.settle !== undefined ? Math.round(f.settle) : '—'} label={t('where it settles', 'कहाँ थमेगी')} />
+                  <Stat value={breath(f?.airChangesPerHour)} label={t('how it breathes', 'कैसे साँस लेता है')} />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Tag tone={c.heater === 'off' ? 'muted' : 'ember'}>{HEATER_NAME[c.heater]}</Tag>
-                  <Tag tone={c.window === 'closed' ? 'danger' : 'ok'}>{c.window === 'closed' ? 'Window shut' : c.window === 'crack' ? 'Window a crack' : 'Window open'}</Tag>
-                  <Tag tone={c.door === 'ajar' ? 'ok' : 'muted'}>{c.door === 'ajar' ? 'Door ajar' : 'Door shut'}</Tag>
-                  <Tag tone={c.fan ? 'ok' : 'muted'}>Fan {c.fan ? 'on' : 'off'}</Tag>
-                  {!frame.online && <Tag tone="ember">No internet</Tag>}
+                  <Tag tone={c.heater === 'off' ? 'muted' : 'ember'}>{heaterName(c.heater)}</Tag>
+                  <Tag tone={c.window === 'closed' ? 'danger' : 'ok'}>{c.window === 'closed' ? t('Window shut', 'खिड़की बंद') : c.window === 'crack' ? t('Window a crack', 'खिड़की थोड़ी खुली') : t('Window open', 'खिड़की खुली')}</Tag>
+                  <Tag tone={c.door === 'ajar' ? 'ok' : 'muted'}>{c.door === 'ajar' ? t('Door ajar', 'दरवाज़ा थोड़ा खुला') : t('Door shut', 'दरवाज़ा बंद')}</Tag>
+                  <Tag tone={c.fan ? 'ok' : 'muted'}>{c.fan ? t('Fan on', 'पंखा चालू') : t('Fan off', 'पंखा बंद')}</Tag>
+                  {!frame.online && <Tag tone="ember">{t('No internet', 'इंटरनेट नहीं')}</Tag>}
                 </div>
               </div>
             </div>
@@ -315,7 +349,7 @@ export function NightPage() {
                     <span className={TONE[beat.tone]}>{clock(beat.t)}</span> {beat.service}
                     {talking && (
                       <span className="inline-flex items-center gap-1.5 text-ember">
-                        <Volume2 size={13} /> speaking
+                        <Volume2 size={13} /> {t('speaking', 'बोल रहा है')}
                       </span>
                     )}
                   </p>
@@ -327,11 +361,11 @@ export function NightPage() {
             </div>
 
             <div className="mt-4 flex items-center gap-3">
-              <button type="button" onClick={toggle} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110" aria-label={playing ? 'Pause' : done ? 'Play again' : 'Play the night'}>
+              <button type="button" onClick={toggle} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110" aria-label={playing ? t('Pause', 'रोकिए') : done ? t('Play again', 'फिर से चलाइए') : t('Play the night', 'रात चलाइए')}>
                 {playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" className="translate-x-px" />}
               </button>
               <div className="relative min-w-0 flex-1">
-                <input type="range" min={0} max={run.frames.length - 1} step={1} value={Math.floor(idx)} onChange={(e) => seek(Number(e.target.value))} className="block w-full" aria-label="Time of night" aria-valuetext={clock(frame.t)} />
+                <input type="range" min={0} max={run.frames.length - 1} step={1} value={Math.floor(idx)} onChange={(e) => seek(Number(e.target.value))} className="block w-full" aria-label={t('Time of night', 'रात का समय')} aria-valuetext={clock(frame.t)} />
                 <div className="pointer-events-none absolute inset-x-[7px] -bottom-2 h-1.5" aria-hidden>
                   {run.beats
                     .filter((b) => ['warning', 'alarm', 'answer', 'clear', 'local', 'action', 'safe'].includes(b.kind))
@@ -340,25 +374,28 @@ export function NightPage() {
                     ))}
                 </div>
               </div>
-              <button type="button" onClick={() => setSpeed(speed === 1 ? 2 : 1)} className={clsx('grid h-10 min-w-10 place-items-center rounded-full border px-2.5 font-mono text-[0.8125rem]', speed === 2 ? 'border-ember text-ember' : 'border-line-strong text-muted')} aria-label="Speed" title="Speed">
+              <button type="button" onClick={() => setSpeed(speed === 1 ? 2 : 1)} className={clsx('grid h-10 min-w-10 place-items-center rounded-full border px-2.5 font-mono text-[0.8125rem]', speed === 2 ? 'border-ember text-ember' : 'border-line-strong text-muted')} aria-label={t('Speed', 'रफ़्तार')} title={t('Speed', 'रफ़्तार')}>
                 {speed === 2 ? '2×' : <FastForward size={15} />}
               </button>
-              <button type="button" onClick={() => (setSound(!sound), stop())} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label={sound ? 'Mute the voice' : 'Turn the voice on'} title={sound ? 'Voice on' : 'Voice off'}>
+              <button type="button" onClick={() => (setSound(!sound), stop())} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label={sound ? t('Mute the voice', 'आवाज़ बंद कीजिए') : t('Turn the voice on', 'आवाज़ चालू कीजिए')} title={sound ? t('Voice on', 'आवाज़ चालू') : t('Voice off', 'आवाज़ बंद')}>
                 {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
               </button>
-              <button type="button" onClick={() => reset()} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label="Back to 9 PM" title="Back to 9 PM">
+              <button type="button" onClick={() => reset()} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label={t('Back to 9 PM', 'वापस रात 9 बजे')} title={t('Back to 9 PM', 'वापस रात 9 बजे')}>
                 <RotateCcw size={16} />
               </button>
             </div>
             {!playing && idx === 0 && (
               <p className="mt-2 text-[0.8125rem] text-faint">
-                Press play. It stops on each moment that matters and reads every message aloud{speaker === 'none' ? '' : ' in Hindi'}. Keys: space plays and pauses, ← → jump between moments.
+                {t(
+                  `Press play. It stops on each moment that matters and reads every message aloud${speaker === 'none' ? '' : ' in Hindi'}. Keys: space plays and pauses, ← → jump between moments, 1 to 4 pick the night, ? lists them.`,
+                  'चलाइए। यह हर ज़रूरी पल पर रुकता है और हर संदेश हिन्दी में बोलकर सुनाता है। कुंजियाँ: स्पेस से चलाइए या रोकिए, ← → से पलों के बीच जाइए, 1 से 4 से रात चुनिए, ? से पूरी सूची।',
+                )}
               </p>
             )}
-            {speaker === 'browser' && <p className="mt-2 text-[0.8125rem] text-faint">The voice is your browser's Hindi voice; the live room uses Amazon Polly.</p>}
+            {speaker === 'browser' && <p className="mt-2 text-[0.8125rem] text-faint">{t("The voice is your browser's Hindi voice; the live room uses Amazon Polly.", 'यह आवाज़ आपके ब्राउज़र की हिन्दी आवाज़ है; लाइव कमरा Amazon Polly इस्तेमाल करता है।')}</p>}
           </section>
 
-          <Panel label="What happened, minute by minute" right={<Tag>{past.length} of {run.beats.length} · tap to jump</Tag>} className="flex flex-col lg:col-span-5">
+          <Panel label={t('What happened, minute by minute', 'मिनट-दर-मिनट क्या हुआ')} right={<Tag>{t(`${past.length} of ${run.beats.length} · tap to jump`, `${run.beats.length} में से ${past.length} · टैप करके जाइए`)}</Tag>} className="flex flex-col lg:col-span-5">
             <div className="relative min-h-[320px] flex-1">
               <ol ref={list} className="absolute inset-0 -mr-2 grid content-start gap-1 overflow-y-auto pr-2">
                 {run.beats.map((b) => (
@@ -366,7 +403,7 @@ export function NightPage() {
                     <button
                       type="button"
                       onClick={() => seek(b.i)}
-                      title="Jump to this moment"
+                      title={t('Jump to this moment', 'इस पल पर जाइए')}
                       className={clsx('flex w-full gap-3 rounded-[10px] px-3 py-2 text-left transition hover:bg-surface-2', b === beat && 'bg-surface-2 ring-1 ring-line-strong', b.i > idx && b !== beat && 'opacity-40 hover:opacity-80')}
                     >
                       <span className={clsx('tnum w-[4.6rem] shrink-0 font-mono text-[0.8125rem]', TONE[b.tone])}>{clock(b.t)}</span>
@@ -383,20 +420,24 @@ export function NightPage() {
         </section>
 
         <section className="pb-4">
-          <Panel label="The alert chain, as it climbs" right={<Tag>{frame.chain.room === 'waiting' ? 'Not started' : frame.chain.clear === 'done' ? 'Closed' : 'Running'}</Tag>}>
+          <Panel label={t('The alert chain, as it climbs', 'अलर्ट की कड़ी, जैसे-जैसे आगे बढ़ती है')} right={<Tag>{frame.chain.room === 'waiting' ? t('Not started', 'शुरू नहीं हुई') : frame.chain.clear === 'done' ? t('Closed', 'बंद') : t('Running', 'चल रही है')}</Tag>}>
             <ChainSteps steps={chainOf(frame)} />
           </Panel>
         </section>
 
         <section className="grid gap-4 pb-4 lg:grid-cols-12">
-          <Panel label="The phone by the bed" right={<Tag>Polly</Tag>} className="lg:col-span-3">
+          <Panel label={t('The phone by the bed', 'बिस्तर के पास का फ़ोन')} right={<Tag>Polly</Tag>} className="lg:col-span-3">
             <PhonePreview state={phoneOf(frame)} index={frame.v} time={clock(frame.t)} />
           </Panel>
-          <Panel label={`${scenario.setup.family?.split(' (')[0] ?? 'The family'}'s Telegram`} right={<Tag tone="tg">Telegram</Tag>} className="lg:col-span-5">
-            <TelegramPreview chats={shown} person={scenario.setup.person} note={scenario.setup.family ? 'Nothing yet. The bot only writes when something needs doing.' : 'No family linked in this room.'} />
+          <Panel label={t(`${scenario.setup.family?.split(' (')[0] ?? 'The family'}'s Telegram`, `${scenario.setup.family?.split(' (')[0] ?? 'परिवार'} का टेलीग्राम`)} right={<Tag tone="tg">Telegram</Tag>} className="lg:col-span-5">
+            <TelegramPreview
+              chats={shown}
+              person={scenario.setup.person}
+              note={scenario.setup.family ? t('Nothing yet. The bot only writes when something needs doing.', 'अभी कुछ नहीं। बॉट तभी लिखता है जब कुछ करना ज़रूरी हो।') : t('No family linked in this room.', 'इस कमरे से कोई परिवार नहीं जुड़ा।')}
+            />
           </Panel>
           <div className="grid content-start gap-4 lg:col-span-4">
-            <Panel label="The box on the wall" right={<Tag>{frame.online ? 'IoT Core' : 'Offline'}</Tag>}>
+            <Panel label={t('The box on the wall', 'दीवार पर लगा बॉक्स')} right={<Tag>{frame.online ? 'IoT Core' : t('Offline', 'ऑफ़लाइन')}</Tag>}>
               <Lcd lines={lcdLines(frame.pm25, c.fan, frame.said?.kind, frame.local)} />
               <dl className="mt-4 grid grid-cols-2 gap-2 text-[0.875rem]">
                 <div className="tile px-3 py-2">
@@ -404,42 +445,44 @@ export function NightPage() {
                   <dd className="tnum font-semibold">{frame.pm25} µg/m³</dd>
                 </div>
                 <div className="tile px-3 py-2">
-                  <dt className="text-faint">Room</dt>
+                  <dt className="text-faint">{t('Room', 'कमरा')}</dt>
                   <dd className="tnum font-semibold">
                     {frame.temp} °C · {frame.rh}%
                   </dd>
                 </div>
               </dl>
             </Panel>
-            <Panel label="Last thing said in the room">
+            <Panel label={t('Last thing said in the room', 'कमरे में आख़िरी बार क्या कहा गया')}>
               {frame.said ? (
                 <>
                   <p className="hindi text-[1rem] leading-snug">{frame.said.hi}</p>
-                  <p className="mt-1 text-[0.8125rem] text-muted">{frame.said.en}</p>
+                  {!isHi() && <p className="mt-1 text-[0.8125rem] text-muted">{frame.said.en}</p>}
                   <Waveform playing={talking} bars={40} className="mt-3" />
                 </>
               ) : (
-                <p className="text-muted">Nothing yet.</p>
+                <p className="text-muted">{t('Nothing yet.', 'अभी कुछ नहीं।')}</p>
               )}
             </Panel>
           </div>
         </section>
 
         <section className="grid gap-4 pb-4">
-          <Panel label="The night so far · measured, and the forecast from here" right={<Tag>Smoke-Gas Index</Tag>}>
+          <Panel label={t('The night so far · measured, and the forecast from here', 'अब तक की रात · नापी गई हवा, और यहाँ से आगे का अनुमान')} right={<Tag>{t('Smoke-Gas Index', 'स्मोक-गैस इंडेक्स')}</Tag>}>
             <ReplayChart run={run} ghost={ghost} idx={idx} />
             <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[0.875rem] text-muted">
               <span>
                 <span className="mr-2 inline-block h-0.5 w-5 bg-ember align-middle" />
-                with Subah Tak
+                {t('with Subah Tak', 'सुबह तक के साथ')}
               </span>
               <span>
                 <span className="mr-2 inline-block w-5 border-t-2 border-dotted border-bad align-middle" />
-                the same room with nobody watching{ghost.crossAt ? `: crosses the line at ${clock(ghost.crossAt)} and peaks at ${Math.round(ghost.peak)}` : `: peaks at ${Math.round(ghost.peak)}`}
+                {ghost.crossAt
+                  ? t(`the same room with nobody watching: crosses the line at ${clock(ghost.crossAt)} and peaks at ${Math.round(ghost.peak)}`, `वही कमरा, बिना किसी निगरानी के: ${clock(ghost.crossAt)} पर रेखा पार, ${Math.round(ghost.peak)} तक`)
+                  : t(`the same room with nobody watching: peaks at ${Math.round(ghost.peak)}`, `वही कमरा, बिना किसी निगरानी के: ${Math.round(ghost.peak)} तक`)}
               </span>
               <span>
                 <span className="mr-2 inline-block w-5 border-t-2 border-dashed border-ink/70 align-middle" />
-                the forecast from this minute
+                {t('the forecast from this minute', 'इस मिनट से आगे का अनुमान')}
               </span>
             </p>
           </Panel>
@@ -447,30 +490,42 @@ export function NightPage() {
 
         <section className="grid gap-4 pb-4 lg:grid-cols-12">
           <MorningReport d={fromRun(run, Math.floor(idx))} className="lg:col-span-7" />
-          <Panel label="How this replay is made" className="lg:col-span-5">
+          <Panel label={t('How this replay is made', 'यह रात कैसे चलाई जाती है')} className="lg:col-span-5">
             <ul className="grid gap-3 text-[0.9375rem] leading-relaxed text-muted">
-              <li>
-                <b className="text-ink">The room</b> is the same well-mixed box model that drives the live demo room in the cloud (core/room.ts): heater strength, air changes per hour, people's
-                breath.
-              </li>
-              <li>
-                <b className="text-ink">The forecast</b> is the same engine the ingest Lambda runs (core/forecast.ts), fitted every minute to what the box has sent.
-              </li>
-              <li>
-                <b className="text-ink">The decisions</b> follow the Lambda's rules: warn after four agreeing forecasts with r² ≥ 0.9, call it safe after six calm ones, alarm at 100.
-              </li>
-              <li>
-                <b className="text-ink">The chain</b> waits as the Step Functions workflow does: 1 minute for the room, 2 for the family, 3 for the neighbour.
-              </li>
-              <li>
-                <b className="text-ink">The box offline</b> does what its firmware does: fan on at 100, off once under 50 for two minutes.
-              </li>
+              {(
+                [
+                  [
+                    t('The room', 'कमरा'),
+                    t(
+                      "is the same well-mixed box model that drives the live demo room in the cloud (core/room.ts): heater strength, air changes per hour, people's breath.",
+                      'वही मॉडल है जो क्लाउड में लाइव डेमो कमरा चलाता है (core/room.ts): हीटर की ताक़त, हर घंटे हवा कितनी बदलती है, लोगों की साँस।',
+                    ),
+                  ],
+                  [t('The forecast', 'पूर्वानुमान'), t('is the same engine the ingest Lambda runs (core/forecast.ts), fitted every minute to what the box has sent.', 'वही इंजन है जो ingest Lambda चलाता है (core/forecast.ts), हर मिनट बॉक्स की भेजी रीडिंग पर बैठाया जाता है।')],
+                  [
+                    t('The decisions', 'फ़ैसले'),
+                    t(
+                      "follow the Lambda's rules: warn after four agreeing forecasts with r² ≥ 0.9, call it safe after six calm ones once the air has stopped climbing, alarm at 100.",
+                      'Lambda के नियमों पर चलते हैं: r² ≥ 0.9 वाले लगातार चार एक जैसे पूर्वानुमानों के बाद चेतावनी, हवा का चढ़ना रुकने पर छह शांत पूर्वानुमानों के बाद सुरक्षित, 100 पर अलार्म।',
+                    ),
+                  ],
+                  [t('The chain', 'कड़ी'), t('waits as the Step Functions workflow does: 1 minute for the room, 2 for the family, 3 for the neighbour.', 'वैसे ही इंतज़ार करती है जैसे Step Functions: कमरे के लिए 1 मिनट, परिवार के लिए 2, पड़ोसी के लिए 3।')],
+                  [t('The box offline', 'बिना इंटरनेट के बॉक्स'), t('does what its firmware does: fan on at 100, off once under 50 for two minutes.', 'वही करता है जो उसका फ़र्मवेयर करता है: 100 पर पंखा चालू, दो मिनट तक 50 से नीचे रहने पर बंद।')],
+                ] as const
+              ).map(([k, v]) => (
+                <li key={k}>
+                  <b className="text-ink">{k}</b> {v}
+                </li>
+              ))}
             </ul>
-            <p className="mt-4 text-[0.8125rem] text-faint">Change the room and the times change with it: nothing on this page is drawn by hand. The people and their replies are a scripted example.</p>
+            <p className="mt-4 text-[0.8125rem] text-faint">
+              {t('Change the room and the times change with it: nothing on this page is drawn by hand. The people and their replies are a scripted example.', 'कमरा बदलिए और समय भी बदल जाएगा: इस पन्ने पर कुछ भी हाथ से नहीं बनाया गया। लोग और उनके जवाब एक लिखा हुआ उदाहरण हैं।')}
+            </p>
           </Panel>
         </section>
       </main>
       <Foot />
+      <Shortcuts keys={keys} />
     </div>
   )
 }

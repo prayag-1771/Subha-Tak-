@@ -3,6 +3,7 @@
 import clsx from 'clsx'
 import { Check } from 'lucide-react'
 import type { Incident } from './api.ts'
+import { t } from './lang.ts'
 
 export type StepState = 'waiting' | 'running' | 'done' | 'answered' | 'nobody' | 'skipped'
 export interface ChainStep {
@@ -12,16 +13,25 @@ export interface ChainStep {
   state: StepState
 }
 
-export const STEPS = [
-  { key: 'line', name: 'Air crosses the line', text: 'One event starts the alert', service: 'EventBridge' },
-  { key: 'room', name: 'The room', text: 'Siren, Hindi voice, fan on · 1 min', service: 'Polly · IoT Core' },
-  { key: 'family', name: 'Family', text: 'Telegram voice note · 2 min', service: 'Telegram' },
-  { key: 'neighbour', name: 'Neighbour', text: 'Asked to knock · 3 min', service: 'Telegram' },
-  { key: 'everyone', name: 'Everyone', text: 'Told together, keeps watching', service: 'Telegram' },
-  { key: 'clear', name: 'Air is clean', text: 'Clear 2 min, closes itself', service: 'Step Functions' },
-] as const
+export const steps = () =>
+  [
+    { key: 'line', name: t('Air crosses the line', 'हवा रेखा पार करती है'), text: t('One event starts the alert', 'एक इवेंट से अलर्ट शुरू'), service: 'EventBridge' },
+    { key: 'room', name: t('The room', 'कमरा'), text: t('Siren, Hindi voice, fan on · 1 min', 'सायरन, हिन्दी आवाज़, पंखा चालू · 1 मिनट'), service: 'Polly · IoT Core' },
+    { key: 'family', name: t('Family', 'परिवार'), text: t('Telegram voice note · 2 min', 'टेलीग्राम वॉइस नोट · 2 मिनट'), service: 'Telegram' },
+    { key: 'neighbour', name: t('Neighbour', 'पड़ोसी'), text: t('Asked to knock · 3 min', 'दरवाज़ा खटखटाने को कहा · 3 मिनट'), service: 'Telegram' },
+    { key: 'everyone', name: t('Everyone', 'सब लोग'), text: t('Told together, keeps watching', 'सबको एक साथ, नज़र बनी रहती है'), service: 'Telegram' },
+    { key: 'clear', name: t('Air is clean', 'हवा साफ़'), text: t('Clear 2 min, closes itself', '2 मिनट साफ़, अपने-आप बंद'), service: 'Step Functions' },
+  ] as const
 
-const WORD: Record<StepState, string> = { waiting: 'Waiting', running: 'Now', done: 'Done', answered: 'Answered', nobody: 'Nobody linked yet', skipped: 'Not needed' }
+const word = (s: StepState) =>
+  ({
+    waiting: t('Waiting', 'इंतज़ार'),
+    running: t('Now', 'अभी'),
+    done: t('Done', 'हो गया'),
+    answered: t('Answered', 'जवाब मिला'),
+    nobody: t('Nobody linked yet', 'अभी कोई जुड़ा नहीं'),
+    skipped: t('Not needed', 'ज़रूरत नहीं पड़ी'),
+  })[s]
 
 export function ChainSteps({ steps, compact }: { steps: ChainStep[]; compact?: boolean }) {
   return (
@@ -44,7 +54,7 @@ export function ChainSteps({ steps, compact }: { steps: ChainStep[]; compact?: b
           <p className="text-[1rem] leading-tight font-bold">{s.name}</p>
           {!compact && <p className="mt-1 text-[0.875rem] leading-snug text-muted">{s.text}</p>}
           <p className={clsx('mono mt-2', s.state === 'running' ? 'text-bad' : s.state === 'answered' ? 'text-good' : s.state === 'done' ? 'text-ink' : 'text-faint')}>
-            {WORD[s.state]} · <span className="normal-case">{s.service}</span>
+            {word(s.state)} · <span className="normal-case">{s.service}</span>
           </p>
         </li>
       ))}
@@ -71,6 +81,7 @@ export function liveSteps(incident?: Incident): ChainStep[] {
     if (open && key === lastReached && !ack) return 'running'
     return 'done'
   }
+  const STEPS = steps()
   return [
     { ...STEPS[0], state: incident ? 'done' : 'waiting' },
     { ...STEPS[1], state: state('room-alarm') },

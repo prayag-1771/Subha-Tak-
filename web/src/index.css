@@ -99,6 +99,17 @@ body {
   font-family: var(--font-hindi);
   line-height: 1.5;
 }
+/* Devanagari needs room above and below the line, and no tracking: spacing breaks the joined letters */
+html[lang='hi'] .mono {
+  font-family: var(--font-hindi);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+html[lang='hi'] .title {
+  letter-spacing: 0;
+  line-height: 1.25;
+}
 .wrap {
   width: 100%;
   max-width: 1480px;

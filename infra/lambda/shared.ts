@@ -32,6 +32,8 @@ export interface Room {
   heater: Heater
   /** Whether the room has an exhaust fan the box can switch on. */
   hasFan: boolean
+  /** A baby, an elderly person, a pregnant woman or someone with heart or lung disease sleeps here: warn earlier. */
+  sensitive?: boolean
   baseline?: Baseline
   calibration?: Reading[]
   knownAirChanges?: number
@@ -58,6 +60,9 @@ export interface Room {
     cleanSince?: number
     soonStreak?: number
     calmStreak?: number
+    /** Room-clock time each streak began: a streak must also last, since a real box reads every 2 s. */
+    soonSince?: number
+    calmSince?: number
   }
   /** Step Functions task token while the alert chain waits for someone to respond (written by notify only). */
   waiting?: { token: string; step: string; since: number; incidentId: string }
@@ -187,3 +192,6 @@ export function newLinkCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   return Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
 }
+
+/** The room's danger line on the Smoke-Gas Index: 100, or 80 where someone more vulnerable sleeps. */
+export const dangerLine = (room: Pick<Room, 'sensitive'>) => (room.sensitive ? 80 : 100)

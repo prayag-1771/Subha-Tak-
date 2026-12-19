@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { clockEn } from '../../core/src/index.ts'
 import type { Incident, ReadingRow, RoomView } from './api.ts'
 import { Panel, Tag } from './kit.tsx'
+import { t as tr } from './lang.ts'
 import { hm } from './live.ts'
 import { clock, MIN, summary, type NightRun } from './replay.ts'
 
@@ -49,7 +50,7 @@ export function fromRun(r: NightRun, upTo?: number): ReportData {
     answeredIn: seen(r.answeredAt, r.answeredAt && r.alarmAt ? (r.answeredAt - r.alarmAt) / MIN : undefined),
     clearedIn: seen(r.clearAt, r.clearAt && r.alarmAt ? (r.clearAt - r.alarmAt) / MIN : undefined),
     fanMinutes: r.fanMinutes,
-    sentence: end >= r.frames.length - 1 ? summary(r) : 'The night is still playing.',
+    sentence: end >= r.frames.length - 1 ? summary(r) : tr('The night is still playing.', 'रात अभी चल रही है।'),
     done: end >= r.frames.length - 1,
   }
 }
@@ -70,18 +71,26 @@ export function fromLive(room: RoomView, rows: ReadingRow[], incident?: Incident
   const last = night[night.length - 1].t
   const done = last - from > 8.5 * 60 * MIN
   const warnedAt = ep?.warnedAt && ep.warnedAt >= from ? ep.warnedAt : undefined
+  const line = room.sensitive ? 80 : 100
+  const who = tonight?.ackBy === 'room' ? tr('Someone in the room', 'कमरे में किसी') : tonight?.ackBy
   let sentence: string
-  if (tonight)
-    sentence = `The air crossed the danger line at ${clock(tonight.startedAt)}. ${
-      tonight.ackBy
-        ? `${tonight.ackBy === 'room' ? 'Someone in the room' : tonight.ackBy} answered after ${hm(Math.max(1, Math.round(answeredIn ?? 0)))}${clearedIn !== undefined ? `, and the air was clean ${hm(Math.round(clearedIn))} after the alarm` : ''}.`
-        : clearedIn !== undefined
-          ? `The air cleared before anyone had to answer, and the alert closed itself after ${hm(Math.round(clearedIn))}.`
-          : 'Nobody has answered yet; the alert is still climbing the chain.'
-    }`
-  else if (warnedAt) sentence = `Warned at ${clock(warnedAt)} that the air could turn poisonous by ${ep?.warnedFor ? clockEn(ep.warnedFor) : 'later tonight'}.${ep?.safeAt ? ' Then the room turned safe.' : ' The air has stayed under the line so far.'}`
-  else if (peak < 100) sentence = `The air has peaked at ${Math.round(peak)} so far tonight, under the danger line of 100.`
-  else sentence = `The air has reached ${Math.round(peak)} tonight.`
+  if (tonight) {
+    const first = tr(`The air crossed the danger line at ${clock(tonight.startedAt)}.`, `हवा ने ${clock(tonight.startedAt)} पर ख़तरे की रेखा पार की।`)
+    const then = tonight.ackBy
+      ? clearedIn !== undefined
+        ? tr(`${who} answered after ${hm(Math.max(1, Math.round(answeredIn ?? 0)))}, and the air was clean ${hm(Math.round(clearedIn))} after the alarm.`, `${who} ने ${hm(Math.max(1, Math.round(answeredIn ?? 0)))} बाद जवाब दिया, और अलार्म के ${hm(Math.round(clearedIn))} बाद हवा साफ़ हो गई।`)
+        : tr(`${who} answered after ${hm(Math.max(1, Math.round(answeredIn ?? 0)))}.`, `${who} ने ${hm(Math.max(1, Math.round(answeredIn ?? 0)))} बाद जवाब दिया।`)
+      : clearedIn !== undefined
+        ? tr(`The air cleared before anyone had to answer, and the alert closed itself after ${hm(Math.round(clearedIn))}.`, `किसी के जवाब देने से पहले हवा साफ़ हो गई, और ${hm(Math.round(clearedIn))} बाद अलर्ट अपने-आप बंद हो गया।`)
+        : tr('Nobody has answered yet; the alert is still climbing the chain.', 'अभी तक किसी ने जवाब नहीं दिया; अलर्ट कड़ी में आगे बढ़ रहा है।')
+    sentence = `${first} ${then}`
+  } else if (warnedAt) {
+    const by = ep?.warnedFor ? clockEn(ep.warnedFor) : undefined
+    sentence =
+      tr(`Warned at ${clock(warnedAt)} that the air could turn poisonous by ${by ?? 'later tonight'}.`, `${clock(warnedAt)} पर चेतावनी दी गई कि हवा ${by ? `${by} तक` : 'आज रात बाद में'} ज़हरीली हो सकती है।`) +
+      (ep?.safeAt ? tr(' Then the room turned safe.', ' फिर कमरा सुरक्षित हो गया।') : tr(' The air has stayed under the line so far.', ' अब तक हवा रेखा से नीचे रही है।'))
+  } else if (peak < line) sentence = tr(`The air has peaked at ${Math.round(peak)} so far tonight, under the danger line of ${line}.`, `आज रात अब तक हवा ज़्यादा से ज़्यादा ${Math.round(peak)} तक गई है, ${line} की ख़तरे की रेखा से नीचे।`)
+  else sentence = tr(`The air has reached ${Math.round(peak)} tonight.`, `आज रात हवा ${Math.round(peak)} तक पहुँच गई है।`)
   return {
     person: room.person,
     from,
@@ -93,7 +102,7 @@ export function fromLive(room: RoomView, rows: ReadingRow[], incident?: Incident
     warnedFor: warnedAt ? ep?.warnedFor : undefined,
     actions: [],
     alarmAt: tonight?.startedAt,
-    answeredBy: tonight?.ackBy === 'room' ? 'Someone in the room' : tonight?.ackBy,
+    answeredBy: who,
     answeredIn,
     clearedIn,
     sentence,
@@ -117,7 +126,7 @@ function NightStrip({ d }: { d: ReportData }) {
   ]
   const hours = [22, 24, 26, 28, 30].map((h) => d.from - ((d.from + 5.5 * 3_600_000) % 86_400_000) + h * 3_600_000).filter((t) => t > d.from && t < d.to)
   return (
-    <svg viewBox={`0 -14 ${W} ${H + 30}`} className="w-full" role="img" aria-label="The night's Smoke-Gas Index">
+    <svg viewBox={`0 -14 ${W} ${H + 30}`} className="w-full" role="img" aria-label={tr("The night's Smoke-Gas Index", 'रात का स्मोक-गैस इंडेक्स')}>
       <defs>
         <linearGradient id="rep-fill" x1="0" x2="0" y1="0" y2="1">
           <stop offset="0%" stopColor="var(--ember)" stopOpacity="0.45" />
@@ -127,7 +136,7 @@ function NightStrip({ d }: { d: ReportData }) {
       <rect x="0" y="-14" width={W} height={y(100) + 14} fill="var(--danger)" opacity="0.06" />
       <line x1="0" x2={W} y1={y(100)} y2={y(100)} stroke="var(--danger)" strokeDasharray="5 4" />
       <text x={W - 4} y={y(100) - 5} textAnchor="end" fontSize="11" fill="var(--bad)" fontFamily="JetBrains Mono, monospace">
-        DANGER LINE 100
+        {tr('DANGER LINE 100', 'ख़तरे की रेखा 100')}
       </text>
       <path d={area} fill="url(#rep-fill)" />
       <polyline points={line} fill="none" stroke="var(--ember)" strokeWidth="2" strokeLinejoin="round" />
@@ -154,22 +163,26 @@ function NightStrip({ d }: { d: ReportData }) {
 
 export function MorningReport({ d, live, className, tour }: { d: ReportData; live?: boolean; className?: string; tour?: string }) {
   // while the night is still running, nothing has been "not needed" yet
-  const none = (word: string) => (d.done ? word : 'Not yet')
+  const none = (word: string) => (d.done ? word : tr('Not yet', 'अभी नहीं'))
   const calm = d.done ? 'good' : undefined
   const figures: [string, string, string?][] = [
-    ['Peak air', String(Math.round(d.peak)), d.peak >= 100 ? 'bad' : d.peak >= 60 ? 'ember' : calm],
-    ['Above the line', d.minutesAbove ? hm(d.minutesAbove) : none('Never'), d.minutesAbove ? 'bad' : calm],
-    [d.warnedAt && d.alarmAt && d.warnedAt > d.alarmAt ? 'Warned again at' : 'Warned at', d.warnedAt ? clock(d.warnedAt) : none('Not needed')],
-    ['Alarm', d.alarmAt ? clock(d.alarmAt) : none('None'), d.alarmAt ? 'bad' : calm],
-    ['Answered', d.answeredBy ? `${hm(Math.max(1, Math.round(d.answeredIn ?? 0)))}` : d.alarmAt ? '—' : none('Not needed')],
-    ['Air clean after', d.clearedIn !== undefined ? hm(Math.round(d.clearedIn)) : d.alarmAt ? '—' : none('Not needed')],
+    [tr('Peak air', 'सबसे ज़्यादा'), String(Math.round(d.peak)), d.peak >= 100 ? 'bad' : d.peak >= 60 ? 'ember' : calm],
+    [tr('Above the line', 'रेखा के ऊपर'), d.minutesAbove ? hm(d.minutesAbove) : none(tr('Never', 'कभी नहीं')), d.minutesAbove ? 'bad' : calm],
+    [d.warnedAt && d.alarmAt && d.warnedAt > d.alarmAt ? tr('Warned again at', 'फिर चेतावनी') : tr('Warned at', 'चेतावनी'), d.warnedAt ? clock(d.warnedAt) : none(tr('Not needed', 'ज़रूरत नहीं पड़ी'))],
+    [tr('Alarm', 'अलार्म'), d.alarmAt ? clock(d.alarmAt) : none(tr('None', 'नहीं बजा')), d.alarmAt ? 'bad' : calm],
+    [tr('Answered', 'जवाब मिला'), d.answeredBy ? `${hm(Math.max(1, Math.round(d.answeredIn ?? 0)))}` : d.alarmAt ? '—' : none(tr('Not needed', 'ज़रूरत नहीं पड़ी'))],
+    [tr('Air clean after', 'हवा साफ़ हुई'), d.clearedIn !== undefined ? hm(Math.round(d.clearedIn)) : d.alarmAt ? '—' : none(tr('Not needed', 'ज़रूरत नहीं पड़ी'))],
   ]
   const text = `सुबह की रिपोर्ट · ${d.person}\n${d.sentence}\n\n${typeof window !== 'undefined' ? window.location.origin : ''}`
-  const copy = () => navigator.clipboard?.writeText(text).then(() => toast.success('Report copied'), () => toast('Copy did not work in this browser.'))
+  const copy = () =>
+    navigator.clipboard?.writeText(text).then(
+      () => toast.success(tr('Report copied', 'रिपोर्ट कॉपी हो गई')),
+      () => toast(tr('Copy did not work in this browser.', 'इस ब्राउज़र में कॉपी नहीं हो पाई।')),
+    )
   return (
     <Panel
-      label={live ? 'Tonight so far · morning report' : 'Morning report'}
-      right={<Tag tone={d.alarmAt ? 'danger' : d.done ? 'good' : 'muted'}>{d.done ? (d.alarmAt ? 'Alarm night' : 'Quiet night') : 'In progress'}</Tag>}
+      label={live ? tr('Tonight so far · morning report', 'अब तक की रात · सुबह की रिपोर्ट') : tr('Morning report', 'सुबह की रिपोर्ट')}
+      right={<Tag tone={d.alarmAt ? 'danger' : d.done ? 'good' : 'muted'}>{d.done ? (d.alarmAt ? tr('Alarm night', 'अलार्म वाली रात') : tr('Quiet night', 'शांत रात')) : tr('In progress', 'चल रही है')}</Tag>}
       className={className}
       tour={tour}
     >
@@ -185,13 +198,20 @@ export function MorningReport({ d, live, className, tour }: { d: ReportData; liv
           </div>
         ))}
       </dl>
-      {live && d.alarmAt && <p className="mt-3 text-[0.8125rem] text-faint">Answer and close times are real minutes: the demo room's clock runs 20× faster, but the alert chain waits in real time.</p>}
+      {live && d.alarmAt && (
+        <p className="mt-3 text-[0.8125rem] text-faint">
+          {tr(
+            "Answer and close times are real minutes: the demo room's clock runs 20× faster, but the alert chain waits in real time.",
+            'जवाब और बंद होने का समय असली मिनटों में है: डेमो कमरे की घड़ी 20 गुना तेज़ चलती है, पर अलर्ट की कड़ी असली समय में इंतज़ार करती है।',
+          )}
+        </p>
+      )}
       <div className="no-print mt-4 flex flex-wrap gap-2">
         <a className="btn btn-line" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
-          <MessageCircle size={16} /> Send on WhatsApp
+          <MessageCircle size={16} /> {tr('Send on WhatsApp', 'WhatsApp पर भेजिए')}
         </a>
         <button type="button" className="btn btn-line" onClick={copy}>
-          <Copy size={16} /> Copy
+          <Copy size={16} /> {tr('Copy', 'कॉपी')}
         </button>
       </div>
     </Panel>

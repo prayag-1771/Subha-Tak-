@@ -16,26 +16,34 @@ A son or daughter in a city whose parents live in a small town, village or the h
 
 ## How the forecast works
 
-A closed room with a steady heater fills along one curve, `C(t) = A + B·e^(−k·t)`: `k` is how fast the room swaps its air with outside, `A` is where it settles if nothing changes. Subah Tak fits that curve to the first minutes of readings and reports when it crosses the danger line as a time window, not a falsely exact minute. Once it has learned a room's breathing rate (from one night or one test run), the bedtime forecast tightens from a three-hour window to about one hour. Engine and tests: [`core/src/forecast.ts`](core/src/forecast.ts), [`core/test/forecast.test.ts`](core/test/forecast.test.ts).
+A closed room with a steady heater fills along one curve, `C(t) = A + B·e^(−k·t)`: `k` is how fast the room swaps its air with outside, `A` is where it settles if nothing changes. Subah Tak fits that curve to the first minutes of readings and reports when it crosses the danger line as a time window, not a falsely exact minute. Once it has learned a room's breathing rate (from one night or one test run), the window narrows. Engine and tests: [`core/src/forecast.ts`](core/src/forecast.ts), [`core/test/forecast.test.ts`](core/test/forecast.test.ts).
+
+**How accurate is it?** The Accuracy page tests the forecast on 200 simulated nights in the browser, each with its own heater, room, window, door and sleepers, plus things the forecast is not told about (a door opened for a while, an LPG cylinder running low, a breathing rate learned on a different night). With the page's default seed: the bedtime warning came before the line on **all 62 nights that crossed it**, a median **4 h 17 min** ahead; the real crossing fell inside the forecast window on **61 of 62**; the single "about 2 AM" time was off by a median **1 h 12 min**. The window is honest and wide: a median **5 h 22 min** (4 h 56 min for a learned room, 6 h 42 min on a first night). On **4 of the 62**, a warned room was later told "safe after all" before it crossed; the alarm still rang at the line. These are simulated nights from the same simple room model, not measurements; the real box's runs are listed beside them as they are recorded.
+
+**A line for the most vulnerable.** Where a baby or an elderly person sleeps, the danger line is 80 instead of 100, so the bedtime warning comes earlier and the alarm sooner.
 
 **Fixed rules make every safety decision.** The danger line, the forecast and the alert chain are plain code. An AI model may only reword the friendly bedtime sentence, and its answer is discarded unless the time and the instruction survive unchanged.
 
 ## The site
 
+Every page can be read in Hindi or English (the switch in the top bar, or `?lang=hi`). Press `?` on a desktop for keyboard shortcuts.
+
 | Page | What you can do there |
 |---|---|
-| **Live room** `/` | The demo room running through the real AWS pipeline at 20× speed: the dial, tonight's forecast, the alert chain as it climbs, the family's Telegram, what AWS is doing right now, tonight's morning report, every sensor, past alerts. A 60-second guided tour walks through it. |
+| **Live room** `/` | The demo room running through the real AWS pipeline at 20× speed: the dial, tonight's forecast, the alert chain as it climbs, the family's Telegram, what AWS is doing right now, tonight's morning report, every sensor, past alerts. A 60-second guided tour walks through it. **Demo controls** (`P`, or keys `1`–`4` for a scene) set the room in one tap, mark it as a baby's or an elder's room, and, with the team's PIN, change the speed, pause, or end the night and start the next one. |
 | **Play a night** `/night` | A whole night in about a minute, four ways: the warning ignored, the warning heard, the Wi-Fi down all night, a safe room. The same room model, forecast and alert rules as the cloud, run in the browser; it stops on each moment and reads every message aloud in Hindi. |
 | **Plan tonight** `/plan` | Describe a room and a heater; the night plays forward and shows the one change that keeps it safe. Plans are shareable links. |
 | **Neighbourhood** `/street` | Sixteen sample homes, each night played twice: with nobody watching, and with Subah Tak. |
+| **Accuracy** `/accuracy` | The forecast tested on 200 simulated nights in your browser: how often it warned in time, how often reality fell inside the window, where it went wrong, and a learned room against a first night. Run 200 new nights with one button. |
 | **How it works** `/system` | The AWS map, lit up by each reading as it travels, with what each service does. |
-| **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. |
+| **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. **Plug the real box in by USB** (Chrome or Edge, Web Serial) and the page reads it live, learns the room's clean air, runs the same index and forecast as the cloud, and switches its fan or writes on its screen. |
 | **Safety** `/safety` | What to do right now, in Hindi and English, with India's emergency numbers. |
-| **Room phone** `/room/demo` | The phone by the bed: the forecast in big type, the Hindi voice, and the full-screen alarm with one button to answer it. |
+| **Room phone** `/room/demo` | The phone by the bed: the forecast in big type, the Hindi voice, and the full-screen alarm with one button to answer it. Once the voice is on, the screen stays awake and dims to a black night screen that lights up for a warning. It installs to the home screen as an app, warns when the phone is not charging, and still opens with no internet. |
 | **Family page** `/family/<room>` | The same live view for one family's room, plus forecast-against-reality results. |
 
 ## Proof, not promises
 
+- **Tested on 200 nights.** The Accuracy page runs the forecast and the cloud's own warning rules on 200 varied nights and shows every miss. It found a real bug: a warned room could be told "safe after all" while it was still slowly filling. The cloud now waits until the forecast settles well under the line and the air has stopped climbing.
 - **Forecast vs reality.** A test run locks the first bedtime forecast, then records when the box really crosses the danger line. The family page lists every run: forecast, actual, error, and how much warning it gave.
 - **Sensor vs reference.** The dust sensor is checked next to a reference monitor (the nearest government station or a calibrated meter) and the difference is shown.
 - **Every number is labelled** measured, estimate or learned.
@@ -57,7 +65,7 @@ A closed room with a steady heater fills along one curve, `C(t) = A + B·e^(−k
                  web pages on Amplify ◄── API Gateway ◄── Lambda api        CloudWatch alarms · dashboard · Budgets
 ```
 
-One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile> --alert-email you@example.com`. Telegram: `node scripts/telegram.mjs --token <token from @BotFather>`. Record the replay's Hindi lines with Polly: `node scripts/voices.mjs --profile <aws-profile>`. Remove it all: `node scripts/teardown.mjs --profile <aws-profile> --yes`.
+One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile> --alert-email you@example.com`. Telegram: `node scripts/telegram.mjs --token <token from @BotFather>`. Record the replay's lines with Polly, in Hindi and English: `node scripts/voices.mjs --profile <aws-profile>`. Remove it all: `node scripts/teardown.mjs --profile <aws-profile> --yes`.
 
 ## Layout
 
@@ -65,7 +73,7 @@ One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile>
 |---|---|
 | `core/` | Forecast engine, Smoke-Gas Index, simulated room, Hindi and English messages, tests |
 | `infra/` | AWS CDK stack and the Lambda functions |
-| `web/` | The site above (React, Vite, Tailwind). `web/src/replay.ts` is the in-browser night: the core room model and forecast plus the ingest Lambda's rules and the alert chain's waits |
+| `web/` | The site above (React, Vite, Tailwind). `web/src/replay.ts` is the in-browser night: the core room model and forecast plus the ingest Lambda's rules and the alert chain's waits. `web/src/accuracy.ts` is the 200-night test, `web/src/serial.ts` the USB connection to the box, `web/src/lang.ts` the Hindi/English switch |
 | `firmware/` | Arduino Mega sketch for the room box |
 | `bridge/` | Laptop bridge: USB serial ⇄ AWS IoT Core |
 | `scripts/` | Deploy, Telegram setup, web publish, teardown |

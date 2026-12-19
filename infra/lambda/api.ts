@@ -6,7 +6,7 @@ import { DEFAULT_BASELINE, DEFAULT_CONTROLS, learnAirChanges, type RoomControls 
 import { acknowledge } from './ack.ts'
 import { clearReadings, ddb, env, getRoom, json, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
 import { param } from './voice.ts'
-import { tenPmIst } from './simulator.ts'
+import { nextNight, tenPmIst } from './simulator.ts'
 
 const MIN = 60_000
 
@@ -87,6 +87,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
     const controls = { ...room.sim.controls, ...allowed }
     await setSim(roomId, { controls })
     if (typeof body.hasFan === 'boolean') await patchRoom(roomId, { hasFan: body.hasFan })
+    if (typeof body.sensitive === 'boolean') await patchRoom(roomId, { sensitive: body.sensitive })
     return json(200, { controls })
   }
 
@@ -104,6 +105,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
       person: String(body.person ?? room?.person ?? 'Sunita ji'),
       heater: ['gas-heater', 'angithi'].includes(body.heater) ? body.heater : (room?.heater ?? 'gas-heater'),
       hasFan: typeof body.hasFan === 'boolean' ? body.hasFan : (room?.hasFan ?? true),
+      sensitive: typeof body.sensitive === 'boolean' ? body.sensitive : room?.sensitive,
       linkCode: room?.linkCode ?? newLinkCode(),
       contacts: room?.contacts ?? [],
       baseline: kind === 'sim' ? DEFAULT_BASELINE : keep ? room?.baseline : undefined,
@@ -134,6 +136,12 @@ export async function handler(event: APIGatewayProxyEventV2) {
     if (body.action === 'pause') change.running = false
     if (body.action === 'start') change.running = true
     if (body.speed) change.speed = Math.min(Math.max(Number(body.speed), 1), 60)
+    if (body.action === 'next-night') {
+      // for demos: end tonight now and start the next one at 10 PM on the room's clock
+      await nextNight(room, room.state?.t ?? room.sim.levels.t)
+      await setSim(roomId, { ...change, running: true })
+      return json(200, { nextNight: true })
+    }
     await setSim(roomId, change)
     return json(200, { ...room.sim, ...change })
   }

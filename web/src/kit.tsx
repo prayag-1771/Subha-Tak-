@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { ArrowUpRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
+import { isHi, t } from './lang.ts'
 
 /** Fades and lifts content in. */
 export function Rise({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
@@ -70,7 +71,7 @@ export function PageHead({ crumb, title, hi, children, right }: { crumb: string;
       <Rise>
         <p className="mono text-ember">{crumb}</p>
         <h1 className="title mt-3 max-w-[22ch] text-[clamp(2.25rem,4.2vw,3.75rem)]">{title}</h1>
-        {hi && <p className="hindi mt-3 text-[1.1875rem] text-muted">{hi}</p>}
+        {hi && !isHi() && <p className="hindi mt-3 text-[1.1875rem] text-muted">{hi}</p>}
         {children && <div className="mt-3 max-w-[68ch] text-[1.0625rem] leading-relaxed text-muted">{children}</div>}
       </Rise>
       {right && <Rise delay={0.08}>{right}</Rise>}
@@ -96,15 +97,18 @@ export function Spark({ values, className, stroke = 'currentColor', line }: { va
 /** Every nth value, so a long night stays a light line. */
 export const thin = (v: number[], max = 90) => v.filter((_, i) => i % Math.max(1, Math.ceil(v.length / max)) === 0)
 
-export const LINKS = [
-  ['/', 'Live room'],
-  ['/night', 'Play a night'],
-  ['/plan', 'Plan tonight'],
-  ['/street', 'Neighbourhood'],
-  ['/system', 'How it works'],
-  ['/box', 'The box'],
-  ['/safety', 'Safety'],
+const PAGES = [
+  ['/', 'Live room', 'लाइव कमरा'],
+  ['/night', 'Play a night', 'एक रात चलाइए'],
+  ['/plan', 'Plan tonight', 'आज रात की योजना'],
+  ['/street', 'Neighbourhood', 'मोहल्ला'],
+  ['/accuracy', 'Accuracy', 'कितना सही'],
+  ['/system', 'How it works', 'कैसे काम करता है'],
+  ['/box', 'The box', 'बॉक्स'],
+  ['/safety', 'Safety', 'सुरक्षा'],
 ] as const
+/** The pages, named in the reader's language. */
+export const links = () => PAGES.map(([href, en, hi]) => [href, t(en, hi)] as const)
 
 /** The end of every page: what this is not, the numbers to call, and the way around. */
 export function Foot() {
@@ -116,41 +120,48 @@ export function Foot() {
             <LogoMark /> Subah Tak <span className="hindi font-medium text-muted">सुबह तक</span>
           </p>
           <p className="mt-3 max-w-[48ch] text-[0.9375rem] leading-relaxed text-muted">
-            A bedtime forecast for rooms heated by an LPG heater or a coal angithi. It estimates smoke and gas with low-cost sensors. It is not a certified carbon monoxide alarm and does not
-            replace one.
+            {t(
+              'A bedtime forecast for rooms heated by an LPG heater or a coal angithi. It estimates smoke and gas with low-cost sensors. It is not a certified carbon monoxide alarm and does not replace one.',
+              'एलपीजी हीटर या कोयले की अंगीठी से गरम किए जाने वाले कमरों के लिए सोने से पहले का पूर्वानुमान। यह सस्ते सेंसरों से धुएँ और गैस का अनुमान लगाता है। यह प्रमाणित कार्बन मोनोऑक्साइड अलार्म नहीं है और उसकी जगह नहीं लेता।',
+            )}
           </p>
           <p className="mt-4 text-[0.9375rem] text-muted">
-            Emergency{' '}
+            {t('Emergency', 'आपातकाल')}{' '}
             <a href="tel:112" className="link font-semibold text-ink">
               112
             </a>{' '}
-            · Ambulance{' '}
+            · {t('Ambulance', 'एम्बुलेंस')}{' '}
             <a href="tel:108" className="link font-semibold text-ink">
               108
             </a>{' '}
-            · LPG leak{' '}
+            · {t('LPG leak', 'एलपीजी रिसाव')}{' '}
             <a href="tel:1906" className="link font-semibold text-ink">
               1906
             </a>
           </p>
         </div>
         <nav className="grid content-start gap-2 text-[0.9375rem]" aria-label="Pages">
-          <p className="mono mb-1 text-faint">Pages</p>
-          {LINKS.map(([href, label]) => (
+          <p className="mono mb-1 text-faint">{t('Pages', 'पन्ने')}</p>
+          {links().map(([href, label]) => (
             <a key={href} href={href} className="text-muted hover:text-ink">
               {label}
             </a>
           ))}
           <a href="/room/demo" className="text-muted hover:text-ink">
-            Room phone
+            {t('Room phone', 'कमरे का फ़ोन')}
           </a>
         </nav>
         <div className="grid content-start gap-2 text-[0.9375rem]">
-          <p className="mono mb-1 text-faint">Built for</p>
-          <p className="text-muted">WeMakeDevs × AWS Winter Hacks, December 2026. Runs on AWS IoT Core, Lambda, DynamoDB, EventBridge, Step Functions, Polly, S3 and Amplify.</p>
-          <p className="text-muted">The sensor kit comes from our earlier project, BreatheIQ.</p>
+          <p className="mono mb-1 text-faint">{t('Built for', 'किसके लिए बना')}</p>
+          <p className="text-muted">
+            {t(
+              'WeMakeDevs × AWS Winter Hacks, December 2026. Runs on AWS IoT Core, Lambda, DynamoDB, EventBridge, Step Functions, Polly, S3 and Amplify.',
+              'WeMakeDevs × AWS Winter Hacks, दिसंबर 2026। AWS IoT Core, Lambda, DynamoDB, EventBridge, Step Functions, Polly, S3 और Amplify पर चलता है।',
+            )}
+          </p>
+          <p className="text-muted">{t('The sensor kit comes from our earlier project, BreatheIQ.', 'सेंसर किट हमारे पिछले प्रोजेक्ट BreatheIQ से ली गई है।')}</p>
           <a href="https://github.com/prayag-1771/Subha-Tak-" className="inline-flex items-center gap-1.5 text-ink hover:underline">
-            Code on GitHub <ArrowUpRight size={15} />
+            {t('Code on GitHub', 'GitHub पर कोड')} <ArrowUpRight size={15} />
           </a>
         </div>
       </div>
