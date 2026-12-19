@@ -17,6 +17,7 @@ const NightPage = lazy(() => import('./pages/Night.tsx').then((m) => ({ default:
 const StreetPage = lazy(() => import('./pages/Street.tsx').then((m) => ({ default: m.StreetPage })))
 const BoxPage = lazy(() => import('./pages/Box.tsx').then((m) => ({ default: m.BoxPage })))
 const AccuracyPage = lazy(() => import('./pages/Accuracy.tsx').then((m) => ({ default: m.AccuracyPage })))
+const WardPage = lazy(() => import('./pages/Ward.tsx').then((m) => ({ default: m.WardPage })))
 
 /** A page that fails to load (a new deploy, a dropped connection) says so and offers a reload, instead of a blank screen. */
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -69,6 +70,7 @@ function App() {
   if (page === 'street') return <StreetPage />
   if (page === 'box') return <BoxPage />
   if (page === 'accuracy') return <AccuracyPage />
+  if (page === 'ward') return <WardPage />
   return <Home />
 }
 

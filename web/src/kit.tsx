@@ -105,6 +105,7 @@ const PAGES = [
   ['/accuracy', 'Accuracy', 'कितना सही'],
   ['/system', 'How it works', 'कैसे काम करता है'],
   ['/box', 'The box', 'बॉक्स'],
+  ['/ward', 'Health workers', 'स्वास्थ्य कर्मी'],
   ['/safety', 'Safety', 'सुरक्षा'],
 ] as const
 /** The pages, named in the reader's language. */
