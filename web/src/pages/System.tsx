@@ -3,7 +3,7 @@
 // Click any service to see what it does here and its real resource name. Below: the fixed safety rules and how
 // the system watches itself.
 import clsx from 'clsx'
-import { Activity, Cpu, Database, FlaskConical, Globe, RadioTower, Send, Usb, Volume2, Workflow, Waypoints, Zap, type LucideIcon } from 'lucide-react'
+import { Activity, BrainCircuit, Cpu, Database, FlaskConical, Globe, RadioTower, Send, Usb, Volume2, Workflow, Waypoints, Zap, type LucideIcon } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { get, usePoll, type Incident, type RoomView } from '../api.ts'
@@ -13,7 +13,7 @@ import { usePipeline, type Flow } from '../pipeline.ts'
 import { Header } from '../TopBar.tsx'
 import { t } from '../lang.ts'
 
-type NodeId = 'box' | 'bridge' | 'sim' | 'iot' | 'ingest' | 'ddb' | 'bus' | 'sfn' | 'polly' | 'telegram' | 'api'
+type NodeId = 'box' | 'bridge' | 'sim' | 'iot' | 'ingest' | 'ddb' | 'bus' | 'sfn' | 'polly' | 'telegram' | 'api' | 'sm'
 
 const VW = 1200
 const VH = 470
@@ -151,23 +151,35 @@ const NODES: Record<NodeId, { x: number; y: number; icon: LucideIcon; name: Two;
     ],
     res: ['subahtak-api', 'Amplify app'],
   },
+  sm: {
+    x: 1060,
+    y: 208,
+    icon: BrainCircuit,
+    name: ['SageMaker', 'SageMaker'],
+    sub: ['room air model', 'कमरे की हवा का मॉडल'],
+    what: [
+      'A serverless endpoint runs an XGBoost model that turns how a room is built (walls, windows, roshandan, door gap, floor) into how fast it changes its air when shut. A first night and the planner use it before a box has learned the room itself. It costs nothing while idle.',
+      'एक serverless endpoint पर XGBoost मॉडल चलता है जो बताता है कि कमरा कैसे बना है (दीवारें, खिड़कियाँ, रोशनदान, दरवाज़े की दरार, मंज़िल), उससे बंद कमरे की हवा कितनी तेज़ी से बदलती है। पहली रात और योजना वाला पन्ना इसे तब इस्तेमाल करते हैं जब बॉक्स ने कमरा अभी ख़ुद नहीं सीखा। ख़ाली बैठे इसका कोई ख़र्च नहीं।',
+    ],
+    res: ['subahtak-air (serverless endpoint)', 'POST /air', 'scripts/train-air.mjs'],
+  },
 }
 const W2 = 98 // half the width of a node box, in diagram units
 
-type EdgeId = 'box-bridge' | 'bridge-iot' | 'sim-iot' | 'iot-ingest' | 'ingest-ddb' | 'ingest-bus' | 'bus-sfn' | 'sfn-polly' | 'sfn-telegram' | 'ddb-api' | 'sfn-iot'
+type EdgeId = 'box-bridge' | 'bridge-iot' | 'sim-iot' | 'iot-ingest' | 'ingest-ddb' | 'ingest-bus' | 'bus-sfn' | 'sfn-polly' | 'sfn-telegram' | 'ddb-api' | 'sfn-iot' | 'api-sm'
 function edgePath(id: EdgeId): string {
   const [a, b] = id.split('-') as [NodeId, NodeId]
   const A = NODES[a]
   const B = NODES[b]
   if (id === 'box-bridge') return `M ${A.x} ${A.y + 34} L ${B.x} ${B.y - 34}`
   if (id === 'sfn-iot') return `M ${A.x - 60} ${A.y + 34} V ${A.y + 60} H ${B.x} V ${B.y + 34}`
-  if (id === 'sfn-telegram') return `M ${A.x} ${A.y + 34} L ${B.x} ${B.y - 34}`
+  if (id === 'sfn-telegram' || id === 'api-sm') return `M ${A.x} ${A.y + 34} L ${B.x} ${B.y - 34}`
   const x1 = A.x + (B.x > A.x ? W2 : B.x < A.x ? -W2 : 0)
   const x2 = B.x + (B.x > A.x ? -W2 : B.x < A.x ? W2 : 0)
   const mx = (x1 + x2) / 2
   return `M ${x1} ${A.y} C ${mx} ${A.y}, ${mx} ${B.y}, ${x2} ${B.y}`
 }
-const EDGES: EdgeId[] = ['box-bridge', 'bridge-iot', 'sim-iot', 'iot-ingest', 'ingest-ddb', 'ingest-bus', 'bus-sfn', 'sfn-polly', 'sfn-telegram', 'ddb-api', 'sfn-iot']
+const EDGES: EdgeId[] = ['box-bridge', 'bridge-iot', 'sim-iot', 'iot-ingest', 'ingest-ddb', 'ingest-bus', 'bus-sfn', 'sfn-polly', 'sfn-telegram', 'ddb-api', 'sfn-iot', 'api-sm']
 
 interface Pulse {
   key: number
@@ -224,7 +236,16 @@ const SERVICES: [string, string, string][] = [
   ['Amazon EventBridge', 'A custom bus, subahtak. Three event types, two rules, one workflow per event.', 'अपनी एक बस, subahtak. तीन तरह के इवेंट, दो नियम, हर इवेंट का एक वर्कफ़्लो।'],
   ['AWS Step Functions', 'The bedtime flow, and the night alert chain with task tokens that wait for a human answer.', 'सोने के समय का फ़्लो, और रात की अलर्ट कड़ी, जिसके task token इंसान के जवाब का इंतज़ार करते हैं।'],
   ['Amazon Polly', 'Neural Hindi voice Kajal speaks every warning; recordings go to S3 for the phone and Telegram.', 'न्यूरल हिन्दी आवाज़ Kajal हर चेतावनी बोलती है; रिकॉर्डिंग फ़ोन और Telegram के लिए S3 में जाती है।'],
-  ['Amazon S3', 'Voice recordings, private, shared through links that expire after a day.', 'आवाज़ की रिकॉर्डिंग, निजी, ऐसे लिंक से बाँटी जाती हैं जो एक दिन बाद काम नहीं करते।'],
+  [
+    'Amazon S3',
+    "Voice recordings, private, shared through links that expire after a day; and the room air model's training data and model files.",
+    'आवाज़ की रिकॉर्डिंग, निजी, ऐसे लिंक से बाँटी जाती हैं जो एक दिन बाद काम नहीं करते; और कमरे की हवा वाले मॉडल का ट्रेनिंग डेटा और मॉडल फ़ाइलें।',
+  ],
+  [
+    'Amazon SageMaker',
+    'A serverless endpoint serves the room air model (XGBoost 1.7, the built-in container): from how a room is built to how fast it changes its air. Nothing is paid while idle.',
+    'एक serverless endpoint कमरे की हवा का मॉडल चलाता है (XGBoost 1.7, SageMaker का अपना कंटेनर): कमरा कैसे बना है, उससे हवा कितनी तेज़ी से बदलती है। ख़ाली बैठे कोई ख़र्च नहीं।',
+  ],
   ['Amazon API Gateway', 'The HTTP API behind every page, throttled; admin actions need a PIN kept in SSM.', 'हर पन्ने के पीछे का HTTP API, सीमित रफ़्तार के साथ; एडमिन कामों के लिए SSM में रखा PIN चाहिए।'],
   ['AWS Amplify', 'Hosts this site.', 'यह साइट यहीं चलती है।'],
   ['Amazon CloudWatch', 'Logs, metric filters for warnings and alarms, a dashboard, and alarms on errors and failed workflows.', 'लॉग, चेतावनियों और अलार्म के metric filter, एक डैशबोर्ड, और गड़बड़ियों व फ़ेल वर्कफ़्लो पर अलार्म।'],

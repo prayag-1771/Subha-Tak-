@@ -1,7 +1,22 @@
 // One night in a closed room: plays the room model minute by minute from when the heater goes on until 7 AM,
 // scores it with the Smoke-Gas Index, follows the oxygen, and asks the forecast engine what it would have said at
 // bedtime about both.
-import { DEFAULT_BASELINE, O2_CUTOFF, RoomSim, airChanges, firstDanger, forecast, oxygenForecast, smokeGasIndex, type Danger, type Forecast, type Heater, type OxygenForecast, type RoomControls } from '../../core/src/index.ts'
+import {
+  DEFAULT_BASELINE,
+  O2_CUTOFF,
+  RoomSim,
+  airChanges,
+  firstDanger,
+  forecast,
+  oxygenForecast,
+  smokeGasIndex,
+  type Danger,
+  type Forecast,
+  type Heater,
+  type OxygenForecast,
+  type RoomControls,
+  type RoomDescription,
+} from '../../core/src/index.ts'
 import { t } from './lang.ts'
 
 export const HOUR = 3_600_000
@@ -17,14 +32,21 @@ export interface Plan {
   on: number // hour of the evening the heater goes on (21 = 9 PM)
   hours: number | null // how long it burns; null = all night
   sensitive: boolean // a baby or an elderly person sleeps here: the danger line is 80, not 100
+  /** How the room is built, if the family has said; null plays it as a tight room. Its size comes from `size`. */
+  built: Built | null
 }
+
+export type Built = Omit<RoomDescription, 'size'>
+/** What the panel starts from when a family begins to describe their room: a town bedroom. */
+export const BUILT_START: Built = { build: 'pucca', windows: 1, frame: 'aluminium', vent: 'none', doorGap: false, floor: 'ground' }
+export const describeRoom = (p: Plan): RoomDescription | undefined => (p.built ? { ...p.built, size: SIZE[p.size].f } : undefined)
 
 export const SIZE = {
   small: { f: 1, label: 'Small', hi: 'छोटा', note: '10 × 10 ft' },
   medium: { f: 1.44, label: 'Medium', hi: 'मझोला', note: '12 × 12 ft' },
   large: { f: 2.24, label: 'Large', hi: 'बड़ा', note: '14 × 16 ft' },
 }
-export const DEFAULT: Plan = { heater: 'gas-heater', size: 'small', window: 'closed', door: 'closed', fan: false, sleepers: 3, on: 21, hours: null, sensitive: false }
+export const DEFAULT: Plan = { heater: 'gas-heater', size: 'small', window: 'closed', door: 'closed', fan: false, sleepers: 3, on: 21, hours: null, sensitive: false, built: null }
 
 export interface Point {
   t: number
@@ -66,7 +88,8 @@ function tonight(): number {
   return Math.floor((Date.now() + ist) / (24 * HOUR)) * 24 * HOUR - ist
 }
 
-export function simulate(p: Plan): Night {
+/** `leak`: how fast the shut room changes its air (from its description); undefined plays a tight room. */
+export function simulate(p: Plan, leak?: number): Night {
   const line = p.sensitive ? 80 : 100
   const day = tonight()
   const start = day + p.on * HOUR
@@ -75,7 +98,7 @@ export function simulate(p: Plan): Night {
   const sim = new RoomSim(start, DEFAULT_BASELINE, 11)
   const points: Point[] = []
   for (let t = start; t < end; t += MIN) {
-    const r = sim.step(MIN, { heater: t < off ? p.heater : 'off', window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers, size: SIZE[p.size].f })
+    const r = sim.step(MIN, { heater: t < off ? p.heater : 'off', window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers, size: SIZE[p.size].f, leak })
     points.push({ t: r.t, v: Math.max(0, Math.round(smokeGasIndex(r, DEFAULT_BASELINE).value * 10) / 10), o2: sim.state.o2 })
   }
   const o2At = points.find((x) => x.o2 <= O2_CUTOFF)?.t
@@ -93,7 +116,7 @@ export function simulate(p: Plan): Night {
   }
   const bedtime = start + 40 * MIN
   // the box learns each room's air-change rate on its first nights; the planner knows it exactly
-  const ach = airChanges({ heater: p.heater, window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers })
+  const ach = airChanges({ heater: p.heater, window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers, leak })
   const told = forecast(
     points.filter((x) => x.t <= bedtime),
     { line, knownAirChanges: ach },
