@@ -45,15 +45,10 @@ export async function handler(event: APIGatewayProxyEventV2) {
     if (!rooms.length) await say(chatId, 'अभी आप किसी कमरे से जुड़े नहीं हैं। Send the room code to link a room.')
     for (const room of rooms) {
       const f = room.state?.forecast
-      const line =
-        f?.status === 'danger-soon' && f.at
-          ? `could turn dangerous around ${clockEn(f.at)}`
-          : f?.status === 'danger-now'
-            ? 'is above the danger line now'
-            : f?.status === 'safe'
-              ? 'looks safe for tonight'
-              : 'is clear'
-      await say(chatId, `${room.person}: the room ${line}. (Smoke-Gas Index ${Math.round(room.state?.index ?? 0)}/100)`)
+      const o = room.state?.oxygen
+      const oxygen = o ? ` Oxygen about ${o.now.toFixed(1)}% (estimate)${o.at ? `, could reach the 18% cut-off as early as ${clockEn(Math.min(o.at, o.window?.[0] ?? o.at))}` : ''}.` : ''
+      const line = f?.status === 'danger-soon' && f.at ? `could turn dangerous around ${clockEn(f.at)}` : f?.status === 'danger-now' ? 'is above the danger line now' : f?.status === 'safe' ? 'looks safe for tonight' : 'is clear'
+      await say(chatId, `${room.person}: the room ${line}. (Smoke-Gas Index ${Math.round(room.state?.index ?? 0)}/100)${oxygen}`)
     }
     return json(200, { ok: true })
   }

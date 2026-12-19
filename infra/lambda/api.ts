@@ -12,8 +12,11 @@ const MIN = 60_000
 
 function publicRoom(room: Room, admin: boolean) {
   const { contacts, waiting, calibration, closedIncidentId, linkCode, ...rest } = room
+  // the night's 2-minute trace only feeds the oxygen fit; pages don't need it
+  const state = rest.state?.oxygen ? { ...rest.state, oxygen: { ...rest.state.oxygen, trace: undefined } } : rest.state
   return {
     ...rest,
+    state,
     contacts: (contacts ?? []).map((c) => ({ name: c.name, role: c.role })),
     waiting: waiting ? { step: waiting.step, since: waiting.since } : undefined,
     // the demo room's code is public so anyone can try the Telegram alerts; a real room's needs the PIN
@@ -37,9 +40,7 @@ async function setSim(roomId: string, fields: Record<string, unknown>) {
 }
 
 async function query(table: string, roomId: string, limit: number) {
-  const r = await ddb.send(
-    new QueryCommand({ TableName: table, KeyConditionExpression: 'roomId = :r', ExpressionAttributeValues: { ':r': roomId }, ScanIndexForward: false, Limit: limit }),
-  )
+  const r = await ddb.send(new QueryCommand({ TableName: table, KeyConditionExpression: 'roomId = :r', ExpressionAttributeValues: { ':r': roomId }, ScanIndexForward: false, Limit: limit }))
   return r.Items ?? []
 }
 
@@ -66,7 +67,10 @@ export async function handler(event: APIGatewayProxyEventV2) {
       const minutes = Math.min(Number(event.queryStringParameters?.minutes ?? 120), 12 * 60)
       const until = room.state?.t ?? Date.now()
       const rows = await recentReadings(roomId, until - minutes * MIN, 3000, until)
-      return json(200, rows.map(({ t, index, driver, pm25, gas, air, temp, rh, fan }) => ({ t, index, driver, pm25, gas, air, temp, rh, fan })))
+      return json(
+        200,
+        rows.map(({ t, index, driver, pm25, gas, air, temp, rh, fan }) => ({ t, index, driver, pm25, gas, air, temp, rh, fan })),
+      )
     }
     if (action === 'incidents') return json(200, await query(env.incidents, roomId, 10))
     if (action === 'validation') return json(200, await query(env.validation, roomId, 50))
@@ -121,7 +125,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
         epoch: now,
         nightStartedAt: start,
         controls: { ...DEFAULT_CONTROLS, heater: next.heater },
-        levels: { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55 },
+        levels: { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55, o2: 20.9 },
       }
     }
     if (body.reset) await clearReadings(roomId)

@@ -4,9 +4,14 @@
 // which forwards it to AWS IoT Core. Takes commands back on the same line:
 //   F1 / F0        exhaust fan on / off (from the cloud alert chain)
 //   L<text>        second LCD line (the forecast or alert, max 16 characters)
+//   O<on>,<off>    the room's oxygen line, in exhaust units (the Smoke-Gas Index scale, smoke and gas only)
 //
 // Works without the internet too: the box keeps its own clean-air baseline and, if the air crosses
 // the danger line while no command arrives, switches the fan on by itself and shows a warning.
+// The kit has no oxygen sensor, but the heater's share of the oxygen used rises and falls with its
+// exhaust, so the cloud works out tonight's exhaust level at which the oxygen could reach 18% and
+// sends it down (O). The box holds it and, at that level, runs the fan by itself too, until the
+// exhaust is back under the level at which the oxygen is above 19.5% (the second number).
 //
 // Wiring (unchanged kit): DHT11 D8 · MQ-2 AO→A0 · MQ-135 AO→A1 (move each jumper from DO to AO)
 // PMS7003 TX→D11, RX←D12 · LCD RS,EN,D4..D7 = 2,3,4,5,6,7 · relays active-low: fan D26,
@@ -29,8 +34,9 @@ struct Pm { uint16_t pm1, pm25, pm10; bool fresh; } pm = {0, 0, 0, false};
 const float LINE_PM25 = 250.0, LINE_GAS = 2.5, LINE_AIR = 2.0;
 float baseGas = 0, baseAir = 0, basePm = 0;
 uint16_t baseCount = 0;
-bool cloudFan = false, localDanger = false;
-unsigned long lastSend = 0, clearSince = 0;
+bool cloudFan = false, localDanger = false, oxyDanger = false;
+float oxyOn = 0, oxyOff = 0; // the oxygen line from the cloud; 0 until it sends one
+unsigned long lastSend = 0, clearSince = 0, oxyClearSince = 0;
 char line2[17] = "Subah Tak";
 
 // PMS7003 frame: 0x42 0x4D, length (28), 13 data words, checksum; the "atmospheric" PM values are words 4..6
@@ -71,7 +77,7 @@ float mqRise(int adc, float base) {
 }
 
 void setFan() {
-  bool on = cloudFan || localDanger;
+  bool on = cloudFan || localDanger || oxyDanger;
   digitalWrite(PIN_FAN, on ? LOW : HIGH);
 }
 
@@ -81,6 +87,10 @@ void handleCommand(String cmd) {
   else if (cmd == "F0") cloudFan = false;
   else if (cmd.startsWith("L")) {
     cmd.substring(1, 17).toCharArray(line2, sizeof(line2));
+  } else if (cmd.startsWith("O")) {
+    int comma = cmd.indexOf(',');
+    oxyOn = (comma > 0 ? cmd.substring(1, comma) : cmd.substring(1)).toFloat();
+    oxyOff = comma > 0 ? cmd.substring(comma + 1).toFloat() : oxyOn / 2;
   }
   setFan();
 }
@@ -120,6 +130,13 @@ void loop() {
       if (!clearSince) clearSince = millis();
       if (millis() - clearSince > 120000UL) localDanger = false;
     }
+    // the heater's exhaust on the index scale: smoke and combustible gas, not the stale-air sensor
+    float exhaust = 100.0 * max(max((pm.pm25 - basePm) / LINE_PM25, (mqRise(gas, baseGas) - 1) / (LINE_GAS - 1)), 0.0f);
+    if (oxyOn > 0 && exhaust >= oxyOn) { oxyDanger = true; oxyClearSince = 0; }
+    else if (oxyDanger && exhaust < oxyOff) {
+      if (!oxyClearSince) oxyClearSince = millis();
+      if (millis() - oxyClearSince > 120000UL) oxyDanger = false;
+    } else oxyClearSince = 0;
   }
   setFan();
 
@@ -130,16 +147,19 @@ void loop() {
   Serial.print(F(",\"air\":")); Serial.print(air);
   Serial.print(F(",\"temp\":")); Serial.print(isnan(t) ? -99 : t, 1);
   Serial.print(F(",\"rh\":")); Serial.print(isnan(h) ? -1 : h, 0);
-  Serial.print(F(",\"fan\":")); Serial.print((cloudFan || localDanger) ? 1 : 0);
+  Serial.print(F(",\"fan\":")); Serial.print((cloudFan || localDanger || oxyDanger) ? 1 : 0);
   Serial.print(F(",\"localDanger\":")); Serial.print(localDanger ? 1 : 0);
+  Serial.print(F(",\"oxyDanger\":")); Serial.print(oxyDanger ? 1 : 0);
+  Serial.print(F(",\"oxyLine\":")); Serial.print(oxyOn, 0);
   Serial.print(F(",\"warm\":")); Serial.print(baseCount >= 30 ? 1 : 0);
   Serial.println(F("}"));
 
   lcd.clear();
   lcd.print(F("PM2.5 ")); lcd.print(pm.pm25);
-  lcd.print((cloudFan || localDanger) ? F(" FAN") : F(""));
+  lcd.print((cloudFan || localDanger || oxyDanger) ? F(" FAN") : F(""));
   lcd.setCursor(0, 1);
   if (localDanger) lcd.print(F("KHATRA! KHIDKI!"));
+  else if (oxyDanger) lcd.print(F("O2 KAM! KHIDKI!"));
   else if (baseCount < 30) lcd.print(F("Garam ho raha..."));
   else lcd.print(line2);
 }

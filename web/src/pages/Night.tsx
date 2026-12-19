@@ -4,7 +4,7 @@
 import clsx from 'clsx'
 import { FastForward, Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { clockEn } from '../../../core/src/index.ts'
+import { O2_CUTOFF, O2_LOW, clockEn } from '../../../core/src/index.ts'
 import { ChainSteps, steps, type ChainStep, type StepState } from '../Chain.tsx'
 import { Gauge } from '../Gauge.tsx'
 import { Foot, Panel, Stat, Tag } from '../kit.tsx'
@@ -13,7 +13,7 @@ import { isHi, t } from '../lang.ts'
 import { breath, heaterName, hm } from '../live.ts'
 import { PhonePreview, TelegramPreview, type Chat, type PhoneState } from '../Previews.tsx'
 import { MorningReport, fromRun } from '../Report.tsx'
-import { scenarios, clock, runNight, type Beat, type Frame, type NightRun } from '../replay.ts'
+import { scenarios, clock, runNight, verdictAt, type Beat, type Frame, type NightRun } from '../replay.ts'
 import { say, stop, type Speaker } from '../speech.ts'
 import { Shortcuts, type Shortcut } from '../keys.tsx'
 import { Header } from '../TopBar.tsx'
@@ -133,9 +133,55 @@ function phoneOf(f: Frame): PhoneState {
   if (!f.online) return { kind: 'offline' }
   if (f.alarm) return { kind: 'alarm' }
   if (f.said?.kind === 'all-clear') return { kind: 'clear' }
-  if (f.f?.status === 'danger-soon' && f.f.at) return { kind: 'soon', at: f.f.at }
-  if (f.f?.status === 'safe') return { kind: 'safe' }
+  const v = verdictAt(f)
+  if (v.status === 'danger-soon' && v.at) return { kind: 'soon', at: v.at, oxygen: v.cause === 'oxygen' }
+  if (v.status === 'safe') return { kind: 'safe' }
   return { kind: 'learning' }
+}
+
+/** Oxygen through the night: the cloud's estimate (dashed) against the simulated room's true value, with the cut-off. */
+function OxygenStrip({ run, idx }: { run: NightRun; idx: number }) {
+  const W = 1000
+  const H = 96
+  const lo = Math.min(16.5, Math.floor(run.o2Min * 2) / 2)
+  const x = (t: number) => ((t - run.start) / (run.end - run.start)) * W
+  const y = (v: number) => 6 + ((20.9 - Math.max(lo, Math.min(20.9, v))) / (20.9 - lo)) * (H - 12)
+  const seen = run.frames.slice(0, Math.floor(idx) + 1).filter((_, i) => i % 2 === 0)
+  const truth = seen.map((p) => `${x(p.t).toFixed(1)},${y(p.o2).toFixed(1)}`).join(' ')
+  const est = seen.filter((p) => p.o).map((p) => `${x(p.t).toFixed(1)},${y(p.o!.now).toFixed(1)}`)
+  const now = run.frames[Math.floor(idx)]
+  return (
+    <div className="mt-4">
+      <p className="mono mb-1 flex flex-wrap items-baseline justify-between gap-x-4 text-faint">
+        <span>{t('Oxygen, %', 'ऑक्सीजन, %')}</span>
+        <span className="tnum">
+          {now.o
+            ? t(`estimate ${now.o.now.toFixed(1)} · true ${now.o2.toFixed(1)}`, `अनुमान ${now.o.now.toFixed(1)} · असली ${now.o2.toFixed(1)}`)
+            : t(`true ${now.o2.toFixed(1)} · no estimate offline`, `असली ${now.o2.toFixed(1)} · ऑफ़लाइन, अनुमान नहीं`)}
+        </span>
+      </p>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('Oxygen through the night, estimated and true', 'रात भर ऑक्सीजन, अनुमान और असली')}>
+        <rect x="0" y={y(O2_CUTOFF)} width={W} height={H - y(O2_CUTOFF)} fill="var(--danger)" opacity="0.07" />
+        {[O2_LOW, O2_CUTOFF].map((v) => (
+          <g key={v}>
+            <line x1="0" x2={W} y1={y(v)} y2={y(v)} stroke={v === O2_CUTOFF ? 'var(--danger)' : 'var(--border-strong)'} strokeDasharray="6 5" />
+            <text x={W - 6} y={y(v) - 5} textAnchor="end" fontSize="12" fill={v === O2_CUTOFF ? 'var(--bad)' : 'var(--faint)'} fontFamily="JetBrains Mono, monospace">
+              {v === O2_CUTOFF ? t(`${v}% · HEATER CUT-OFF`, `${v}% · हीटर कट-ऑफ़`) : t(`${v}% · LOW`, `${v}% · कम`)}
+            </text>
+          </g>
+        ))}
+        <polyline points={truth} fill="none" stroke="var(--ok)" strokeWidth="2.5" strokeLinejoin="round" />
+        {est.length > 1 && <polyline points={est.join(' ')} fill="none" stroke="var(--text)" strokeWidth="2" strokeDasharray="5 6" opacity="0.8" />}
+        <line x1={x(now.t)} x2={x(now.t)} y1={0} y2={H} stroke="var(--text)" strokeOpacity="0.5" />
+      </svg>
+      <p className="mt-1 text-[0.8125rem] text-faint">
+        {t(
+          "Solid: the simulated room's true oxygen. Dashed: the cloud's estimate, from the heater, the room and the air-change rate in the sensors' curve. The kit has no oxygen sensor.",
+          'ठोस रेखा: नकली कमरे की असली ऑक्सीजन। टूटी रेखा: क्लाउड का अनुमान, हीटर, कमरे और सेंसर के वक्र में छिपे हवा-बदलाव से। किट में ऑक्सीजन सेंसर नहीं है।',
+        )}
+      </p>
+    </div>
+  )
 }
 
 /** The whole night: what has been measured so far, the forecast from here, and the moments that mattered. */
@@ -149,7 +195,13 @@ function ReplayChart({ run, ghost, idx }: { run: NightRun; ghost?: NightRun; idx
   const seen = run.frames.slice(0, Math.floor(idx) + 1).filter((_, i) => i % 2 === 0)
   const line = seen.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ')
   const area = seen.length > 1 ? `M${x(seen[0].t)},${H} L${line.replaceAll(' ', ' L')} L${x(seen[seen.length - 1].t)},${H} Z` : ''
-  const ghostLine = ghost ? ghost.frames.slice(0, Math.floor(idx) + 1).filter((_, i) => i % 3 === 0).map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ') : ''
+  const ghostLine = ghost
+    ? ghost.frames
+        .slice(0, Math.floor(idx) + 1)
+        .filter((_, i) => i % 3 === 0)
+        .map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`)
+        .join(' ')
+    : ''
   const f = now.f
   const fc: string[] = []
   if (f?.airChangesPerHour && f.settle !== undefined && f.status !== 'learning') {
@@ -240,6 +292,7 @@ export function NightPage() {
     { key: 'ArrowRight', shows: '← →', label: t('Previous or next moment', 'पिछला या अगला पल'), run: () => undefined, listOnly: true },
   ]
   const f = frame.f
+  const v = verdictAt(frame)
   const chats = useMemo(() => {
     const out: { i: number; chat: Chat }[] = []
     let last: unknown
@@ -303,9 +356,9 @@ export function NightPage() {
                   value={
                     !frame.online
                       ? t('Offline', 'ऑफ़लाइन')
-                      : f?.status === 'danger-soon' && f.at
-                        ? clockEn(f.at)
-                        : f?.status === 'danger-now'
+                      : v.status === 'danger-soon' && v.at
+                        ? clockEn(v.at)
+                        : v.status === 'danger-now'
                           ? t('Now', 'अभी')
                           : f?.status === 'safe'
                             ? t('Safe', 'सुरक्षित')
@@ -316,21 +369,26 @@ export function NightPage() {
                   label={
                     !frame.online
                       ? t('the cloud hears nothing', 'क्लाउड तक कुछ नहीं पहुँच रहा')
-                      : f?.status === 'danger-soon'
-                        ? t(`poisonous by, in ${hm(Math.round(((f.at ?? frame.t) - frame.t) / 60_000))}`, `तक ज़हरीली, ${hm(Math.round(((f.at ?? frame.t) - frame.t) / 60_000))} में`)
-                        : f?.status === 'danger-now'
-                          ? t('above the danger line', 'ख़तरे की रेखा के ऊपर')
-                          : f?.status === 'safe'
-                            ? t('no crossing before morning', 'सुबह तक रेखा पार नहीं होगी')
-                            : f?.status === 'clear'
-                              ? t('the air is clean so far', 'अब तक हवा साफ़ है')
-                              : t('the forecast needs a few minutes', 'पूर्वानुमान को कुछ मिनट चाहिए')
+                      : v.status === 'danger-soon' && v.cause === 'oxygen'
+                        ? t(`oxygen could be ${O2_CUTOFF}% from, in ${hm(Math.round(((v.at ?? frame.t) - frame.t) / 60_000))}`, `से ऑक्सीजन ${O2_CUTOFF}% हो सकती है, ${hm(Math.round(((v.at ?? frame.t) - frame.t) / 60_000))} में`)
+                        : v.status === 'danger-soon'
+                          ? t(`poisonous by, in ${hm(Math.round(((v.at ?? frame.t) - frame.t) / 60_000))}`, `तक ज़हरीली, ${hm(Math.round(((v.at ?? frame.t) - frame.t) / 60_000))} में`)
+                          : v.status === 'danger-now'
+                            ? v.cause === 'oxygen'
+                              ? t(`oxygen at ${O2_CUTOFF}% or under`, `ऑक्सीजन ${O2_CUTOFF}% या कम`)
+                              : t('above the danger line', 'ख़तरे की रेखा के ऊपर')
+                            : f?.status === 'safe'
+                              ? t('no crossing before morning', 'सुबह तक रेखा पार नहीं होगी')
+                              : f?.status === 'clear'
+                                ? t('the air is clean so far', 'अब तक हवा साफ़ है')
+                                : t('the forecast needs a few minutes', 'पूर्वानुमान को कुछ मिनट चाहिए')
                   }
-                  tone={!frame.online ? 'ember' : f?.status?.startsWith('danger') ? 'bad' : f?.status === 'safe' ? 'good' : f?.status === 'clear' ? 'ok' : undefined}
+                  tone={!frame.online ? 'ember' : v.status.startsWith('danger') ? 'bad' : v.status === 'safe' ? 'good' : v.status === 'clear' ? 'ok' : undefined}
                 />
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-3 gap-2.5">
                   <Stat value={f?.settle !== undefined ? Math.round(f.settle) : '—'} label={t('where it settles', 'कहाँ थमेगी')} />
                   <Stat value={breath(f?.airChangesPerHour)} label={t('how it breathes', 'कैसे साँस लेता है')} />
+                  <Stat value={frame.o ? `${frame.o.now.toFixed(1)}%` : '—'} label={t('oxygen, estimated', 'ऑक्सीजन, अनुमान')} tone={frame.o && frame.o.now < O2_LOW ? 'bad' : undefined} />
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <Tag tone={c.heater === 'off' ? 'muted' : 'ember'}>{heaterName(c.heater)}</Tag>
@@ -342,7 +400,13 @@ export function NightPage() {
               </div>
             </div>
 
-            <div className={clsx('mt-4 rounded-[14px] border p-4 transition-colors', beat?.tone === 'bad' ? 'border-danger/50 bg-danger/8' : beat?.tone === 'warn' ? 'border-warn/40 bg-warn/6' : beat?.tone === 'good' ? 'border-good/40 bg-good/6' : 'border-line bg-surface-2')} aria-live="polite">
+            <div
+              className={clsx(
+                'mt-4 rounded-[14px] border p-4 transition-colors',
+                beat?.tone === 'bad' ? 'border-danger/50 bg-danger/8' : beat?.tone === 'warn' ? 'border-warn/40 bg-warn/6' : beat?.tone === 'good' ? 'border-good/40 bg-good/6' : 'border-line bg-surface-2',
+              )}
+              aria-live="polite"
+            >
               {beat && (
                 <>
                   <p className="mono flex flex-wrap items-center gap-x-3 text-faint">
@@ -361,26 +425,63 @@ export function NightPage() {
             </div>
 
             <div className="mt-4 flex items-center gap-3">
-              <button type="button" onClick={toggle} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110" aria-label={playing ? t('Pause', 'रोकिए') : done ? t('Play again', 'फिर से चलाइए') : t('Play the night', 'रात चलाइए')}>
+              <button
+                type="button"
+                onClick={toggle}
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110"
+                aria-label={playing ? t('Pause', 'रोकिए') : done ? t('Play again', 'फिर से चलाइए') : t('Play the night', 'रात चलाइए')}
+              >
                 {playing ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" className="translate-x-px" />}
               </button>
               <div className="relative min-w-0 flex-1">
-                <input type="range" min={0} max={run.frames.length - 1} step={1} value={Math.floor(idx)} onChange={(e) => seek(Number(e.target.value))} className="block w-full" aria-label={t('Time of night', 'रात का समय')} aria-valuetext={clock(frame.t)} />
+                <input
+                  type="range"
+                  min={0}
+                  max={run.frames.length - 1}
+                  step={1}
+                  value={Math.floor(idx)}
+                  onChange={(e) => seek(Number(e.target.value))}
+                  className="block w-full"
+                  aria-label={t('Time of night', 'रात का समय')}
+                  aria-valuetext={clock(frame.t)}
+                />
                 <div className="pointer-events-none absolute inset-x-[7px] -bottom-2 h-1.5" aria-hidden>
                   {run.beats
                     .filter((b) => ['warning', 'alarm', 'answer', 'clear', 'local', 'action', 'safe'].includes(b.kind))
                     .map((b) => (
-                      <span key={`${b.kind}${b.i}`} className={clsx('absolute top-0 h-1.5 w-1.5 -translate-x-1/2 rounded-full', b.tone === 'bad' ? 'bg-danger' : b.tone === 'warn' ? 'bg-warn' : 'bg-good')} style={{ left: `${(b.i / (run.frames.length - 1)) * 100}%` }} />
+                      <span
+                        key={`${b.kind}${b.i}`}
+                        className={clsx('absolute top-0 h-1.5 w-1.5 -translate-x-1/2 rounded-full', b.tone === 'bad' ? 'bg-danger' : b.tone === 'warn' ? 'bg-warn' : 'bg-good')}
+                        style={{ left: `${(b.i / (run.frames.length - 1)) * 100}%` }}
+                      />
                     ))}
                 </div>
               </div>
-              <button type="button" onClick={() => setSpeed(speed === 1 ? 2 : 1)} className={clsx('grid h-10 min-w-10 place-items-center rounded-full border px-2.5 font-mono text-[0.8125rem]', speed === 2 ? 'border-ember text-ember' : 'border-line-strong text-muted')} aria-label={t('Speed', 'रफ़्तार')} title={t('Speed', 'रफ़्तार')}>
+              <button
+                type="button"
+                onClick={() => setSpeed(speed === 1 ? 2 : 1)}
+                className={clsx('grid h-10 min-w-10 place-items-center rounded-full border px-2.5 font-mono text-[0.8125rem]', speed === 2 ? 'border-ember text-ember' : 'border-line-strong text-muted')}
+                aria-label={t('Speed', 'रफ़्तार')}
+                title={t('Speed', 'रफ़्तार')}
+              >
                 {speed === 2 ? '2×' : <FastForward size={15} />}
               </button>
-              <button type="button" onClick={() => (setSound(!sound), stop())} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label={sound ? t('Mute the voice', 'आवाज़ बंद कीजिए') : t('Turn the voice on', 'आवाज़ चालू कीजिए')} title={sound ? t('Voice on', 'आवाज़ चालू') : t('Voice off', 'आवाज़ बंद')}>
+              <button
+                type="button"
+                onClick={() => (setSound(!sound), stop())}
+                className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink"
+                aria-label={sound ? t('Mute the voice', 'आवाज़ बंद कीजिए') : t('Turn the voice on', 'आवाज़ चालू कीजिए')}
+                title={sound ? t('Voice on', 'आवाज़ चालू') : t('Voice off', 'आवाज़ बंद')}
+              >
                 {sound ? <Volume2 size={16} /> : <VolumeX size={16} />}
               </button>
-              <button type="button" onClick={() => reset()} className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink" aria-label={t('Back to 9 PM', 'वापस रात 9 बजे')} title={t('Back to 9 PM', 'वापस रात 9 बजे')}>
+              <button
+                type="button"
+                onClick={() => reset()}
+                className="grid h-10 w-10 place-items-center rounded-full border border-line-strong text-muted hover:text-ink"
+                aria-label={t('Back to 9 PM', 'वापस रात 9 बजे')}
+                title={t('Back to 9 PM', 'वापस रात 9 बजे')}
+              >
                 <RotateCcw size={16} />
               </button>
             </div>
@@ -392,10 +493,16 @@ export function NightPage() {
                 )}
               </p>
             )}
-            {speaker === 'browser' && <p className="mt-2 text-[0.8125rem] text-faint">{t("The voice is your browser's Hindi voice; the live room uses Amazon Polly.", 'यह आवाज़ आपके ब्राउज़र की हिन्दी आवाज़ है; लाइव कमरा Amazon Polly इस्तेमाल करता है।')}</p>}
+            {speaker === 'browser' && (
+              <p className="mt-2 text-[0.8125rem] text-faint">{t("The voice is your browser's Hindi voice; the live room uses Amazon Polly.", 'यह आवाज़ आपके ब्राउज़र की हिन्दी आवाज़ है; लाइव कमरा Amazon Polly इस्तेमाल करता है।')}</p>
+            )}
           </section>
 
-          <Panel label={t('What happened, minute by minute', 'मिनट-दर-मिनट क्या हुआ')} right={<Tag>{t(`${past.length} of ${run.beats.length} · tap to jump`, `${run.beats.length} में से ${past.length} · टैप करके जाइए`)}</Tag>} className="flex flex-col lg:col-span-5">
+          <Panel
+            label={t('What happened, minute by minute', 'मिनट-दर-मिनट क्या हुआ')}
+            right={<Tag>{t(`${past.length} of ${run.beats.length} · tap to jump`, `${run.beats.length} में से ${past.length} · टैप करके जाइए`)}</Tag>}
+            className="flex flex-col lg:col-span-5"
+          >
             <div className="relative min-h-[320px] flex-1">
               <ol ref={list} className="absolute inset-0 -mr-2 grid content-start gap-1 overflow-y-auto pr-2">
                 {run.beats.map((b) => (
@@ -420,7 +527,10 @@ export function NightPage() {
         </section>
 
         <section className="pb-4">
-          <Panel label={t('The alert chain, as it climbs', 'अलर्ट की कड़ी, जैसे-जैसे आगे बढ़ती है')} right={<Tag>{frame.chain.room === 'waiting' ? t('Not started', 'शुरू नहीं हुई') : frame.chain.clear === 'done' ? t('Closed', 'बंद') : t('Running', 'चल रही है')}</Tag>}>
+          <Panel
+            label={t('The alert chain, as it climbs', 'अलर्ट की कड़ी, जैसे-जैसे आगे बढ़ती है')}
+            right={<Tag>{frame.chain.room === 'waiting' ? t('Not started', 'शुरू नहीं हुई') : frame.chain.clear === 'done' ? t('Closed', 'बंद') : t('Running', 'चल रही है')}</Tag>}
+          >
             <ChainSteps steps={chainOf(frame)} />
           </Panel>
         </section>
@@ -477,14 +587,20 @@ export function NightPage() {
               <span>
                 <span className="mr-2 inline-block w-5 border-t-2 border-dotted border-bad align-middle" />
                 {ghost.crossAt
-                  ? t(`the same room with nobody watching: crosses the line at ${clock(ghost.crossAt)} and peaks at ${Math.round(ghost.peak)}`, `वही कमरा, बिना किसी निगरानी के: ${clock(ghost.crossAt)} पर रेखा पार, ${Math.round(ghost.peak)} तक`)
+                  ? t(
+                      `the same room with nobody watching: crosses the line at ${clock(ghost.crossAt)} and peaks at ${Math.round(ghost.peak)}`,
+                      `वही कमरा, बिना किसी निगरानी के: ${clock(ghost.crossAt)} पर रेखा पार, ${Math.round(ghost.peak)} तक`,
+                    )
                   : t(`the same room with nobody watching: peaks at ${Math.round(ghost.peak)}`, `वही कमरा, बिना किसी निगरानी के: ${Math.round(ghost.peak)} तक`)}
+                {ghost.o2At !== undefined &&
+                  t(`; its oxygen is down to ${O2_CUTOFF}% by ${clock(ghost.o2At)} and to ${ghost.o2Min.toFixed(1)}% by morning`, `; उसकी ऑक्सीजन ${clock(ghost.o2At)} तक ${O2_CUTOFF}% और सुबह तक ${ghost.o2Min.toFixed(1)}% रह जाती है`)}
               </span>
               <span>
                 <span className="mr-2 inline-block w-5 border-t-2 border-dashed border-ink/70 align-middle" />
                 {t('the forecast from this minute', 'इस मिनट से आगे का अनुमान')}
               </span>
             </p>
+            <OxygenStrip run={run} idx={idx} />
           </Panel>
         </section>
 
@@ -501,15 +617,28 @@ export function NightPage() {
                       'वही मॉडल है जो क्लाउड में लाइव डेमो कमरा चलाता है (core/room.ts): हीटर की ताक़त, हर घंटे हवा कितनी बदलती है, लोगों की साँस।',
                     ),
                   ],
-                  [t('The forecast', 'पूर्वानुमान'), t('is the same engine the ingest Lambda runs (core/forecast.ts), fitted every minute to what the box has sent.', 'वही इंजन है जो ingest Lambda चलाता है (core/forecast.ts), हर मिनट बॉक्स की भेजी रीडिंग पर बैठाया जाता है।')],
+                  [
+                    t('The forecast', 'पूर्वानुमान'),
+                    t('is the same engine the ingest Lambda runs (core/forecast.ts), fitted every minute to what the box has sent.', 'वही इंजन है जो ingest Lambda चलाता है (core/forecast.ts), हर मिनट बॉक्स की भेजी रीडिंग पर बैठाया जाता है।'),
+                  ],
                   [
                     t('The decisions', 'फ़ैसले'),
                     t(
-                      "follow the Lambda's rules: warn after four agreeing forecasts with r² ≥ 0.9, call it safe after six calm ones once the air has stopped climbing, alarm at 100.",
-                      'Lambda के नियमों पर चलते हैं: r² ≥ 0.9 वाले लगातार चार एक जैसे पूर्वानुमानों के बाद चेतावनी, हवा का चढ़ना रुकने पर छह शांत पूर्वानुमानों के बाद सुरक्षित, 100 पर अलार्म।',
+                      "follow the Lambda's rules: warn after four agreeing forecasts, of the air (r² ≥ 0.9) or of the oxygen, whichever danger comes first; call it safe after six calm ones once the air has stopped climbing and the oxygen settles above 19.5%; alarm at 100 or when the oxygen estimate reaches 18%.",
+                      'Lambda के नियमों पर चलते हैं: लगातार चार एक जैसे पूर्वानुमानों के बाद चेतावनी, हवा (r² ≥ 0.9) या ऑक्सीजन, जिसका ख़तरा पहले आए; हवा का चढ़ना रुकने और ऑक्सीजन के 19.5% से ऊपर थमने पर छह शांत पूर्वानुमानों के बाद सुरक्षित; 100 पर या ऑक्सीजन का अनुमान 18% होने पर अलार्म।',
                     ),
                   ],
-                  [t('The chain', 'कड़ी'), t('waits as the Step Functions workflow does: 1 minute for the room, 2 for the family, 3 for the neighbour.', 'वैसे ही इंतज़ार करती है जैसे Step Functions: कमरे के लिए 1 मिनट, परिवार के लिए 2, पड़ोसी के लिए 3।')],
+                  [
+                    t('The oxygen', 'ऑक्सीजन'),
+                    t(
+                      "is estimated as the cloud does (core/oxygen.ts), from the heater, the room's size, the sleepers and the air-change rate in tonight's curve. The room model keeps the true value, and the heater's real output, to itself.",
+                      'का अनुमान वैसे ही लगता है जैसे क्लाउड में (core/oxygen.ts): हीटर, कमरे के आकार, सोने वालों और आज रात के वक्र में छिपे हवा-बदलाव से। असली मान, और हीटर की असली ताक़त, कमरे का मॉडल अपने पास रखता है।',
+                    ),
+                  ],
+                  [
+                    t('The chain', 'कड़ी'),
+                    t('waits as the Step Functions workflow does: 1 minute for the room, 2 for the family, 3 for the neighbour.', 'वैसे ही इंतज़ार करती है जैसे Step Functions: कमरे के लिए 1 मिनट, परिवार के लिए 2, पड़ोसी के लिए 3।'),
+                  ],
                   [t('The box offline', 'बिना इंटरनेट के बॉक्स'), t('does what its firmware does: fan on at 100, off once under 50 for two minutes.', 'वही करता है जो उसका फ़र्मवेयर करता है: 100 पर पंखा चालू, दो मिनट तक 50 से नीचे रहने पर बंद।')],
                 ] as const
               ).map(([k, v]) => (
@@ -519,7 +648,10 @@ export function NightPage() {
               ))}
             </ul>
             <p className="mt-4 text-[0.8125rem] text-faint">
-              {t('Change the room and the times change with it: nothing on this page is drawn by hand. The people and their replies are a scripted example.', 'कमरा बदलिए और समय भी बदल जाएगा: इस पन्ने पर कुछ भी हाथ से नहीं बनाया गया। लोग और उनके जवाब एक लिखा हुआ उदाहरण हैं।')}
+              {t(
+                'Change the room and the times change with it: nothing on this page is drawn by hand. The people and their replies are a scripted example.',
+                'कमरा बदलिए और समय भी बदल जाएगा: इस पन्ने पर कुछ भी हाथ से नहीं बनाया गया। लोग और उनके जवाब एक लिखा हुआ उदाहरण हैं।',
+              )}
             </p>
           </Panel>
         </section>

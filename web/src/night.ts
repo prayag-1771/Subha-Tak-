@@ -1,6 +1,7 @@
 // One night in a closed room: plays the room model minute by minute from when the heater goes on until 7 AM,
-// scores it with the Smoke-Gas Index, and asks the forecast engine what it would have said at bedtime.
-import { DEFAULT_BASELINE, RoomSim, airChanges, forecast, smokeGasIndex, type Forecast, type Heater, type RoomControls } from '../../core/src/index.ts'
+// scores it with the Smoke-Gas Index, follows the oxygen, and asks the forecast engine what it would have said at
+// bedtime about both.
+import { DEFAULT_BASELINE, O2_CUTOFF, RoomSim, airChanges, firstDanger, forecast, oxygenForecast, smokeGasIndex, type Danger, type Forecast, type Heater, type OxygenForecast, type RoomControls } from '../../core/src/index.ts'
 import { t } from './lang.ts'
 
 export const HOUR = 3_600_000
@@ -28,14 +29,25 @@ export const DEFAULT: Plan = { heater: 'gas-heater', size: 'small', window: 'clo
 export interface Point {
   t: number
   v: number
+  /** Oxygen in the room model, %. */
+  o2: number
 }
 export interface Night {
   points: Point[]
   crossAt?: number
+  /** When the oxygen first reaches the heater cut-off level, 18%. */
+  o2At?: number
+  o2Min: number
+  /** The first danger of the night, whichever it is. */
+  dangerAt?: number
+  cause?: 'air' | 'oxygen'
   peak: number
   minutesAbove: number
   bedtime: number
   told: Forecast
+  toldO2: OxygenForecast
+  /** What the box would warn about at bedtime: the earlier of the two forecasts. */
+  first?: Danger
   line: number
 }
 
@@ -64,8 +76,10 @@ export function simulate(p: Plan): Night {
   const points: Point[] = []
   for (let t = start; t < end; t += MIN) {
     const r = sim.step(MIN, { heater: t < off ? p.heater : 'off', window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers, size: SIZE[p.size].f })
-    points.push({ t: r.t, v: Math.max(0, Math.round(smokeGasIndex(r, DEFAULT_BASELINE).value * 10) / 10) })
+    points.push({ t: r.t, v: Math.max(0, Math.round(smokeGasIndex(r, DEFAULT_BASELINE).value * 10) / 10), o2: sim.state.o2 })
   }
+  const o2At = points.find((x) => x.o2 <= O2_CUTOFF)?.t
+  const o2Min = Math.min(...points.map((x) => x.o2))
   // a 5-minute rolling mean decides the crossing, so one noisy reading does not
   let crossAt: number | undefined
   let minutesAbove = 0
@@ -78,12 +92,17 @@ export function simulate(p: Plan): Night {
     }
   }
   const bedtime = start + 40 * MIN
+  // the box learns each room's air-change rate on its first nights; the planner knows it exactly
+  const ach = airChanges({ heater: p.heater, window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers })
   const told = forecast(
     points.filter((x) => x.t <= bedtime),
-    // the box learns each room's air-change rate on its first nights; the planner knows it exactly
-    { line, knownAirChanges: airChanges({ heater: p.heater, window: p.window, door: p.door, fan: p.fan, sleepers: p.sleepers }) },
+    { line, knownAirChanges: ach },
   )
-  return { points, crossAt, peak: Math.max(...points.map((x) => x.v)), minutesAbove, bedtime, told, line }
+  const toldO2 = oxygenForecast({ heater: p.heater, size: SIZE[p.size].f, sleepers: p.sleepers }, { ach, since: start, now: bedtime })
+  const first = firstDanger(told, toldO2.at && toldO2.now > O2_CUTOFF ? toldO2 : undefined)
+  const dangerAt = crossAt === undefined ? o2At : o2At === undefined ? crossAt : Math.min(crossAt, o2At)
+  const cause = dangerAt === undefined ? undefined : dangerAt === o2At ? 'oxygen' : 'air'
+  return { points, crossAt, o2At, o2Min, dangerAt, cause, peak: Math.max(...points.map((x) => x.v)), minutesAbove, bedtime, told, toldO2, first, line }
 }
 
 export const FIXES = (): { label: string; apply: (p: Plan) => Plan | null }[] => [

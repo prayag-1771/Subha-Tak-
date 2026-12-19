@@ -1,3 +1,4 @@
+import { HEATER_KW, O2_OUTSIDE, oxygenShortfall } from './oxygen.ts'
 import { LINES, mqAdcFor } from './risk.ts'
 import type { Baseline, Reading } from './types.ts'
 
@@ -63,17 +64,21 @@ export interface RoomState {
   air: number
   temp: number
   rh: number
+  /** Oxygen, %. No sensor in the kit measures it; the simulation keeps the true value so forecasts can be checked. */
+  o2: number
 }
 
 export class RoomSim {
   state: RoomState
   readonly base: Baseline
   readonly outdoor: { temp: number; rh: number }
+  /** The heater's real output in kW, which the forecast is not told (undefined: its typical setting). */
+  kw?: number
   private rand: () => number
   constructor(start: number, base: Baseline = DEFAULT_BASELINE, seed = 7, outdoor = { temp: 8, rh: 70 }) {
     this.base = base
     this.outdoor = outdoor
-    this.state = { t: start, smoke: 0, gas: 0, air: 0, temp: outdoor.temp + 5, rh: 55 }
+    this.state = { t: start, smoke: 0, gas: 0, air: 0, temp: outdoor.temp + 5, rh: 55, o2: O2_OUTSIDE }
     this.rand = rng(seed)
   }
 
@@ -85,13 +90,19 @@ export class RoomSim {
   step(dtMs: number, c: RoomControls): Reading {
     const h = dtMs / 3_600_000
     const ach = airChanges(c)
-    const src = SOURCE[c.heater]
+    // a heater turned up burns more fuel: more exhaust and more oxygen used, in step
+    const turned = c.heater === 'off' || this.kw === undefined ? 1 : this.kw / HEATER_KW[c.heater][1]
+    const src = Object.fromEntries(Object.entries(SOURCE[c.heater]).map(([k, v]) => [k, v * turned])) as (typeof SOURCE)[Heater]
     const decay = Math.exp(-ach * h)
     const settle = (s: number) => s / (ach * (c.size ?? 1))
     const s = this.state
     s.smoke = settle(src.smoke) + (s.smoke - settle(src.smoke)) * decay
     s.gas = settle(src.gas) + (s.gas - settle(src.gas)) * decay
     s.air = settle(src.air + 0.03 * c.sleepers) + (s.air - settle(src.air + 0.03 * c.sleepers)) * decay
+    const short = oxygenShortfall(c, ach, this.kw)
+    // a stored night from before oxygen was tracked starts from fresh air
+    const o2 = Number.isFinite(s.o2) ? s.o2 : O2_OUTSIDE
+    s.o2 = O2_OUTSIDE - (short + (O2_OUTSIDE - o2 - short) * decay)
     const tempTarget = this.outdoor.temp + 5 + src.heat / (1 + ach / 2)
     const rhTarget = Math.min(95, 55 + src.moisture / (1 + ach / 2) + 2 * c.sleepers)
     const thermal = Math.exp(-h / 0.7)

@@ -47,6 +47,8 @@ export interface Forecast {
   at?: number
   /** How fast the room swaps its air with outside, in air changes per hour (estimate). */
   airChangesPerHour?: number
+  /** Lowest and highest air-change rate among fits that explain the data about as well. */
+  kRange?: [number, number]
   /** How many times more fresh air the room needs to stay below 80% of the danger line. */
   freshAirNeeded?: number
   /** Fit quality, so every number can be labelled honestly. */

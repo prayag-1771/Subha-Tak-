@@ -4,8 +4,9 @@
 import clsx from 'clsx'
 import { BatteryCharging, BatteryWarning, BellRing, Check, Download, Heater, MoonStar, Play, Siren, Smartphone, Volume2, Wind, WifiOff } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { clockEn, clockHi } from '../../../core/src/index.ts'
+import { O2_CUTOFF, clockEn, clockHi } from '../../../core/src/index.ts'
 import { get, post, usePoll, type RoomView } from '../api.ts'
+import { readRoom, type Now } from '../live.ts'
 import { Gauge } from '../Gauge.tsx'
 import { useBattery, useIdle, useInstall, useWakeLock } from '../phone.ts'
 import { siren } from '../siren.ts'
@@ -56,14 +57,18 @@ function Row({ icon, title, sub, ok, children }: { icon: ReactNode; title: strin
 }
 
 /** Black, with dim type that drifts a few pixels each minute so an OLED screen does not burn in. */
-function NightScreen({ room, onWake, charging }: { room: RoomView; onWake: () => void; charging?: boolean }) {
-  const f = room.state?.forecast
+function NightScreen({ room, n, onWake, charging }: { room: RoomView; n?: Now; onWake: () => void; charging?: boolean }) {
   const t = room.state?.t ?? Date.now()
-  const status = f?.status ?? 'learning'
+  const status = n?.status ?? 'learning'
   const m = Math.floor(Date.now() / 60_000)
   const dx = ((m % 7) - 3) * 6
   const dy = ((Math.floor(m / 7) % 5) - 2) * 8
-  const [line, color] = status === 'danger-soon' && f?.at ? [`लगभग ${clockHi(f.at)} तक हवा ख़तरनाक हो सकती है। खिड़की खोलिए।`, '#a85a2a'] : status === 'safe' || status === 'clear' ? ['सुबह तक सुरक्षित', '#4f7d5e'] : ['कमरे को समझ रहे हैं', '#6b6157']
+  const [line, color] =
+    status === 'danger-soon' && n?.at
+      ? [n.cause === 'oxygen' ? `${clockHi(n.at)} से ही ऑक्सीजन कम हो सकती है। खिड़की खोलिए।` : `लगभग ${clockHi(n.at)} तक हवा ख़तरनाक हो सकती है। खिड़की खोलिए।`, '#a85a2a']
+      : status === 'safe' || status === 'clear'
+        ? ['सुबह तक सुरक्षित', '#4f7d5e']
+        : ['कमरे को समझ रहे हैं', '#6b6157']
   return (
     <button type="button" onClick={onWake} className="fixed inset-0 z-50 flex cursor-default flex-col items-center justify-center bg-black text-center select-none" aria-label={tr('Tap to wake the screen', 'छूकर स्क्रीन जगाइए')}>
       <span style={{ transform: `translate(${dx}px, ${dy}px)` }} className="block transition-transform duration-[2000ms]">
@@ -75,6 +80,7 @@ function NightScreen({ room, onWake, charging }: { room: RoomView; onWake: () =>
         </span>
         <span className="tnum mt-3 block text-[0.9375rem]" style={{ color: '#4a4038' }}>
           हवा {Math.round(room.state?.index ?? 0)} · ख़तरे की रेखा {room.sensitive ? 80 : 100}
+          {n?.o2 && ` · ऑक्सीजन लगभग ${n.o2.now.toFixed(1)}%`}
         </span>
         {charging === false && (
           <span className="hindi mt-3 block text-[0.9375rem]" style={{ color: '#8a3a2e' }}>
@@ -107,7 +113,8 @@ export function RoomPage({ roomId }: { roomId: string }) {
   const wake = useWakeLock(sound)
   const battery = useBattery()
   const app = useInstall()
-  const status_ = room?.state?.forecast?.status
+  const n = readRoom(room)
+  const status_ = n?.status
   const alarming = Boolean(room?.episode?.incidentId) && msg?.kind === 'alarm' && silenced !== msg.id
   const night = useIdle(90_000, sound && !alarming && status_ !== 'danger-now')
 
@@ -173,7 +180,9 @@ export function RoomPage({ roomId }: { roomId: string }) {
     )
   const f = room.state?.forecast
   const t = room.state?.t ?? Date.now()
-  const status = f?.status ?? 'learning'
+  const status = n?.status ?? 'learning'
+  const oxy = n?.cause === 'oxygen'
+  const o2 = n?.o2
   const alarm = alarming
   const line = room.sensitive ? 80 : 100
   const c = room.sim?.controls
@@ -186,8 +195,10 @@ export function RoomPage({ roomId }: { roomId: string }) {
         <div className="mx-auto w-full max-w-[520px] text-center">
           <BellRing size={52} className="pulse-soft mx-auto" />
           <h1 className="hindi mt-4 text-[clamp(5rem,24vw,8rem)] leading-[1.15] font-bold">जागिए!</h1>
-          <p className="hindi mt-2 text-[1.625rem] leading-snug font-medium text-balance">कमरे की हवा ख़तरनाक हो गई है। खिड़की और दरवाज़ा खोलिए, हीटर बंद कीजिए, बाहर निकलिए।</p>
-          {!isHi() && <p className="mt-4 text-[1.0625rem] text-white/85">Wake up. Open the window and door, switch the heater off, get out of the room.</p>}
+          <p className="hindi mt-2 text-[1.625rem] leading-snug font-medium text-balance">{oxy ? 'कमरे में ऑक्सीजन कम हो सकती है।' : 'कमरे की हवा ख़तरनाक हो गई है।'} खिड़की और दरवाज़ा खोलिए, हीटर बंद कीजिए, बाहर निकलिए।</p>
+          {!isHi() && (
+            <p className="mt-4 text-[1.0625rem] text-white/85">Wake up. {oxy ? 'The oxygen in the room may be low.' : 'The air in the room has turned dangerous.'} Open the window and door, switch the heater off, get out of the room.</p>
+          )}
         </div>
         <div className="mx-auto mt-10 w-full max-w-[520px]">
           <button type="button" onClick={ack} className="w-full rounded-[16px] bg-white px-6 py-6 text-[#8f1310] active:scale-[0.98]">
@@ -220,21 +231,25 @@ export function RoomPage({ roomId }: { roomId: string }) {
           <p className="tnum mono text-ember" title={room.sim ? tr(`simulated night at ${room.sim.speed}×`, `${room.sim.speed}× पर चलती नकली रात`) : tr('room clock', 'कमरे की घड़ी')}>
             {room.name} · {clockEn(t)}
           </p>
-          {status === 'danger-soon' && f?.at ? (
+          {status === 'danger-soon' && n?.at ? (
             <>
               <p className="tnum mt-2 text-[clamp(4.75rem,22vw,7rem)] leading-none font-extrabold tracking-tight">
-                {clockEn(f.at).replace(/ (AM|PM)$/, '')}
-                <span className="ml-2 text-[0.36em]">{clockEn(f.at).slice(-2)}</span>
+                {clockEn(n.at).replace(/ (AM|PM)$/, '')}
+                <span className="ml-2 text-[0.36em]">{clockEn(n.at).slice(-2)}</span>
               </p>
-              <p className="hindi mt-3 text-[1.75rem] leading-snug font-semibold text-balance">इस कमरे की हवा लगभग {clockHi(f.at)} तक ज़हरीली हो सकती है।</p>
+              <p className="hindi mt-3 text-[1.75rem] leading-snug font-semibold text-balance">{oxy ? `इस बंद कमरे में ${clockHi(n.at)} से ही ऑक्सीजन ख़तरनाक हद तक कम हो सकती है।` : `इस कमरे की हवा लगभग ${clockHi(n.at)} तक ज़हरीली हो सकती है।`}</p>
               <p className="tnum mt-2 text-[1rem] text-muted">
-                {tr(`In ${duration(f.at - t)}`, `${duration(f.at - t)} में`)}
-                {f.window && clockEn(f.window[0]) !== clockEn(f.window[1]) ? tr(`, likely ${clockEn(f.window[0])} to ${clockEn(f.window[1])}`, `, शायद ${clockEn(f.window[0])} से ${clockEn(f.window[1])} के बीच`) : ''}
+                {tr(`In ${duration(n.at - t)}`, `${duration(n.at - t)} में`)}
+                {n.window && n.window[1] === undefined
+                  ? tr(`, likely after ${clockEn(n.window[0])}`, `, शायद ${clockEn(n.window[0])} के बाद`)
+                  : n.window && clockEn(n.window[0]) !== clockEn(n.window[1]!)
+                    ? tr(`, likely ${clockEn(n.window[0])} to ${clockEn(n.window[1]!)}`, `, शायद ${clockEn(n.window[0])} से ${clockEn(n.window[1]!)} के बीच`)
+                    : ''}
                 {tr('. An estimate.', '। यह एक अनुमान है।')}
               </p>
             </>
           ) : status === 'danger-now' ? (
-            <p className="hindi mt-2 text-[3.25rem] leading-[1.2] font-bold text-bad">हवा ख़तरनाक है। अभी खिड़की खोलिए।</p>
+            <p className="hindi mt-2 text-[3.25rem] leading-[1.2] font-bold text-bad">{oxy ? 'ऑक्सीजन कम हो सकती है। अभी खिड़की खोलिए।' : 'हवा ख़तरनाक है। अभी खिड़की खोलिए।'}</p>
           ) : status === 'safe' || status === 'clear' ? (
             <>
               <p className="hindi mt-2 text-[clamp(3rem,14vw,4.25rem)] leading-[1.15] font-bold text-good">सुबह तक सुरक्षित</p>
@@ -271,6 +286,20 @@ export function RoomPage({ roomId }: { roomId: string }) {
             </span>
             <Gauge value={index} settle={f?.settle} line={line} bare className="w-[140px] shrink-0" />
           </div>
+          {o2 && (
+            <div className="panel flex items-center justify-between gap-4 px-5 py-3">
+              <span className="text-[0.9375rem] leading-snug">
+                <span className="hindi">ऑक्सीजन, अनुमान</span> {!isHi() && <span className="text-muted">· oxygen, estimated</span>}
+                <span className="block text-[0.8125rem] text-faint">
+                  {tr(`Danger at ${O2_CUTOFF}%. Outside air is 20.9%. No sensor measures it: worked out from the air and the heater.`, `${O2_CUTOFF}% पर ख़तरा। बाहर की हवा में 20.9%। कोई सेंसर इसे नहीं नापता: हवा और हीटर से निकाला गया।`)}
+                </span>
+              </span>
+              <span className={clsx('tnum shrink-0 text-right text-[2.25rem] leading-none font-bold', o2.floor <= O2_CUTOFF ? 'text-bad' : o2.at ? 'text-ember' : '')}>
+                {o2.now.toFixed(1)}
+                <span className="text-[0.5em]">%</span>
+              </span>
+            </div>
+          )}
           {msg && (
             <div className="panel flex items-start gap-4 px-4 py-4">
               <button
@@ -388,7 +417,7 @@ export function RoomPage({ roomId }: { roomId: string }) {
           </a>
         </div>
       </div>
-      {night.idle && <NightScreen room={room} onWake={night.wake} charging={battery?.charging} />}
+      {night.idle && <NightScreen room={room} n={n} onWake={night.wake} charging={battery?.charging} />}
     </main>
   )
 }

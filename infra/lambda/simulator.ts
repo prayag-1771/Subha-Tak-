@@ -2,7 +2,7 @@
 // of a winter night at `speed`× and publishes each reading to AWS IoT Core on the same topic a real
 // box uses, so the simulated room goes through exactly the same rule, forecast and alert chain.
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { DEFAULT_BASELINE, DEFAULT_CONTROLS, RoomSim, learnAirChanges } from '../../core/src/index.ts'
+import { DEFAULT_BASELINE, DEFAULT_CONTROLS, O2_OUTSIDE, RoomSim, learnAirChanges } from '../../core/src/index.ts'
 import { ddb, env, getRoom, log, patchRoom, publish, recentReadings, type Room } from './shared.ts'
 
 const FRAME_SIM_MS = 30_000
@@ -87,7 +87,7 @@ export async function nextNight(room: Room, now: number) {
         ':n': sim.night + 1,
         ':s': start,
         ':c': { ...DEFAULT_CONTROLS, heater: sim.controls.heater === 'off' ? DEFAULT_CONTROLS.heater : sim.controls.heater },
-        ':l': { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55 },
+        ':l': { t: start, smoke: 0, gas: 0, air: 0, temp: 13, rh: 55, o2: O2_OUTSIDE },
         ':e': Date.now(),
       },
     }),
@@ -104,7 +104,7 @@ export async function handler(): Promise<void> {
   room = (await getRoom(roomId))!
   const night = room.sim!.epoch
   const sim = new RoomSim(room.sim!.levels.t, room.baseline ?? DEFAULT_BASELINE, Date.now() & 0xffff)
-  sim.state = { ...room.sim!.levels }
+  sim.state = { o2: O2_OUTSIDE, ...room.sim!.levels }
   const end = Date.now() + RUN_MS
   for (let i = 0; Date.now() < end; i++) {
     if (i > 0 && i % 6 === 0) {

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { summarise, trial, type Outcome, type Trial } from '../accuracy.ts'
 import { get, usePoll, type SensorCheck, type ValidationRun } from '../api.ts'
 import { Foot, PageHead, Panel, Tag } from '../kit.tsx'
+import { O2_CUTOFF } from '../../../core/src/index.ts'
 import { hm } from '../live.ts'
 import { Header } from '../TopBar.tsx'
 import { isHi, t as tr } from '../lang.ts'
@@ -49,16 +50,24 @@ const describe = (t: Trial) =>
     ? `${t.heater === 'angithi' ? 'अंगीठी' : 'LPG हीटर'} · ${t.size > 1.8 ? 'बड़ा' : t.size > 1.3 ? 'मंझला' : 'छोटा'} कमरा · खिड़की ${t.window === 'closed' ? 'बंद' : 'थोड़ी खुली'} · दरवाज़ा ${t.door === 'ajar' ? 'थोड़ा खुला' : 'बंद'} · ${t.sleepers} सो रहे${t.hours ? ` · हीटर ${t.hours} घंटे` : ''}`
     : `${t.heater === 'angithi' ? 'Angithi' : 'LPG heater'} · ${t.size > 1.8 ? 'large' : t.size > 1.3 ? 'medium' : 'small'} room · window ${t.window === 'closed' ? 'shut' : 'a crack'} · door ${t.door === 'ajar' ? 'ajar' : 'shut'} · ${t.sleepers} asleep${t.hours ? ` · heater ${t.hours} h` : ''}`
 
-function Scatter({ ts }: { ts: Trial[] }) {
+interface Dot {
+  key: number
+  /** Minutes after the heater went on: when it really happened, the time the warning named, and its window. */
+  real: number
+  said: number
+  window?: [number, number | null]
+  good: boolean
+}
+
+function Scatter({ dots, label, xLabel, yLabel }: { dots: Dot[]; label: string; xLabel: string; yLabel: string }) {
   const W = 640
   const H = 400
   const P = 44
   const hi = 10 * 60
   const x = (m: number) => P + (m / hi) * (W - P - 12)
   const y = (m: number) => H - P - (Math.min(m, hi) / hi) * (H - P - 12)
-  const shown = ts.filter((t) => t.crossAt !== undefined && t.forecastAt !== undefined && t.warnedAt! < t.crossAt!)
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={tr('Forecast crossing time against the real crossing time, for every night that crossed', 'रेखा पार करने वाली हर रात के लिए, अनुमान का समय बनाम असल समय')}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={label}>
       {[0, 2, 4, 6, 8, 10].map((h) => (
         <g key={h} fontFamily="JetBrains Mono, monospace" fontSize="11" fill="var(--faint)">
           <line x1={x(h * 60)} x2={x(h * 60)} y1={12} y2={H - P} stroke="var(--border)" />
@@ -75,21 +84,20 @@ function Scatter({ ts }: { ts: Trial[] }) {
       <text x={x(hi) - 4} y={y(hi) + 16} textAnchor="end" fontSize="11" fill="var(--muted)">
         {tr('forecast = reality', 'अनुमान = असलियत')}
       </text>
-      {shown.map((t) => {
-        const inside = t.outcome === 'inside'
-        const c = inside ? 'var(--ember)' : 'var(--bad)'
+      {dots.map((d) => {
+        const c = d.good ? 'var(--ember)' : 'var(--bad)'
         return (
-          <g key={t.n}>
-            {t.window_ && <line x1={x(t.crossAt!)} x2={x(t.crossAt!)} y1={y(t.window_[0])} y2={y(t.window_[1])} stroke={c} strokeOpacity="0.28" strokeWidth="3" />}
-            <circle cx={x(t.crossAt!)} cy={y(t.forecastAt!)} r="4" fill={c} stroke="var(--bg)" strokeWidth="1" />
+          <g key={d.key}>
+            {d.window && <line x1={x(d.real)} x2={x(d.real)} y1={y(d.window[0])} y2={y(d.window[1] ?? hi)} stroke={c} strokeOpacity="0.28" strokeWidth="3" />}
+            <circle cx={x(d.real)} cy={y(d.said)} r="4" fill={c} stroke="var(--bg)" strokeWidth="1" />
           </g>
         )
       })}
       <text x={(W + P) / 2} y={H - 6} textAnchor="middle" fontSize="12" fill="var(--muted)">
-        {tr('when the air really crossed the line (after the heater went on)', 'हवा ने असल में कब रेखा पार की (हीटर जलने के इतने घंटे बाद)')}
+        {xLabel}
       </text>
       <text x={14} y={H / 2} textAnchor="middle" fontSize="12" fill="var(--muted)" transform={`rotate(-90 14 ${H / 2})`}>
-        {tr('bedtime forecast', 'सोने से पहले का अनुमान (घंटे)')}
+        {yLabel}
       </text>
     </svg>
   )
@@ -127,6 +135,47 @@ export function AccuracyPage() {
     [INSIDE, (x) => x.insidePct, (v) => `${v}%`, 100],
     [ERROR, (x) => x.medianError, (v) => hm(Math.round(v)), 240],
     [WIDTH, (x) => x.medianWidth, (v) => hm(Math.round(v)), 600],
+    [tr('Oxygen: how early the named time was', 'ऑक्सीजन: बताया गया समय कितना पहले था'), (x) => x.o2MedianEarly, (v) => hm(Math.round(v)), 240],
+  ]
+  const o2Figures: [string, string, string, string?][] = [
+    [
+      tr(`Warned before ${O2_CUTOFF}%`, `${O2_CUTOFF}% से पहले चेताया`),
+      s.o2InTimePct !== undefined ? `${s.o2InTimePct}%` : '…',
+      tr(`${s.o2InTime} of the ${s.o2Fell} nights the oxygen really fell that far`, `उन ${s.o2Fell} रातों में से ${s.o2InTime}, जिनमें ऑक्सीजन सच में इतनी गिरी`),
+      'text-good',
+    ],
+    [
+      tr('Named time came late', 'बताया गया समय देर से'),
+      String(s.o2SaidLate),
+      tr(
+        `nights; it is the earliest the oxygen could get there, a median ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'} early`,
+        `रातें; यह सबसे जल्दी का समय है, बीच का आँकड़ा ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'} पहले`,
+      ),
+      s.o2SaidLate ? 'text-bad' : 'text-good',
+    ],
+    [tr('Warning ahead of it', 'कितना पहले चेताया'), s.o2MedianLead !== undefined ? hm(Math.round(s.o2MedianLead)) : '…', tr(`median, from the warning to the real ${O2_CUTOFF}%`, `बीच का आँकड़ा, चेतावनी से असल ${O2_CUTOFF}% तक`)],
+    [
+      tr('Estimate against the truth', 'अनुमान बनाम असलियत'),
+      s.o2Gap !== undefined ? `${s.o2Gap.toFixed(2)} pp` : '…',
+      tr('median gap while the heater burned, in percentage points of oxygen', 'हीटर जलते समय बीच का फ़र्क़, ऑक्सीजन के प्रतिशत अंकों में'),
+    ],
+    [
+      tr('Alarm sounded', 'अलार्म बजा'),
+      s.o2Fell ? `${s.o2Alarmed}/${s.o2Fell}` : '…',
+      tr(
+        `a median ${s.o2AlarmLead !== undefined ? hm(Math.round(s.o2AlarmLead)) : '…'} before the real ${O2_CUTOFF}%; ${s.o2AlarmLate} more than 10 min late`,
+        `असल ${O2_CUTOFF}% से बीच का आँकड़ा ${s.o2AlarmLead !== undefined ? hm(Math.round(s.o2AlarmLead)) : '…'} पहले; ${s.o2AlarmLate} रातों में 10 मिनट से ज़्यादा देर`,
+      ),
+      'text-good',
+    ],
+    [
+      tr('Alarms it did not need', 'बेवजह अलार्म'),
+      String(s.o2AlarmExtra),
+      tr(
+        `the true oxygen then: a median ${s.o2AlarmExtraTrue?.toFixed(1) ?? '…'}%, at most ${s.o2AlarmExtraHighest?.toFixed(1) ?? '…'}%`,
+        `तब असली ऑक्सीजन: बीच का आँकड़ा ${s.o2AlarmExtraTrue?.toFixed(1) ?? '…'}%, ज़्यादा से ज़्यादा ${s.o2AlarmExtraHighest?.toFixed(1) ?? '…'}%`,
+      ),
+    ],
   ]
   const OUTCOMES = outcomes()
 
@@ -137,7 +186,7 @@ export function AccuracyPage() {
         crumb={tr('Accuracy', 'कितना सही')}
         title={
           done
-            ? tr(`Warned before the line on ${s.inTimePct}% of the nights that crossed it`, `रेखा पार करने वाली ${s.inTimePct}% रातों में पहले ही चेताया`)
+            ? tr(`Warned before the danger on ${s.dangerInTimePct}% of the nights that had one`, `जिन रातों में ख़तरा आया, उनमें से ${s.dangerInTimePct}% में पहले ही चेताया`)
             : tr(`Testing the bedtime forecast on ${NIGHTS} nights`, `सोने से पहले के अनुमान की ${NIGHTS} रातों पर जाँच`)
         }
         hi="सोने से पहले की चेतावनी कितनी सही है?"
@@ -160,12 +209,65 @@ export function AccuracyPage() {
         }
       >
         {tr(
-          'Each night gets its own heater, room, window, door and people, plus things the forecast is not told about. The first bedtime warning is locked exactly as the cloud gives it, then the night runs with nobody acting, and we record when the air really crossed the line.',
-          'हर रात का अपना हीटर, कमरा, खिड़की, दरवाज़ा और लोग हैं, और कुछ ऐसी बातें भी जो अनुमान को नहीं बताई जातीं। सोने से पहले की पहली चेतावनी ठीक वैसे ही ताले में रखी जाती है जैसे क्लाउड देता है, फिर रात बिना किसी के कुछ किए चलती है, और हम लिखते हैं कि हवा असल में कब रेखा पार करती है।',
+          'Each night gets its own heater, room, window, door and people, and a heater knob turned anywhere from low to high, plus things the forecast is not told about. The first bedtime warning is locked exactly as the cloud gives it, then the night runs with nobody acting, and we record when the air really crossed its line and when the oxygen really fell to 18%.',
+          'हर रात का अपना हीटर, कमरा, खिड़की, दरवाज़ा और लोग हैं, और हीटर की आँच धीमी से तेज़ तक कहीं भी, और कुछ ऐसी बातें भी जो अनुमान को नहीं बताई जातीं। सोने से पहले की पहली चेतावनी ठीक वैसे ही ताले में रखी जाती है जैसे क्लाउड देता है, फिर रात बिना किसी के कुछ किए चलती है, और हम लिखते हैं कि हवा असल में कब अपनी रेखा पार करती है और ऑक्सीजन कब सच में 18% तक गिरती है।',
         )}
       </PageHead>
 
       <main className="wrap grid gap-4 pb-4">
+        <p className="mono pt-2 text-faint">{tr('The oxygen · estimated from the curve, the heater and the sleepers; the kit has no oxygen sensor', 'ऑक्सीजन · वक्र, हीटर और सोने वालों से अनुमान; किट में ऑक्सीजन सेंसर नहीं है')}</p>
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          {o2Figures.map(([k, v, sub, tone]) => (
+            <div key={k} className="panel p-4">
+              <p className="text-[0.875rem] text-muted">{k}</p>
+              <p className={clsx('title tnum mt-1 text-[2rem] leading-none', tone)}>{v}</p>
+              <p className="mt-2 text-[0.8125rem] leading-snug text-faint">{sub}</p>
+            </div>
+          ))}
+        </section>
+        <section className="grid gap-4 lg:grid-cols-12">
+          <Panel
+            label={tr(`Oxygen: the time named against reality · every night it fell to ${O2_CUTOFF}%`, `ऑक्सीजन: बताया गया समय बनाम असलियत · हर रात जब यह ${O2_CUTOFF}% तक गिरी`)}
+            right={<Tag tone="ember">{tr('Dot = the time named · bar = the window', 'बिंदु = बताया गया समय · पट्टी = दायरा')}</Tag>}
+            className="lg:col-span-7"
+          >
+            <Scatter
+              dots={ts
+                .filter((t) => t.o2At !== undefined && t.o2ForecastAt !== undefined && t.o2WarnedAt! < t.o2At!)
+                .map((t) => ({ key: t.n, real: t.o2At!, said: t.o2ForecastAt!, window: t.o2Window, good: t.o2ForecastAt! <= t.o2At! + 5 }))}
+              label={tr(`The oxygen warning's time against when the oxygen really fell to ${O2_CUTOFF}%`, `ऑक्सीजन की चेतावनी का समय बनाम ऑक्सीजन असल में कब ${O2_CUTOFF}% हुई`)}
+              xLabel={tr(`when the oxygen really fell to ${O2_CUTOFF}% (after the heater went on)`, `ऑक्सीजन असल में कब ${O2_CUTOFF}% हुई (हीटर जलने के इतने घंटे बाद)`)}
+              yLabel={tr('the time the warning named', 'चेतावनी में बताया गया समय (घंटे)')}
+            />
+            <p className="mt-2 text-[0.8125rem] leading-snug text-faint">
+              {tr(
+                'Every dot under the diagonal is a warning that named a time before the real one. A bar that runs off the top is a window with no latest time: on its low setting the heater might never have got the room there.',
+                'तिरछी रेखा के नीचे का हर बिंदु ऐसी चेतावनी है जिसने असल से पहले का समय बताया। ऊपर तक जाती पट्टी ऐसा दायरा है जिसका कोई आख़िरी समय नहीं: धीमी आँच पर हीटर शायद कमरे को वहाँ तक कभी न ले जाता।',
+              )}
+            </p>
+          </Panel>
+          <div className="grid content-start gap-4 lg:col-span-5">
+            <Panel label={tr('Why the oxygen is watched at all', 'ऑक्सीजन पर नज़र क्यों')}>
+              <p className="text-[0.9375rem] leading-relaxed text-muted">
+                {tr(
+                  `On every one of the ${s.o2First} nights where a danger came, the oxygen reached ${O2_CUTOFF}% first, a median ${s.o2FirstBy !== undefined ? hm(Math.round(s.o2FirstBy)) : '…'} before the air crossed its line. On ${s.o2NotAir} of them the air never crossed at all, and on ${s.airWronglySafe} the air forecast alone would have told the room it was safe after all while its oxygen was still falling.`,
+                  `जिन ${s.o2First} रातों में ख़तरा आया, उन सब में ऑक्सीजन पहले ${O2_CUTOFF}% तक पहुँची, हवा के अपनी रेखा पार करने से बीच का आँकड़ा ${s.o2FirstBy !== undefined ? hm(Math.round(s.o2FirstBy)) : '…'} पहले। इनमें से ${s.o2NotAir} रातों में हवा ने रेखा कभी पार ही नहीं की, और ${s.airWronglySafe} रातों में अकेला हवा का अनुमान कमरे को "सुरक्षित ही है" कह देता, जबकि उसकी ऑक्सीजन अभी गिर ही रही थी।`,
+                )}
+              </p>
+            </Panel>
+            <Panel label={tr('What this test changed', 'इस जाँच ने क्या बदला')}>
+              <p className="text-[0.9375rem] leading-relaxed text-muted">
+                {tr(
+                  `The box cannot see how far the heater's knob is turned. The warning used to name the time for the typical setting, which came more than 30 minutes after the real one on ${s.o2TypicalLate30} of ${s.o2InTime} nights. It now names the earliest time, with the heater on high: early by a median ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'}, late on ${s.o2SaidLate}. The alarm goes by the high setting for the same reason.`,
+                  `बॉक्स नहीं देख सकता कि हीटर की आँच कितनी तेज़ है। चेतावनी पहले आम आँच का समय बताती थी, जो ${s.o2InTime} में से ${s.o2TypicalLate30} रातों में असल से 30 मिनट से ज़्यादा बाद का निकला। अब यह सबसे जल्दी का समय बताती है, तेज़ आँच पर: बीच का आँकड़ा ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'} पहले, देर से ${s.o2SaidLate} बार। अलार्म भी इसी वजह से तेज़ आँच के हिसाब से बजता है।`,
+                )}
+              </p>
+              <p className="mt-3 text-[0.8125rem] text-faint">{tr('Code: core/src/oxygen.ts, and the trial in web/src/accuracy.ts.', 'कोड: core/src/oxygen.ts, और web/src/accuracy.ts में जाँच।')}</p>
+            </Panel>
+          </div>
+        </section>
+
+        <p className="mono pt-2 text-faint">{tr('The air · the Smoke-Gas Index against its line', 'हवा · स्मोक-गैस इंडेक्स बनाम उसकी रेखा')}</p>
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           {figures.map(([k, v, sub, tone]) => (
             <div key={k} className="panel p-4">
@@ -175,7 +277,6 @@ export function AccuracyPage() {
             </div>
           ))}
         </section>
-
         <Panel label={tr(`Every night, as tested · ${ts.length} nights`, `हर रात, जैसी जाँची गई · ${ts.length} रातें`)} right={<Tag>{tr('Computed, not drawn', 'गणना से, हाथ से नहीं बनाया')}</Tag>}>
           <div className="flex h-5 overflow-hidden rounded-full bg-surface-3" aria-hidden>
             {OUTCOMES.map(([o, , c]) => {
@@ -200,7 +301,12 @@ export function AccuracyPage() {
             right={<Tag tone="ember">{tr('Dot = the time · bar = the window', 'बिंदु = समय · पट्टी = दायरा')}</Tag>}
             className="lg:col-span-7"
           >
-            <Scatter ts={ts} />
+            <Scatter
+              dots={ts.filter((t) => t.crossAt !== undefined && t.forecastAt !== undefined && t.warnedAt! < t.crossAt!).map((t) => ({ key: t.n, real: t.crossAt!, said: t.forecastAt!, window: t.window_, good: t.outcome === 'inside' }))}
+              label={tr('Forecast crossing time against the real crossing time, for every night that crossed', 'रेखा पार करने वाली हर रात के लिए, अनुमान का समय बनाम असल समय')}
+              xLabel={tr('when the air really crossed the line (after the heater went on)', 'हवा ने असल में कब रेखा पार की (हीटर जलने के इतने घंटे बाद)')}
+              yLabel={tr('bedtime forecast', 'सोने से पहले का अनुमान (घंटे)')}
+            />
           </Panel>
           <Panel label={tr('A learned room against a first night', 'सीखा हुआ कमरा बनाम पहली रात')} className="lg:col-span-5">
             <p className="text-[0.9375rem] text-muted">

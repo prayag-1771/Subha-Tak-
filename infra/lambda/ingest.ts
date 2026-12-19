@@ -1,10 +1,10 @@
 // Every reading from a room (the hardware box or the simulated room) arrives here through the
 // AWS IoT Core rule. It scores the reading, re-runs the bedtime forecast, and raises an
 // EventBridge event when the room's story changes: a warning is due, the room turned safe,
-// or the air crossed the danger line.
+// or the air crossed the danger line. It also keeps the box's own oxygen line up to date.
 import { PutCommand } from '@aws-sdk/lib-dynamodb'
-import { baselineFrom, forecast, safeAfterWarning, smokeGasIndex, type Reading } from '../../core/src/index.ts'
-import { dangerLine, ddb, emit, env, getRoom, log, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
+import { O2_CUTOFF, O2_LOW, baselineFrom, boxOxygenLine, exhaustOf, firstDanger, forecast, oxygenAlarm, oxygenClear, safeAfterWarning, smokeGasIndex, trackOxygen, type Reading } from '../../core/src/index.ts'
+import { dangerLine, ddb, emit, env, getRoom, log, newLinkCode, oxygenSetup, patchRoom, publish, putRoom, recentReadings, type Room } from './shared.ts'
 
 const MIN = 60_000
 const num = (x: unknown, fallback = 0) => (Number.isFinite(Number(x)) ? Number(x) : fallback)
@@ -51,6 +51,11 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   const line = dangerLine(room)
   const samples = rows.map((r) => ({ t: r.t, v: r.index, driver: r.driver }))
   const f = forecast(samples, { knownAirChanges: room.knownAirChanges, line })
+  // Oxygen: no sensor in the kit measures it, but it follows from the heater, the room and how fast the air
+  // changes, which the shape of tonight's curve gives away whatever the sensors' calibration.
+  const o = trackOxygen(room.state?.oxygen, { t: reading.t, setup: oxygenSetup(room), exhaust: exhaustOf(ix), known: room.knownAirChanges, described: room.described, fast: f })
+  const oxySoon = o.at !== undefined && o.now > O2_CUTOFF
+  const oxyNow = oxygenAlarm(o)
 
   // ── the room's story for tonight ──
   const ep = { ...(room.episode ?? { startedAt: reading.t }) }
@@ -63,6 +68,7 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
       clearSince: undefined,
       warnedAt: undefined,
       warnedFor: undefined,
+      warnedCause: undefined,
       safeAt: undefined,
       soonStreak: 0,
       calmStreak: 0,
@@ -81,43 +87,51 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   // the forecast to hold for four readings and two minutes with a good fit; "safe" needs six readings
   // and three minutes, and to settle clearly below the line. The minutes matter for a real box, which
   // reads every 2 seconds; the demo room reads every 30 seconds of its clock. If a room called safe
-  // turns dangerous again, it is warned again.
-  const soon = f.status === 'danger-soon'
-  const calm = f.status === 'safe' || f.status === 'clear'
+  // turns dangerous again, it is warned again. Either forecast can raise the warning (whichever danger
+  // comes first sets the time); "safe" needs both: the air settling under its line and the oxygen
+  // settling above the low mark.
+  const soon = f.status === 'danger-soon' || oxySoon
+  const calm = (f.status === 'safe' || f.status === 'clear') && !o.at && o.settle >= O2_LOW
   ep.soonStreak = soon ? (ep.soonStreak ?? 0) + 1 : 0
   ep.soonSince = soon ? (ep.soonSince ?? reading.t) : undefined
   ep.calmStreak = calm ? (ep.calmStreak ?? 0) + 1 : 0
   ep.calmSince = calm ? (ep.calmSince ?? reading.t) : undefined
   const held = (since: number | undefined, min: number) => since !== undefined && reading.t - since >= min * MIN
   const who = { roomId, person: room.person, heater: room.heater }
-  const steadyDanger = ep.soonStreak >= 4 && held(ep.soonSince, 2) && (f.fit?.r2 ?? 0) >= 0.9
+  const airSoon = f.status === 'danger-soon' && (f.fit?.r2 ?? 0) >= 0.9
+  const first = firstDanger(airSoon ? f : { status: 'safe' }, oxySoon ? o : undefined)
+  const steadyDanger = ep.soonStreak >= 4 && held(ep.soonSince, 2) && first !== undefined
   if (steadyDanger && (!ep.warnedAt || ep.safeAt) && !ep.incidentId) {
-    await emit('BedtimeWarning', { ...who, at: f.at, window: f.window, airChangesPerHour: f.airChangesPerHour, r2: f.fit?.r2 })
+    const oxygen = { now: o.now, settle: o.settle, at: o.at, window: o.window, source: o.source }
+    await emit('BedtimeWarning', { ...who, at: first.at, window: first.window, cause: first.cause, airChangesPerHour: f.airChangesPerHour, r2: f.fit?.r2, oxygen })
     ep.warnedAt = reading.t
-    ep.warnedFor = f.at
+    ep.warnedFor = first.at
+    ep.warnedCause = first.cause
     delete ep.safeAt
-    log('bedtime-warning', { roomId, at: f.at, window: f.window })
+    log('bedtime-warning', { roomId, at: first.at, window: first.window, cause: first.cause })
   }
   // "safe after all" only once the forecast settles well under the line and the air has stopped climbing:
   // an early fit can dip under the line for minutes while a shut room is still filling (see web/src/accuracy.ts)
   if (ep.warnedAt && !ep.safeAt && !ep.incidentId && ep.calmStreak >= 6 && held(ep.calmSince, 3) && safeAfterWarning(f, samples, line)) {
-    await emit('ForecastSafe', { ...who, settle: f.settle })
+    await emit('ForecastSafe', { ...who, settle: f.settle, oxygenSettle: o.settle })
     ep.safeAt = reading.t
   }
-  if (f.status === 'danger-now' && !ep.incidentId) {
+  if ((f.status === 'danger-now' || oxyNow) && !ep.incidentId) {
+    const cause = f.status === 'danger-now' ? 'air' : 'oxygen'
     const incidentId = new Date(reading.t).toISOString()
     await ddb.send(
       new PutCommand({
         TableName: env.incidents,
-        Item: { roomId, incidentId, status: 'open', startedAt: reading.t, openedAt: Date.now(), index: ix.value, steps: [] },
+        Item: { roomId, incidentId, status: 'open', startedAt: reading.t, openedAt: Date.now(), index: ix.value, cause, oxygen: Math.round(o.now * 10) / 10, steps: [] },
       }),
     )
-    await emit('AirDangerous', { ...who, incidentId, index: ix.value, hasFan: room.hasFan })
+    await emit('AirDangerous', { ...who, incidentId, index: ix.value, hasFan: room.hasFan, cause, oxygen: o.now })
     ep.incidentId = incidentId
-    log('air-dangerous', { roomId, incidentId, index: ix.value })
+    log('air-dangerous', { roomId, incidentId, index: ix.value, cause, oxygen: o.now })
   }
   if (ep.incidentId) {
-    if (ix.value < 50) ep.clearSince ??= reading.t
+    // cleared only when the air is back under half the line and the oxygen back above the low mark
+    if (ix.value < 50 && oxygenClear(o)) ep.clearSince ??= reading.t
     else delete ep.clearSince
   }
 
@@ -153,8 +167,19 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
     }
   }
 
+  // The box's own oxygen line: the exhaust at which tonight's estimate reaches the cut-off on the high setting.
+  // Sent when it first exists, when it moves by a tenth, and every half hour, so a box that loses the internet
+  // has a recent one; it costs one small IoT message.
+  let boxLine = room.state?.boxLine
+  const line_ = boxOxygenLine(o, oxygenSetup(room))
+  if (line_ && (!boxLine || Math.abs(line_.on - boxLine.on) > 0.1 * boxLine.on || reading.t - boxLine.sentAt > 30 * MIN || reading.t < boxLine.sentAt)) {
+    boxLine = { ...line_, sentAt: reading.t }
+    await publish(`subahtak/${roomId}/command`, { type: 'oxygen-line', on: line_.on, off: line_.off })
+    log('box-oxygen-line', { roomId, ...line_ })
+  }
+
   await patchRoom(roomId, {
-    state: { t: reading.t, index: ix.value, driver: ix.driver, parts: ix.parts, reading, forecast: f, updatedAt: Date.now() },
+    state: { t: reading.t, index: ix.value, driver: ix.driver, parts: ix.parts, reading, forecast: f, oxygen: o, boxLine, updatedAt: Date.now() },
     episode: ep,
     validation,
   })

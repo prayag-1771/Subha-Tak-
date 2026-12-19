@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { get, usePoll, type Incident, type RoomView } from '../api.ts'
 import { Foot, PageHead, Panel, Reveal, Tag } from '../kit.tsx'
+import { readRoom } from '../live.ts'
 import { usePipeline, type Flow } from '../pipeline.ts'
 import { Header } from '../TopBar.tsx'
 import { t } from '../lang.ts'
@@ -71,10 +72,10 @@ const NODES: Record<NodeId, { x: number; y: number; icon: LucideIcon; name: Two;
     y: 225,
     icon: Zap,
     name: ['Lambda · ingest', 'Lambda · ingest'],
-    sub: ['index + forecast', 'इंडेक्स + अनुमान'],
+    sub: ['index, forecast, oxygen', 'इंडेक्स, अनुमान, ऑक्सीजन'],
     what: [
-      "Scores the reading against the room's own clean air (Smoke-Gas Index), fits the room-filling curve, and decides with fixed rules whether to warn, reassure, or open an incident.",
-      'रीडिंग को कमरे की अपनी साफ़ हवा से तौलता है (स्मोक-गैस इंडेक्स), कमरा भरने का कर्व बैठाता है, और तय नियमों से फ़ैसला करता है कि चेतावनी देनी है, भरोसा दिलाना है, या घटना खोलनी है।',
+      "Scores the reading against the room's own clean air (Smoke-Gas Index), fits the room-filling curve, estimates the oxygen from the air-change rate that curve gives and the heater's burn, and decides with fixed rules whether to warn, reassure, or open an incident, on whichever danger comes first.",
+      'रीडिंग को कमरे की अपनी साफ़ हवा से तौलता है (स्मोक-गैस इंडेक्स), कमरा भरने का कर्व बैठाता है, उस कर्व से मिली हवा बदलने की दर और हीटर की खपत से ऑक्सीजन का अनुमान लगाता है, और तय नियमों से फ़ैसला करता है कि चेतावनी देनी है, भरोसा दिलाना है, या घटना खोलनी है, जो भी ख़तरा पहले आए।',
     ],
     res: ['subahtak-ingest'],
   },
@@ -214,7 +215,11 @@ const SERVICES: [string, string, string][] = [
     'Lets in only boxes with their own X.509 certificate; a topic rule sends every reading to Lambda, and fan commands go back down.',
     'सिर्फ़ उन्हीं बॉक्स को अंदर आने देता है जिनका अपना X.509 सर्टिफ़िकेट है; एक टॉपिक नियम हर रीडिंग Lambda को भेजता है, और पंखे के आदेश वापस नीचे जाते हैं।',
   ],
-  ['AWS Lambda', 'Five functions: ingest (score and forecast), api, notify (every alert step), telegram (the bot) and the simulator.', 'पाँच फ़ंक्शन: ingest (स्कोर और अनुमान), api, notify (अलर्ट का हर क़दम), telegram (बॉट) और simulator.'],
+  [
+    'AWS Lambda',
+    'Five functions: ingest (score, forecast and oxygen), api, notify (every alert step), telegram (the bot) and the simulator.',
+    'पाँच फ़ंक्शन: ingest (स्कोर, अनुमान और ऑक्सीजन), api, notify (अलर्ट का हर क़दम), telegram (बॉट) और simulator.',
+  ],
   ['Amazon DynamoDB', 'Rooms, Readings (expire after three days), Incidents with every step, and Validation runs.', 'Rooms, Readings (तीन दिन बाद मिट जाती हैं), हर क़दम के साथ Incidents, और Validation रन।'],
   ['Amazon EventBridge', 'A custom bus, subahtak. Three event types, two rules, one workflow per event.', 'अपनी एक बस, subahtak. तीन तरह के इवेंट, दो नियम, हर इवेंट का एक वर्कफ़्लो।'],
   ['AWS Step Functions', 'The bedtime flow, and the night alert chain with task tokens that wait for a human answer.', 'सोने के समय का फ़्लो, और रात की अलर्ट कड़ी, जिसके task token इंसान के जवाब का इंतज़ार करते हैं।'],
@@ -260,6 +265,7 @@ export function SystemPage() {
 
   const node = NODES[selected]
   const inc = incidents?.[0]
+  const now = readRoom(room)
   const age = room?.state ? Math.max(0, Math.round((Date.now() - room.state.updatedAt) / 1000)) : undefined
   return (
     <div className="min-h-dvh">
@@ -357,7 +363,7 @@ export function SystemPage() {
               {[
                 [t('Readings since you opened this', 'पन्ना खोलने के बाद की रीडिंग'), String(seen)],
                 [t('Last reading', 'आख़िरी रीडिंग'), age === undefined ? '—' : age < 60 ? t(`${age} s ago`, `${age} सेकंड पहले`) : t('paused', 'रुका हुआ')],
-                [t('Forecast', 'अनुमान'), room?.state ? t(...(STATUS[room.state.forecast.status] ?? [room.state.forecast.status, room.state.forecast.status])) : '—'],
+                [t('Forecast', 'अनुमान'), now ? t(...(STATUS[now.status] ?? [now.status, now.status])) + (now.cause === 'oxygen' && now.status.startsWith('danger') ? t(' · oxygen', ' · ऑक्सीजन') : '') : '—'],
                 [t('Alert chain', 'अलर्ट की कड़ी'), inc ? (inc.status === 'closed' ? t('closed', 'बंद') : inc.status === 'unresolved' ? t('unresolved', 'अनसुलझी') : t('running', 'चल रही')) : t('idle', 'ख़ाली')],
               ].map(([k, v]) => (
                 <div key={k} className="tile px-4 py-3">
@@ -387,8 +393,8 @@ export function SystemPage() {
             {
               title: t('Rules decide, not a model', 'फ़ैसला नियम करते हैं, मॉडल नहीं'),
               body: t(
-                'Warn only after four forecasts in a row, over at least two minutes, agree and the curve fits well (r² at least 0.9). Call it safe only after six calm forecasts over three minutes, a settle level at least 30 under the line, and air that has stopped climbing. Alarm the moment the index passes the line: 100, or 80 where a baby or elderly person sleeps. An AI model may reword one friendly sentence and is ignored unless the time and the instruction survive.',
-                'चेतावनी तभी, जब कम से कम दो मिनट तक लगातार चार अनुमान एक बात कहें और कर्व ठीक बैठे (r² कम से कम 0.9)। सुरक्षित तभी कहा जाता है जब तीन मिनट तक छह अनुमान शांत हों, हवा जहाँ ठहरेगी वह रेखा से कम से कम 30 नीचे हो, और हवा का बढ़ना रुक गया हो। इंडेक्स रेखा पार करते ही अलार्म: 100, या 80 जहाँ बच्चा या बुज़ुर्ग सोता है। AI मॉडल बस एक दोस्ताना वाक्य दोबारा लिख सकता है, और अगर उसमें समय और हिदायत न बचे तो उसे छोड़ दिया जाता है।',
+                'Two dangers are watched: the air reaching its line, and the estimated oxygen reaching 18%. Warn only after four forecasts in a row, over at least two minutes, agree and the curve fits well (r² at least 0.9), at the time of whichever comes first. Call it safe only after six calm forecasts over three minutes, a settle level at least 30 under the line, air that has stopped climbing, and oxygen that settles above 19.5%. Alarm the moment the index passes the line (100, or 80 where a baby or elderly person sleeps) or the oxygen could be at 18% with the heater on its highest setting. An AI model may reword one friendly sentence and is ignored unless the time and the instruction survive.',
+                'दो ख़तरों पर नज़र रहती है: हवा का अपनी रेखा तक पहुँचना, और अनुमानित ऑक्सीजन का 18% तक गिरना। चेतावनी तभी, जब कम से कम दो मिनट तक लगातार चार अनुमान एक बात कहें और कर्व ठीक बैठे (r² कम से कम 0.9), और समय वह जो ख़तरा पहले आए। सुरक्षित तभी कहा जाता है जब तीन मिनट तक छह अनुमान शांत हों, हवा जहाँ ठहरेगी वह रेखा से कम से कम 30 नीचे हो, हवा का बढ़ना रुक गया हो, और ऑक्सीजन 19.5% से ऊपर ठहरे। अलार्म उसी पल, जब इंडेक्स रेखा पार करे (100, या 80 जहाँ बच्चा या बुज़ुर्ग सोता है) या हीटर की सबसे तेज़ आँच पर ऑक्सीजन 18% हो सकती हो। AI मॉडल बस एक दोस्ताना वाक्य दोबारा लिख सकता है, और अगर उसमें समय और हिदायत न बचे तो उसे छोड़ दिया जाता है।',
               ),
             },
             {

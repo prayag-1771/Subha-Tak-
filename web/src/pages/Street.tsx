@@ -4,7 +4,7 @@
 import clsx from 'clsx'
 import { Pause, Play } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { clockEn } from '../../../core/src/index.ts'
+import { O2_CUTOFF, clockEn } from '../../../core/src/index.ts'
 import { Foot, PageHead, Panel, Spark, Tag } from '../kit.tsx'
 import { hm } from '../live.ts'
 import { HOUR, MIN, clock, runNight, type NightRun, type Setup } from '../replay.ts'
@@ -68,6 +68,10 @@ const DAY0 = Date.UTC(2026, 11, 19) - 5.5 * HOUR
 const T0 = DAY0 + 20 * HOUR
 const T1 = DAY0 + 31 * HOUR
 
+/** In danger at this frame: the air over its line, or the oxygen at the cut-off or under. */
+const bad = (fr?: { v: number; o2: number }) => Boolean(fr && (fr.v >= 100 || fr.o2 <= O2_CUTOFF))
+/** Minutes of the night in danger, either way. */
+const dangerMinutes = (r: NightRun) => r.frames.reduce((a, fr, i) => a + (bad(fr) ? (i ? (fr.t - r.frames[i - 1].t) / MIN : 1) : 0), 0)
 const at = (r: NightRun, t: number) => {
   const i = Math.floor((t - r.start) / MIN) - 1
   return i < 0 ? undefined : r.frames[Math.min(i, r.frames.length - 1)]
@@ -134,21 +138,22 @@ export function StreetPage() {
 
   const ready = pairs.length === HOMES.length
   const totals = useMemo(() => {
-    const crossWithout = pairs.filter((p) => p.without.crossAt).length
-    const hoursWithout = pairs.reduce((a, p) => a + p.without.minutesAbove, 0)
-    const crossWith = pairs.filter((p) => p.with.minutesAbove > 0).length
-    const minutesWith = pairs.reduce((a, p) => a + p.with.minutesAbove, 0)
+    const crossWithout = pairs.filter((p) => p.without.crossAt || p.without.o2At).length
+    const oxygenWithout = pairs.filter((p) => p.without.o2At).length
+    const hoursWithout = pairs.reduce((a, p) => a + dangerMinutes(p.without), 0)
+    const crossWith = pairs.filter((p) => dangerMinutes(p.with) > 0).length
+    const minutesWith = Math.round(pairs.reduce((a, p) => a + dangerMinutes(p.with), 0))
     const warned = pairs.filter((p) => p.with.warnedAt).length
     const fixed = pairs.filter((p) => p.with.warnedAt && !p.with.alarmAt).length
     const woken = pairs.filter((p) => p.with.alarmAt).length
     const quiet = pairs.filter((p) => !p.with.warnedAt && !p.with.alarmAt).length
-    return { crossWithout, hoursWithout, crossWith, minutesWith, warned, fixed, woken, quiet }
+    return { crossWithout, oxygenWithout, hoursWithout, crossWith, minutesWith, warned, fixed, woken, quiet }
   }, [pairs])
 
   // homes above the line through the night, both ways
   const curve = useMemo(() => {
     const out: { t: number; without: number; with: number }[] = []
-    for (let x = T0; x <= T1; x += 10 * MIN) out.push({ t: x, without: pairs.filter((p) => (at(p.without, x)?.v ?? 0) >= 100).length, with: pairs.filter((p) => (at(p.with, x)?.v ?? 0) >= 100 || at(p.with, x)?.alarm).length })
+    for (let x = T0; x <= T1; x += 10 * MIN) out.push({ t: x, without: pairs.filter((p) => bad(at(p.without, x))).length, with: pairs.filter((p) => bad(at(p.with, x)) || at(p.with, x)?.alarm).length })
     return out
   }, [pairs])
   const W = 1000
@@ -157,10 +162,7 @@ export function StreetPage() {
   const cy = (n: number) => CH - (n / Math.max(4, ...curve.map((c) => c.without))) * (CH - 14)
   const pathOf = (key: 'with' | 'without') => curve.map((c, i) => `${i ? 'L' : 'M'}${cx(c.t).toFixed(1)},${cy(c[key]).toFixed(1)}`).join(' ')
 
-  const nowAbove = pairs.filter((p) => {
-    const fr = at(mode === 'with' ? p.with : p.without, t)
-    return (fr?.v ?? 0) >= 100
-  }).length
+  const nowAbove = pairs.filter((p) => bad(at(mode === 'with' ? p.with : p.without, t))).length
 
   return (
     <div className="min-h-dvh">
@@ -180,10 +182,15 @@ export function StreetPage() {
                 const r = p.with && (mode === 'with' ? p.with : p.without)
                 const fr = r && at(r, t)
                 const v = fr?.v ?? 0
+                const danger = bad(fr)
                 return (
-                  <div key={p.home.name} className="grid justify-items-center" title={`${p.home.name}: ${r ? Math.round(v) : tr('computing', 'गिनती जारी')}`}>
-                    <House v={v} alarm={Boolean(fr?.alarm)} open={fr ? fr.c.window !== p.home.window || fr.c.heater === 'off' : false} off={!r || t < r.start} />
-                    <span className={clsx('max-w-full truncate text-[0.75rem]', v >= 100 || fr?.alarm ? 'text-bad' : 'text-faint')}>{p.home.name.replace(/ (ji|family|sahab|जी|परिवार|साहब)$/, '')}</span>
+                  <div
+                    key={p.home.name}
+                    className="grid justify-items-center"
+                    title={`${p.home.name}: ${fr ? tr(`air ${Math.round(v)} · oxygen ${fr.o2.toFixed(1)}%`, `हवा ${Math.round(v)} · ऑक्सीजन ${fr.o2.toFixed(1)}%`) : tr('computing', 'गिनती जारी')}`}
+                  >
+                    <House v={danger ? Math.max(v, 100) : v} alarm={Boolean(fr?.alarm)} open={fr ? fr.c.window !== p.home.window || fr.c.heater === 'off' : false} off={!r || t < r.start} />
+                    <span className={clsx('max-w-full truncate text-[0.75rem]', danger || fr?.alarm ? 'text-bad' : 'text-faint')}>{p.home.name.replace(/ (ji|family|sahab|जी|परिवार|साहब)$/, '')}</span>
                   </div>
                 )
               })}
@@ -202,11 +209,15 @@ export function StreetPage() {
             <div className="grid grid-cols-2 gap-3">
               <div className="tile px-4 py-3">
                 <p className="tnum text-[2.25rem] leading-none font-extrabold text-bad">{ready ? totals.crossWithout : '…'}</p>
-                <p className="mt-1 text-[0.875rem] text-muted">{tr('homes cross the danger line while people sleep', 'घर सोते हुए ख़तरे की रेखा पार करते हैं')}</p>
+                <p className="mt-1 text-[0.875rem] text-muted">
+                  {totals.oxygenWithout === totals.crossWithout
+                    ? tr(`homes reach a danger while people sleep; in every one the oxygen falls to ${O2_CUTOFF}%`, `घरों में सोते हुए ख़तरा आता है; हर एक में ऑक्सीजन ${O2_CUTOFF}% तक गिरती है`)
+                    : tr(`homes reach a danger while people sleep; in ${totals.oxygenWithout} the oxygen falls to ${O2_CUTOFF}%`, `घरों में सोते हुए ख़तरा आता है; ${totals.oxygenWithout} में ऑक्सीजन ${O2_CUTOFF}% तक गिरती है`)}
+                </p>
               </div>
               <div className="tile px-4 py-3">
                 <p className="tnum text-[2.25rem] leading-none font-extrabold text-bad">{ready ? tr(`${Math.round(totals.hoursWithout / 60)} h`, `${Math.round(totals.hoursWithout / 60)} घंटे`) : '…'}</p>
-                <p className="mt-1 text-[0.875rem] text-muted">{tr('of poisoned air in bedrooms, added up', 'सब कमरों में मिलाकर ज़हरीली हवा')}</p>
+                <p className="mt-1 text-[0.875rem] text-muted">{tr('of danger in bedrooms, added up: poisoned air or too little oxygen', 'सब कमरों में मिलाकर ख़तरा: ज़हरीली हवा या बहुत कम ऑक्सीजन')}</p>
               </div>
             </div>
           </Panel>
@@ -217,7 +228,7 @@ export function StreetPage() {
                   [totals.warned, tr('warned at bedtime', 'सोने से पहले चेताए गए'), 'text-warn'],
                   [totals.fixed, tr('fixed it before sleep', 'सोने से पहले ठीक किया'), 'text-good'],
                   [totals.woken, tr('woken by the alarm chain', 'अलार्म की कड़ी ने जगाया'), 'text-bad'],
-                  [totals.minutesWith ? hm(totals.minutesWith) : tr('0 h', '0 घंटे'), tr('above the line, added up', 'रेखा से ऊपर, सब मिलाकर'), 'text-good'],
+                  [totals.minutesWith ? hm(totals.minutesWith) : tr('0 h', '0 घंटे'), tr('in danger, added up', 'ख़तरे में, सब मिलाकर'), 'text-good'],
                 ] as [string | number, string, string][]
               ).map(([v, l, c]) => (
                 <div key={l} className="tile px-4 py-3">
@@ -264,7 +275,7 @@ export function StreetPage() {
             aria-valuetext={clock(t)}
           />
           <p className="text-[0.9375rem] whitespace-nowrap">
-            <span className={clsx('tnum font-bold', nowAbove ? 'text-bad' : 'text-good')}>{nowAbove}</span> <span className="text-muted">{tr('above the line now', 'अभी रेखा से ऊपर')}</span>
+            <span className={clsx('tnum font-bold', nowAbove ? 'text-bad' : 'text-good')}>{nowAbove}</span> <span className="text-muted">{tr('in danger now', 'अभी ख़तरे में')}</span>
           </p>
         </section>
 
@@ -273,16 +284,22 @@ export function StreetPage() {
             const r = mode === 'with' ? p.with : p.without
             const fr = at(r, t)
             const v = fr?.v ?? 0
+            const o2 = fr?.o2 ?? 20.9
+            const danger = bad(fr)
             const lit = t >= r.start
             const opened = fr ? fr.c.window !== p.home.window || fr.c.heater === 'off' : false
             const status = !lit
               ? tr(`Heater on at ${clock(r.start)}`, `हीटर ${clock(r.start)} पर जलेगा`)
               : fr?.alarm
                 ? tr('Alarm sounding', 'अलार्म बज रहा है')
-                : v >= 100
-                  ? mode === 'without'
-                    ? tr('Poisoned air, everyone asleep', 'ज़हरीली हवा, सब सो रहे हैं')
-                    : tr('Above the line', 'रेखा से ऊपर')
+                : danger
+                  ? v >= 100
+                    ? mode === 'without'
+                      ? tr('Poisoned air, everyone asleep', 'ज़हरीली हवा, सब सो रहे हैं')
+                      : tr('Above the line', 'रेखा से ऊपर')
+                    : mode === 'without'
+                      ? tr(`Oxygen down to ${o2.toFixed(1)}%, everyone asleep`, `ऑक्सीजन ${o2.toFixed(1)}% तक, सब सो रहे हैं`)
+                      : tr(`Oxygen down to ${o2.toFixed(1)}%`, `ऑक्सीजन ${o2.toFixed(1)}% तक`)
                   : r.answeredAt && r.answeredAt <= t
                     ? tr(`Woken at ${clock(r.alarmAt!)}, ${r.answeredBy?.toLowerCase()} answered`, `${clock(r.alarmAt!)} पर जगाया, ${r.answeredBy} ने जवाब दिया`)
                     : r.actions[0] && r.actions[0].t <= t
@@ -290,17 +307,19 @@ export function StreetPage() {
                         ? tr(`Warned ${clock(r.warnedAt)} · ${r.actions[0].text.toLowerCase()}`, `${clock(r.warnedAt)} पर चेताया · ${r.actions[0].text}`)
                         : tr(`${r.actions[0].text} at ${clock(r.actions[0].t)}`, `${clock(r.actions[0].t)} पर: ${r.actions[0].text}`)
                       : r.warnedAt && r.warnedAt <= t
-                        ? tr(`Warned ${clock(r.warnedAt)}: poisonous by ${clockEn(r.warnedFor!)}`, `${clock(r.warnedAt)} पर चेताया: ${clockEn(r.warnedFor!)} तक ज़हरीली`)
-                        : mode === 'without' && p.without.crossAt && p.without.crossAt > t
+                        ? r.warnedCause === 'oxygen'
+                          ? tr(`Warned ${clock(r.warnedAt)}: oxygen low from ${clockEn(r.warnedFor!)}`, `${clock(r.warnedAt)} पर चेताया: ${clockEn(r.warnedFor!)} से ऑक्सीजन कम`)
+                          : tr(`Warned ${clock(r.warnedAt)}: poisonous by ${clockEn(r.warnedFor!)}`, `${clock(r.warnedAt)} पर चेताया: ${clockEn(r.warnedFor!)} तक ज़हरीली`)
+                        : mode === 'without' && ((p.without.crossAt && p.without.crossAt > t) || (p.without.o2At && p.without.o2At > t))
                           ? tr('Asleep. Nobody knows what is coming', 'सो रहे हैं। किसी को नहीं पता क्या आने वाला है')
                           : v >= 60
                             ? tr('Air getting heavy', 'हवा भारी हो रही है')
                             : tr('Fine', 'ठीक है')
             const points = r.frames.filter((x) => x.t <= t).map((x) => x.v)
             return (
-              <article key={p.home.name} className={clsx('panel flex flex-col p-4 transition-colors', (v >= 100 || fr?.alarm) && 'border-danger/60')}>
+              <article key={p.home.name} className={clsx('panel flex flex-col p-4 transition-colors', (danger || fr?.alarm) && 'border-danger/60')}>
                 <div className="flex items-start gap-3">
-                  <House v={lit ? v : 0} alarm={Boolean(fr?.alarm)} open={opened} off={!lit} />
+                  <House v={lit ? (danger ? Math.max(v, 100) : v) : 0} alarm={Boolean(fr?.alarm)} open={opened} off={!lit} />
                   <div className="min-w-0 flex-1">
                     <p className="flex items-baseline justify-between gap-2">
                       <span className="truncate font-bold">{p.home.name}</span>
@@ -316,7 +335,8 @@ export function StreetPage() {
                   </div>
                 </div>
                 <Spark values={points.length > 1 ? points : [0, 0]} line={100} className="mt-3 h-10 w-full" stroke={v >= 100 ? 'var(--danger)' : 'var(--ember)'} />
-                <p className={clsx('mt-2 text-[0.875rem] leading-snug', fr?.alarm || v >= 100 ? 'text-bad' : r.warnedAt && r.warnedAt <= t ? 'text-ink' : 'text-muted')}>{status}</p>
+                {lit && <p className={clsx('tnum mt-1 text-right font-mono text-[0.75rem]', o2 <= O2_CUTOFF ? 'text-bad' : 'text-faint')}>{tr(`oxygen ${o2.toFixed(1)}%`, `ऑक्सीजन ${o2.toFixed(1)}%`)}</p>}
+                <p className={clsx('mt-2 text-[0.875rem] leading-snug', fr?.alarm || danger ? 'text-bad' : r.warnedAt && r.warnedAt <= t ? 'text-ink' : 'text-muted')}>{status}</p>
               </article>
             )
           })}
@@ -328,8 +348,8 @@ export function StreetPage() {
             ))}
         </section>
 
-        <Panel label={tr('Homes above the danger line, through the night', 'रात भर, ख़तरे की रेखा से ऊपर वाले घर')} right={<Tag>{tr('Computed, not drawn', 'गणना से, हाथ से नहीं बनाया')}</Tag>}>
-          <svg viewBox={`0 -10 ${W} ${CH + 40}`} className="w-full" role="img" aria-label={tr('How many homes are above the danger line, with and without Subah Tak', 'सुबह तक के साथ और बिना, कितने घर ख़तरे की रेखा से ऊपर हैं')}>
+        <Panel label={tr('Homes in danger, through the night: air over its line or oxygen at 18%', 'रात भर, ख़तरे वाले घर: हवा रेखा के ऊपर या ऑक्सीजन 18%')} right={<Tag>{tr('Computed, not drawn', 'गणना से, हाथ से नहीं बनाया')}</Tag>}>
+          <svg viewBox={`0 -10 ${W} ${CH + 40}`} className="w-full" role="img" aria-label={tr('How many homes are in danger, with and without Subah Tak', 'सुबह तक के साथ और बिना, कितने घर ख़तरे में हैं')}>
             {[21, 23, 25, 27, 29, 31].map((h) => {
               const x = cx(DAY0 + h * HOUR)
               return (
@@ -365,8 +385,8 @@ export function StreetPage() {
 
         <p className="max-w-[95ch] text-[0.875rem] leading-relaxed text-faint">
           {tr(
-            'The homes and families are made-up examples. Their nights are computed by the same room model and forecast as the rest of the site. With Subah Tak, most homes act on the bedtime warning within a few minutes; three are written to ignore it so the alarm chain has to wake them. A real neighbourhood would be messier; the shape is the point.',
-            'ये घर और परिवार गढ़े हुए उदाहरण हैं। उनकी रातें उसी कमरे के मॉडल और अनुमान से गिनी गई हैं जो बाकी साइट में है। सुबह तक के साथ, ज़्यादातर घर सोने से पहले की चेतावनी पर कुछ ही मिनटों में कदम उठाते हैं; तीन घर जानबूझकर उसे अनसुना करते हैं, ताकि अलार्म की कड़ी को उन्हें जगाना पड़े। असली मोहल्ला इससे ज़्यादा उलझा होगा; यहाँ बात तस्वीर की है।',
+            'The homes and families are made-up examples. Their nights are computed by the same room model, forecast and oxygen estimate as the rest of the site; the oxygen shown is the room model’s own. With Subah Tak, most homes act on the bedtime warning within a few minutes; three are written to ignore it so the alarm chain has to wake them. A real neighbourhood would be messier; the shape is the point.',
+            'ये घर और परिवार गढ़े हुए उदाहरण हैं। उनकी रातें उसी कमरे के मॉडल, अनुमान और ऑक्सीजन के अंदाज़े से गिनी गई हैं जो बाकी साइट में है; दिखाई गई ऑक्सीजन कमरे के मॉडल की अपनी है। सुबह तक के साथ, ज़्यादातर घर सोने से पहले की चेतावनी पर कुछ ही मिनटों में कदम उठाते हैं; तीन घर जानबूझकर उसे अनसुना करते हैं, ताकि अलार्म की कड़ी को उन्हें जगाना पड़े। असली मोहल्ला इससे ज़्यादा उलझा होगा; यहाँ बात तस्वीर की है।',
           )}
         </p>
       </main>

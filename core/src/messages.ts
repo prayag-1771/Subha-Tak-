@@ -48,6 +48,12 @@ export const messages = {
       en: `Tonight this room's air could turn poisonous by about ${clockEn(at)}. Before you sleep, open the window a little, or switch the ${HEATER_EN[heater]} off and keep it outside the room.`,
     }
   },
+  oxygenWarning(at: number, heater: Heater): Message {
+    return {
+      hi: `आज रात इस बंद कमरे में ${clockHi(at)} से ही ऑक्सीजन ख़तरनाक हद तक कम हो सकती है। सोने से पहले खिड़की थोड़ी खोल दीजिए, या ${HEATER_HI[heater]} बंद करके कमरे से बाहर रख दीजिए।`,
+      en: `Tonight, with this room shut, its oxygen could fall to a dangerous level as early as ${clockEn(at)}. Before you sleep, open the window a little, or switch the ${HEATER_EN[heater]} off and keep it outside the room.`,
+    }
+  },
   safeTonight(): Message {
     return {
       hi: 'अच्छी ख़बर: अभी के हिसाब से आज रात यह कमरा सुरक्षित रहना चाहिए। फिर भी हीटर जलाकर कमरा पूरी तरह बंद मत कीजिए।',

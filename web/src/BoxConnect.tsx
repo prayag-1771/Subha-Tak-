@@ -1,20 +1,24 @@
 // "Your own box, plugged in": connect the real Subah Tak box by USB and watch it work in the page, with the
-// same index and forecast as the cloud, and switch its fan or write on its screen. See serial.ts.
+// same index, forecast and oxygen estimate as the cloud, and switch its fan or write on its screen. See serial.ts.
 import clsx from 'clsx'
 import { Fan, PlugZap, RotateCcw, Send, Unplug } from 'lucide-react'
 import { useState } from 'react'
 import { Gauge } from './Gauge.tsx'
 import { Panel, Spark, Tag } from './kit.tsx'
-import { verdictOf } from './live.ts'
+import type { Heater } from '../../core/src/index.ts'
+import { combine, heaterName, verdictOf } from './live.ts'
 import { SERIAL_OK, useBox } from './serial.ts'
 import { isHi, t } from './lang.ts'
 
 export function BoxConnect() {
-  const box = useBox()
+  const [heater, setHeater] = useState<Heater>('gas-heater')
+  const [sleepers, setSleepers] = useState(2)
+  const box = useBox(100, { heater, size: 1, sleepers })
   const [text, setText] = useState('')
-  const { status, last, f } = box
+  const { status, last, f, o2 } = box
   const on = status === 'warming' || status === 'learning' || status === 'live' || status === 'connecting'
-  const v = f && status === 'live' ? verdictOf(f.status, f.status === 'danger-soon' ? f.at : undefined) : undefined
+  const now = f && status === 'live' ? combine(f, o2) : undefined
+  const v = now && verdictOf(now.status, now.at, now.cause)
   const recent = box.rows.filter((r) => r.index !== undefined && r.t > Date.now() - 30 * 60_000).map((r) => r.index!)
   const tiles: [string, string][] = last
     ? [
@@ -24,6 +28,8 @@ export function BoxConnect() {
         ['DHT11', last.temp > -50 ? `${last.temp} °C · ${last.rh}%` : t('not reading', 'पढ़ नहीं रहा')],
         [t('Exhaust fan', 'एग्ज़ॉस्ट पंखा'), last.fan ? t('On', 'चालू') : t('Off', 'बंद')],
         [t("Box's own line", 'बॉक्स की अपनी रेखा'), last.localDanger ? t('Crossed: fan on', 'पार हुई: पंखा चालू') : t('Not crossed', 'पार नहीं हुई')],
+        [t("Box's oxygen line", 'बॉक्स की ऑक्सीजन रेखा'), last.oxyDanger ? t('Reached: fan on', 'छू गई: पंखा चालू') : last.oxyLine ? t(`Exhaust ${last.oxyLine} · not reached`, `धुआँ ${last.oxyLine} · नहीं छुई`) : t('Not set yet', 'अभी तय नहीं')],
+        ...(o2 ? ([[t('Oxygen · estimated', 'ऑक्सीजन · अनुमान'), `${o2.now.toFixed(1)}%${o2.source === 'assumed' ? t(' · learning the air', ' · हवा सीख रहा है') : ''}`]] as [string, string][]) : []),
       ]
     : []
 
@@ -54,7 +60,7 @@ export function BoxConnect() {
         <div className="grid gap-5 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <Gauge value={last?.index ?? 0} settle={f?.settle} className="mx-auto w-full max-w-[340px]" />
-            <p className={clsx('mt-2 text-center text-[1.125rem] font-bold', f?.status?.startsWith('danger') ? 'text-bad' : status === 'live' ? 'text-ink' : 'text-muted')}>
+            <p className={clsx('mt-2 text-center text-[1.125rem] font-bold', now?.status.startsWith('danger') ? 'text-bad' : status === 'live' ? 'text-ink' : 'text-muted')}>
               {status === 'connecting' && t('Opening the port…', 'पोर्ट खुल रहा है…')}
               {status === 'warming' && t('Warming up the gas sensors…', 'गैस सेंसर गरम हो रहे हैं…')}
               {status === 'learning' && t(`Learning clean air: ${box.learnt} of ${box.need}`, `साफ़ हवा सीख रहा है: ${box.need} में से ${box.learnt}`)}
@@ -82,6 +88,29 @@ export function BoxConnect() {
                 <span>{f?.fit ? t(`curve fit r² ${f.fit.r2.toFixed(2)} · ${box.rows.length} readings`, `कर्व r² ${f.fit.r2.toFixed(2)} · ${box.rows.length} रीडिंग`) : t(`${box.rows.length} readings`, `${box.rows.length} रीडिंग`)}</span>
               </p>
               <Spark values={recent.length > 1 ? recent : [0, 0]} line={100} className="mt-1 h-12 w-full" stroke="var(--ember)" />
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.875rem]">
+              <span className="text-faint">{t('For the oxygen estimate:', 'ऑक्सीजन के अनुमान के लिए:')}</span>
+              <label className="flex items-center gap-2">
+                {t('heater', 'हीटर')}
+                <select value={heater} onChange={(e) => setHeater(e.target.value as Heater)} className="h-9 rounded-[8px] border border-line-strong bg-surface-2 px-2 text-[0.875rem]">
+                  {(['gas-heater', 'angithi', 'off'] as const).map((h) => (
+                    <option key={h} value={h}>
+                      {heaterName(h)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-2">
+                {t('people asleep', 'सोने वाले')}
+                <select value={sleepers} onChange={(e) => setSleepers(Number(e.target.value))} className="h-9 rounded-[8px] border border-line-strong bg-surface-2 px-2 text-[0.875rem]">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" onClick={() => void box.send('F1')} className="btn btn-line h-10">

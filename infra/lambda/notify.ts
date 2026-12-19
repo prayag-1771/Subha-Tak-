@@ -21,6 +21,7 @@ interface Input {
   at?: number
   window?: [number, number]
   settle?: number
+  cause?: 'air' | 'oxygen'
 }
 
 async function addStep(room: Room, incidentId: string | undefined, step: string, detail: Record<string, unknown>) {
@@ -50,15 +51,17 @@ async function setFan(room: Room, on: boolean) {
   if (!room.hasFan) return false
   await publish(`subahtak/${room.roomId}/command`, { type: 'fan', on })
   if (room.kind === 'sim') {
-    await ddb.send(
-      new UpdateCommand({
-        TableName: env.rooms,
-        Key: { roomId: room.roomId },
-        UpdateExpression: 'SET sim.controls.fan = :on',
-        ConditionExpression: 'attribute_exists(sim)',
-        ExpressionAttributeValues: { ':on': on },
-      }),
-    ).catch(() => undefined)
+    await ddb
+      .send(
+        new UpdateCommand({
+          TableName: env.rooms,
+          Key: { roomId: room.roomId },
+          UpdateExpression: 'SET sim.controls.fan = :on',
+          ConditionExpression: 'attribute_exists(sim)',
+          ExpressionAttributeValues: { ':on': on },
+        }),
+      )
+      .catch(() => undefined)
   }
   return true
 }
@@ -85,7 +88,7 @@ export async function handler(input: Input): Promise<Record<string, unknown>> {
   switch (input.step) {
     case 'bedtime': {
       const at = input.at ?? Date.now()
-      const msg = messages.bedtimeWarning(at, room.heater)
+      const msg = input.cause === 'oxygen' ? messages.oxygenWarning(at, room.heater) : messages.bedtimeWarning(at, room.heater)
       const words = friendly(msg, [clockHi(at), 'खिड़की'])
       const { text, by } = await words
       await toRoom(room, 'bedtime', msg, { alarm: false, text, by })
@@ -93,7 +96,10 @@ export async function handler(input: Input): Promise<Record<string, unknown>> {
         family.map((c) =>
           tg('sendMessage', {
             chat_id: c.chatId,
-            text: `🌙 ${room.person}: आज रात कमरे की हवा लगभग ${clockHi(at)} तक ख़तरनाक हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।\n\nHeads-up: tonight ${room.person}'s room could turn dangerous by about that time. We have asked them to open the window.`,
+            text:
+              input.cause === 'oxygen'
+                ? `🌙 ${room.person}: आज रात बंद कमरे में ${clockHi(at)} से ही ऑक्सीजन ख़तरनाक हद तक कम हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।\n\nHeads-up: tonight the oxygen in ${room.person}'s shut room could run dangerously low as early as that time. We have asked them to open the window.`
+                : `🌙 ${room.person}: आज रात कमरे की हवा लगभग ${clockHi(at)} तक ख़तरनाक हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।\n\nHeads-up: tonight ${room.person}'s room could turn dangerous by about that time. We have asked them to open the window.`,
           }),
         ),
       )

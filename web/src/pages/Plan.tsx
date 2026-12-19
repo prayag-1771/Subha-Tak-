@@ -1,13 +1,14 @@
 // Plan tonight: anyone can describe their room and heater and watch the night play forward in it.
 // It runs the same room model the demo uses (core/room.ts), scores every minute with the same Smoke-Gas Index,
-// asks the same forecast engine what it would have said at bedtime, and tries the simple fixes to show which
-// one keeps the room safe. Everything runs in the browser, and the plan lives in the link so it can be shared.
+// follows the oxygen the heater and the sleepers use, asks the same forecast engines what they would have said at
+// bedtime, and tries the simple fixes to show which one keeps the room safe on both counts. Everything runs in the
+// browser, and the plan lives in the link so it can be shared.
 import clsx from 'clsx'
 import { Link2, Minus, Pause, Play, Plus, RotateCcw, Volume2 } from 'lucide-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
-import { clockEn, clockHi, messages } from '../../../core/src/index.ts'
+import { O2_CUTOFF, O2_LOW, clockEn, clockHi, messages } from '../../../core/src/index.ts'
 import { Gauge } from '../Gauge.tsx'
 import { Foot, PageHead, Panel, Stat, Tag } from '../kit.tsx'
 import { hm as minutes } from '../live.ts'
@@ -100,6 +101,47 @@ const NightPlot = memo(function NightPlot({ night, alt, onPick }: { night: Night
   )
 })
 
+/** The oxygen through the same night, as planned and with the chosen fix, on the same clock as the chart above. */
+function PlanOxygen({ night, alt, i }: { night: Night; alt?: Night; i: number }) {
+  const W = 1000
+  const H = 84
+  const lo = Math.min(17, Math.floor(Math.min(night.o2Min, alt?.o2Min ?? 21) * 2) / 2 - 0.5)
+  const n = night.points.length - 1
+  const x = (k: number) => PLOT_LEFT + (k / n) * (W - PLOT_LEFT - PLOT_RIGHT)
+  const y = (v: number) => 6 + ((20.9 - Math.max(lo, Math.min(20.9, v))) / (20.9 - lo)) * (H - 12)
+  const path = (pts: Night['points']) =>
+    pts
+      .filter((_, k) => k % 3 === 0)
+      .map((p, k) => `${x(k * 3).toFixed(1)},${y(p.o2).toFixed(1)}`)
+      .join(' ')
+  const now = night.points[i]
+  return (
+    <div className="mt-3">
+      <p className="mono mb-1 flex flex-wrap items-baseline justify-between gap-x-4 text-faint">
+        <span>{t('Oxygen, %', 'ऑक्सीजन, %')}</span>
+        <span className="tnum">
+          {t(`${hm(now.t)} · ${now.o2.toFixed(1)}%`, `${hm(now.t)} · ${now.o2.toFixed(1)}%`)}
+          {alt ? t(` · with the fix ${alt.points[i].o2.toFixed(1)}%`, ` · उपाय के साथ ${alt.points[i].o2.toFixed(1)}%`) : ''}
+        </span>
+      </p>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('Oxygen through the night', 'रात भर ऑक्सीजन')}>
+        <rect x={PLOT_LEFT} y={y(O2_CUTOFF)} width={W - PLOT_LEFT - PLOT_RIGHT} height={H - y(O2_CUTOFF)} fill="var(--danger)" opacity="0.08" />
+        {[O2_LOW, O2_CUTOFF].map((v) => (
+          <g key={v}>
+            <line x1={PLOT_LEFT} x2={W - PLOT_RIGHT} y1={y(v)} y2={y(v)} stroke={v === O2_CUTOFF ? 'var(--danger)' : 'var(--border-strong)'} strokeDasharray="6 5" />
+            <text x={W - PLOT_RIGHT - 4} y={y(v) - 5} textAnchor="end" fontSize="12" fill={v === O2_CUTOFF ? 'var(--bad)' : 'var(--faint)'} fontFamily="JetBrains Mono, monospace">
+              {v === O2_CUTOFF ? t(`${v}% · HEATER CUT-OFF`, `${v}% · हीटर कट-ऑफ़`) : t(`${v}% · LOW`, `${v}% · कम`)}
+            </text>
+          </g>
+        ))}
+        <polyline points={path(night.points)} fill="none" stroke="var(--ember)" strokeWidth="2.5" strokeLinejoin="round" />
+        {alt && <polyline points={path(alt.points)} fill="none" stroke="var(--ok)" strokeWidth="2" strokeDasharray="5 4" />}
+        <line x1={x(i)} x2={x(i)} y1={0} y2={H} stroke="var(--text)" strokeOpacity="0.6" />
+      </svg>
+    </div>
+  )
+}
+
 /** One clock for the dial and the chart: it plays the night, or the reader drags it. */
 function useClock(last: number) {
   const [cursor, setCursor] = useState(0)
@@ -190,8 +232,10 @@ export function PlanPage() {
   const [compare, setCompare] = useState(0)
   const alt = fixes[Math.min(compare, fixes.length - 1)]
   const told = night.told
-  const said = told.status === 'danger-soon' && told.at ? messages.bedtimeWarning(told.at, plan.heater) : told.status === 'danger-now' ? messages.alarm(plan.heater) : messages.safeTonight()
-  const best = fixes.find((x) => x.night.crossAt === undefined)
+  const first = night.first
+  const said = first ? (first.cause === 'oxygen' ? messages.oxygenWarning(first.at, plan.heater) : messages.bedtimeWarning(first.at, plan.heater)) : told.status === 'danger-now' ? messages.alarm(plan.heater) : messages.safeTonight()
+  const best = fixes.find((x) => x.night.dangerAt === undefined)
+  const oxy = night.cause === 'oxygen'
 
   const last = night.points.length - 1
   const { i, playing, pick, toggle } = useClock(last)
@@ -215,21 +259,31 @@ export function PlanPage() {
       <PageHead
         crumb={t('Plan tonight', 'आज रात की योजना')}
         title={
-          night.crossAt ? (
+          night.dangerAt ? (
             isHi() ? (
+              oxy ? (
+                <>
+                  आपके कमरे में <span className="text-bad">{clockEn(night.dangerAt)}</span> तक ऑक्सीजन ख़तरनाक हद तक कम हो जाएगी
+                </>
+              ) : (
+                <>
+                  आपके कमरे की हवा <span className="text-bad">{clockEn(night.dangerAt)}</span> तक ज़हरीली हो जाएगी
+                </>
+              )
+            ) : oxy ? (
               <>
-                आपके कमरे की हवा <span className="text-bad">{clockEn(night.crossAt)}</span> तक ज़हरीली हो जाएगी
+                Your room runs low on oxygen by <span className="text-bad">{clockEn(night.dangerAt)}</span>
               </>
             ) : (
               <>
-                Your room turns poisonous by <span className="text-bad">{clockEn(night.crossAt)}</span>
+                Your room turns poisonous by <span className="text-bad">{clockEn(night.dangerAt)}</span>
               </>
             )
           ) : (
             <span className="text-ok">{t('Your room stays safe till morning', 'आपका कमरा सुबह तक सुरक्षित रहेगा')}</span>
           )
         }
-        hi={night.crossAt ? `हवा लगभग ${clockHi(night.crossAt)} तक ज़हरीली हो जाएगी।` : 'आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।'}
+        hi={night.dangerAt ? (oxy ? `लगभग ${clockHi(night.dangerAt)} तक कमरे की ऑक्सीजन ख़तरनाक हद तक कम हो जाएगी।` : `हवा लगभग ${clockHi(night.dangerAt)} तक ज़हरीली हो जाएगी।`) : 'आज रात यह कमरा सुबह तक सुरक्षित रहना चाहिए।'}
         right={
           <button type="button" className="btn btn-line" onClick={share}>
             <Link2 size={16} /> {t('Share this plan', 'यह योजना भेजिए')}
@@ -291,7 +345,16 @@ export function PlanPage() {
                 ]}
               />
             </div>
-            <Choice label={t('Heater goes on at', 'हीटर कब जलेगा')} value={plan.on} onPick={(on) => set({ on })} options={[[20, '8 PM'], [21, '9 PM'], [22, '10 PM']]} />
+            <Choice
+              label={t('Heater goes on at', 'हीटर कब जलेगा')}
+              value={plan.on}
+              onPick={(on) => set({ on })}
+              options={[
+                [20, '8 PM'],
+                [21, '9 PM'],
+                [22, '10 PM'],
+              ]}
+            />
             <Choice
               label={t('and burns for', 'और कितनी देर')}
               value={plan.hours}
@@ -327,14 +390,25 @@ export function PlanPage() {
 
           <Panel
             label={t('The night, played forward', 'आगे चलती हुई रात')}
-            right={<Tag tone={night.crossAt ? 'danger' : 'good'}>{night.crossAt ? t(`Crosses ${clockEn(night.crossAt)}`, `${clockEn(night.crossAt)} पर रेखा पार`) : t('Stays under the line', 'रेखा से नीचे रहती है')}</Tag>} className="flex flex-col lg:col-span-8">
+            right={
+              <Tag tone={night.dangerAt ? 'danger' : 'good'}>
+                {night.dangerAt
+                  ? oxy
+                    ? t(`Oxygen ${O2_CUTOFF}% at ${clockEn(night.dangerAt)}`, `${clockEn(night.dangerAt)} पर ऑक्सीजन ${O2_CUTOFF}%`)
+                    : t(`Crosses ${clockEn(night.dangerAt)}`, `${clockEn(night.dangerAt)} पर रेखा पार`)
+                  : t('Stays safe', 'सुरक्षित रहता है')}
+              </Tag>
+            }
+            className="flex flex-col lg:col-span-8"
+          >
             <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <Gauge value={at.v} line={line} className="w-full max-w-[400px] justify-self-center" />
               <div className="grid gap-2.5">
                 <Stat value={hm(at.t)} label={t(`air ${Math.round(at.v)}, ${state}`, `हवा ${Math.round(at.v)}, ${state}`)} tone={at.v >= line ? 'bad' : undefined} big />
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-3 gap-2.5">
                   <Stat value={Math.round(night.peak)} label={t("the night's peak", 'रात में सबसे ज़्यादा')} tone={night.peak >= line ? 'bad' : 'ok'} />
                   <Stat value={night.minutesAbove ? minutes(night.minutesAbove) : t('Never', 'कभी नहीं')} label={t('above the line', 'रेखा के ऊपर')} tone={night.minutesAbove ? 'bad' : 'ok'} />
+                  <Stat value={`${night.o2Min.toFixed(1)}%`} label={t('lowest oxygen', 'सबसे कम ऑक्सीजन')} tone={night.o2Min <= O2_CUTOFF ? 'bad' : night.o2Min < O2_LOW ? undefined : 'ok'} />
                 </div>
               </div>
             </div>
@@ -344,8 +418,14 @@ export function PlanPage() {
               </div>
               <span className="pointer-events-none absolute top-2 bottom-[30px] w-px bg-ink/70" style={{ left: `calc(${PLOT_LEFT}px + (100% - ${PLOT_LEFT + PLOT_RIGHT}px) * ${frac})` }} aria-hidden />
             </div>
+            <PlanOxygen night={night} alt={alt?.night} i={i} />
             <div className="mt-3 flex items-center gap-3">
-              <button type="button" onClick={toggle} aria-label={playing ? t('Pause the night', 'रात रोकिए') : t('Play the night', 'रात चलाइए')} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110">
+              <button
+                type="button"
+                onClick={toggle}
+                aria-label={playing ? t('Pause the night', 'रात रोकिए') : t('Play the night', 'रात चलाइए')}
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-ember text-accent-ink transition hover:brightness-110"
+              >
                 {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" className="ml-0.5" />}
               </button>
               <div className="min-w-0 flex-1">
@@ -374,17 +454,21 @@ export function PlanPage() {
         <section className="grid gap-4 lg:grid-cols-12">
           <Panel label={t('One change at a time', 'एक बार में एक बदलाव')} className="lg:col-span-7">
             <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">
-              {night.crossAt ? (best ? t(`${best.label}. That is enough.`, `${best.label}। इतना काफ़ी है।`) : t('Only taking the heater out is enough.', 'सिर्फ़ हीटर बाहर रखना ही काफ़ी है।')) : t('Nothing more is needed tonight.', 'आज रात और कुछ करने की ज़रूरत नहीं।')}
+              {night.dangerAt
+                ? best
+                  ? t(`${best.label}. That is enough.`, `${best.label}। इतना काफ़ी है।`)
+                  : t('Only taking the heater out is enough.', 'सिर्फ़ हीटर बाहर रखना ही काफ़ी है।')
+                : t('Nothing more is needed tonight.', 'आज रात और कुछ करने की ज़रूरत नहीं।')}
             </p>
             <p className="mt-2 max-w-[62ch] text-[0.9375rem] leading-relaxed text-muted">
-              {night.crossAt
+              {night.dangerAt
                 ? t(
-                    `As planned, the air peaks at ${Math.round(night.peak)} and stays above the danger line for ${minutes(night.minutesAbove)} while people sleep. Here is the same night with one thing changed.`,
-                    `योजना के मुताबिक़, हवा ${Math.round(night.peak)} तक जाती है और लोगों के सोते समय ${minutes(night.minutesAbove)} तक ख़तरे की रेखा के ऊपर रहती है। यह वही रात है, बस एक चीज़ बदली हुई।`,
+                    `As planned, the air peaks at ${Math.round(night.peak)}${night.minutesAbove ? ` and stays above the danger line for ${minutes(night.minutesAbove)}` : ''}, and the oxygen falls to ${night.o2Min.toFixed(1)}%${night.o2At ? `, under the ${O2_CUTOFF}% cut-off from ${clockEn(night.o2At)}` : ''}, while people sleep. Here is the same night with one thing changed.`,
+                    `योजना के मुताबिक़, हवा ${Math.round(night.peak)} तक जाती है${night.minutesAbove ? ` और ${minutes(night.minutesAbove)} तक ख़तरे की रेखा के ऊपर रहती है` : ''}, और ऑक्सीजन ${night.o2Min.toFixed(1)}% तक गिरती है${night.o2At ? `, ${clockEn(night.o2At)} से ${O2_CUTOFF}% के कट-ऑफ़ के नीचे` : ''}, जब लोग सो रहे होते हैं। यह वही रात है, बस एक चीज़ बदली हुई।`,
                   )
                 : t(
-                    `The air peaks at ${Math.round(night.peak)}, under the danger line of ${line}. Here is what one more change would do.`,
-                    `हवा ज़्यादा से ज़्यादा ${Math.round(night.peak)} तक जाती है, ${line} की ख़तरे की रेखा से नीचे। एक और बदलाव से क्या होगा, यह देखिए।`,
+                    `The air peaks at ${Math.round(night.peak)}, under the danger line of ${line}, and the oxygen stays at ${night.o2Min.toFixed(1)}% or more. Here is what one more change would do.`,
+                    `हवा ज़्यादा से ज़्यादा ${Math.round(night.peak)} तक जाती है, ${line} की ख़तरे की रेखा से नीचे, और ऑक्सीजन ${night.o2Min.toFixed(1)}% या उससे ऊपर रहती है। एक और बदलाव से क्या होगा, यह देखिए।`,
                   )}
             </p>
             <ul className="mt-4">
@@ -393,12 +477,19 @@ export function PlanPage() {
                   <button type="button" onClick={() => setCompare(k)} aria-pressed={k === compare} className="group block w-full py-3 text-left">
                     <span className="flex items-baseline justify-between gap-4">
                       <span className={clsx('font-semibold transition-colors', k === compare ? 'text-ink' : 'text-muted group-hover:text-ink')}>{x.label}</span>
-                      <span className="tnum shrink-0 text-[0.9375rem]" style={{ color: tone(x.night.crossAt ? line : Math.min(x.night.peak, line - 1), line) }}>
-                        {x.night.crossAt ? t(`still crosses at ${clockEn(x.night.crossAt)}`, `फिर भी ${clockEn(x.night.crossAt)} पर पार`) : t(`safe, peaks at ${Math.round(x.night.peak)}`, `सुरक्षित, ${Math.round(x.night.peak)} तक`)}
+                      <span className="tnum shrink-0 text-[0.9375rem]" style={{ color: tone(x.night.dangerAt ? line : Math.min(x.night.peak, line - 1), line) }}>
+                        {x.night.dangerAt
+                          ? x.night.cause === 'oxygen'
+                            ? t(`oxygen still ${O2_CUTOFF}% at ${clockEn(x.night.dangerAt)}`, `फिर भी ${clockEn(x.night.dangerAt)} पर ऑक्सीजन ${O2_CUTOFF}%`)
+                            : t(`still crosses at ${clockEn(x.night.dangerAt)}`, `फिर भी ${clockEn(x.night.dangerAt)} पर पार`)
+                          : t(`safe, peaks at ${Math.round(x.night.peak)} · oxygen ${x.night.o2Min.toFixed(1)}%`, `सुरक्षित, ${Math.round(x.night.peak)} तक · ऑक्सीजन ${x.night.o2Min.toFixed(1)}%`)}
                       </span>
                     </span>
                     <span className="relative mt-2 block h-1.5 rounded-full bg-surface-2">
-                      <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(x.night.peak, 180) / 1.8}%`, background: tone(x.night.crossAt ? line : Math.min(x.night.peak, line - 1), line), opacity: k === compare ? 1 : 0.55 }} />
+                      <span
+                        className="block h-full rounded-full transition-[width] duration-500"
+                        style={{ width: `${Math.min(x.night.peak, 180) / 1.8}%`, background: tone(x.night.dangerAt ? line : Math.min(x.night.peak, line - 1), line), opacity: k === compare ? 1 : 0.55 }}
+                      />
                       <span className="absolute -top-1 h-3.5 w-px bg-danger" style={{ left: `${line / 1.8}%` }} aria-hidden />
                     </span>
                   </button>
@@ -421,12 +512,22 @@ export function PlanPage() {
           </Panel>
           <Panel label={t('What the box would say at bedtime', 'सोने से पहले बॉक्स क्या कहेगा')} right={<Tag>{t('Polly · Hindi', 'Polly · हिन्दी')}</Tag>} className="flex flex-col lg:col-span-5">
             <p className="text-[0.9375rem] text-muted">
-              {told.status === 'danger-soon' && told.window && clockEn(told.window[0]) !== clockEn(told.window[1])
-                ? t(
-                    `At ${clockEn(night.bedtime)}, a box that has learned this room would say, for a crossing between ${clockEn(told.window[0])} and ${clockEn(told.window[1])}:`,
-                    `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स ${clockEn(told.window[0])} से ${clockEn(told.window[1])} के बीच रेखा पार होने के लिए यह कहेगा:`,
-                  )
-                : t(`At ${clockEn(night.bedtime)}, a box that has learned this room would say:`, `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स यह कहेगा:`)}
+              {first?.cause === 'oxygen'
+                ? first.window[1] === undefined
+                  ? t(
+                      `At ${clockEn(night.bedtime)}, a box that has learned this room would say, for oxygen at ${O2_CUTOFF}% any time after ${clockEn(first.window[0])}, depending on how high the heater is turned:`,
+                      `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स, हीटर की आँच के हिसाब से ${clockEn(first.window[0])} के बाद कभी भी ऑक्सीजन ${O2_CUTOFF}% होने के लिए यह कहेगा:`,
+                    )
+                  : t(
+                      `At ${clockEn(night.bedtime)}, a box that has learned this room would say, for oxygen at ${O2_CUTOFF}% between ${clockEn(first.window[0])} and ${clockEn(first.window[1])}, depending on how high the heater is turned:`,
+                      `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स, हीटर की आँच के हिसाब से ${clockEn(first.window[0])} से ${clockEn(first.window[1])} के बीच ऑक्सीजन ${O2_CUTOFF}% होने के लिए यह कहेगा:`,
+                    )
+                : first && first.window[1] !== undefined && clockEn(first.window[0]) !== clockEn(first.window[1])
+                  ? t(
+                      `At ${clockEn(night.bedtime)}, a box that has learned this room would say, for a crossing between ${clockEn(first.window[0])} and ${clockEn(first.window[1])}:`,
+                      `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स ${clockEn(first.window[0])} से ${clockEn(first.window[1])} के बीच रेखा पार होने के लिए यह कहेगा:`,
+                    )
+                  : t(`At ${clockEn(night.bedtime)}, a box that has learned this room would say:`, `${clockEn(night.bedtime)} पर, इस कमरे को समझ चुका बॉक्स यह कहेगा:`)}
             </p>
             <p className="hindi mt-3 text-[1.1875rem] leading-relaxed">{said.hi}</p>
             {!isHi() && <p className="mt-1 text-[0.9375rem] leading-relaxed text-muted">{said.en}</p>}
@@ -447,8 +548,8 @@ export function PlanPage() {
             </div>
             <p className="mt-auto pt-5 text-[0.8125rem] leading-relaxed text-faint">
               {t(
-                "An estimate from a simple well-mixed room model with rough heater strengths and air-change rates for a small Indian bedroom. Real rooms leak differently, which is why the box learns each room's own rate from its first nights. This page is for planning; it is not an alarm.",
-                'यह एक सीधे-सादे कमरे के मॉडल से लगाया गया अनुमान है, जिसमें छोटे भारतीय कमरे के लिए हीटर की ताक़त और हवा बदलने की दर मोटे तौर पर ली गई है। असली कमरों से हवा अलग तरह से निकलती है, इसीलिए बॉक्स पहली कुछ रातों में हर कमरे की अपनी दर सीखता है। यह पन्ना योजना के लिए है; यह अलार्म नहीं है।',
+                `An estimate from a simple well-mixed room model with rough heater strengths and air-change rates for a small Indian bedroom. The oxygen follows the heater's burn (about 0.2 m³ for every kWh) and the sleepers' breath against the air coming in; ${O2_CUTOFF}% is where gas codes make an unvented heater's oxygen cut-off stop the flame, and air under ${O2_LOW}% counts as oxygen-deficient. Real rooms leak differently, which is why the box learns each room's own rate from its first nights. This page is for planning; it is not an alarm.`,
+                `यह एक सीधे-सादे कमरे के मॉडल से लगाया गया अनुमान है, जिसमें छोटे भारतीय कमरे के लिए हीटर की ताक़त और हवा बदलने की दर मोटे तौर पर ली गई है। ऑक्सीजन हीटर की खपत (हर kWh पर लगभग 0.2 m³) और सोने वालों की साँस से घटती है, और अंदर आती हवा से लौटती है; ${O2_CUTOFF}% वह स्तर है जहाँ गैस के नियम बिना चिमनी वाले हीटर का ऑक्सीजन कट-ऑफ़ लौ बुझाने को कहते हैं, और ${O2_LOW}% से कम ऑक्सीजन वाली हवा कमी वाली मानी जाती है। असली कमरों से हवा अलग तरह से निकलती है, इसीलिए बॉक्स पहली कुछ रातों में हर कमरे की अपनी दर सीखता है। यह पन्ना योजना के लिए है; यह अलार्म नहीं है।`,
               )}
             </p>
           </Panel>
@@ -458,4 +559,3 @@ export function PlanPage() {
     </div>
   )
 }
-

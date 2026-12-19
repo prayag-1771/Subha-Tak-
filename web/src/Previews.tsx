@@ -24,7 +24,9 @@ export function TelegramPreview({ chats, person, className, note }: { chats: Cha
         </span>
       </div>
       <div className="grid max-h-[340px] gap-2.5 overflow-y-auto p-3.5" style={{ backgroundImage: 'radial-gradient(circle at 20% 10%, rgba(42,171,238,0.06), transparent 50%)' }}>
-        {chats.length === 0 && <p className="py-8 text-center text-[0.875rem] text-[#7f91a4]">{note ?? t('No messages tonight. The bot only writes when something needs doing.', 'आज रात कोई संदेश नहीं। बॉट तभी लिखता है जब कुछ करना ज़रूरी हो।')}</p>}
+        {chats.length === 0 && (
+          <p className="py-8 text-center text-[0.875rem] text-[#7f91a4]">{note ?? t('No messages tonight. The bot only writes when something needs doing.', 'आज रात कोई संदेश नहीं। बॉट तभी लिखता है जब कुछ करना ज़रूरी हो।')}</p>
+        )}
         {chats.map((c, k) => (
           <div key={k} className="max-w-[94%]">
             <div className="rounded-[14px] rounded-tl-[4px] bg-[#182533] px-3.5 py-2.5">
@@ -57,13 +59,7 @@ export function TelegramPreview({ chats, person, className, note }: { chats: Cha
   )
 }
 
-export type PhoneState =
-  | { kind: 'learning' }
-  | { kind: 'safe' }
-  | { kind: 'soon'; at: number }
-  | { kind: 'alarm' }
-  | { kind: 'clear' }
-  | { kind: 'offline' }
+export type PhoneState = { kind: 'learning' } | { kind: 'safe' } | { kind: 'soon'; at: number; oxygen?: boolean } | { kind: 'alarm' } | { kind: 'clear' } | { kind: 'offline' }
 
 /** The phone by the bed, small: what it shows and says right now. */
 export function PhonePreview({ state, index, time, className }: { state: PhoneState; index: number; time: string; className?: string }) {
@@ -83,7 +79,7 @@ export function PhonePreview({ state, index, time, className }: { state: PhoneSt
           )}
           {state.kind === 'soon' && (
             <>
-              <p className="mono text-[10px] text-ember">ज़हरीली हो सकती है</p>
+              <p className="mono text-[10px] text-ember">{state.oxygen ? 'ऑक्सीजन कम हो सकती है' : 'ज़हरीली हो सकती है'}</p>
               <p className="tnum mt-1 text-[2.5rem] leading-none font-extrabold">{clockEn(state.at).replace(/ (AM|PM)$/, '')}</p>
               <p className="hindi mt-2 text-[0.8125rem] leading-snug text-muted">लगभग {clockHi(state.at)} तक। खिड़की थोड़ी खोल दीजिए।</p>
             </>

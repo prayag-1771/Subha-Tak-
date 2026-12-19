@@ -3,7 +3,29 @@
 // Lambda decide when to warn, when to call the room safe and when to start the alert chain. The chain then steps
 // through the room, the family, the neighbour and everyone with the waits the Step Functions workflow uses.
 // Nothing here is drawn by hand: change the setup and the night, its times and its words change with it.
-import { DEFAULT_BASELINE, RoomSim, airChanges, clockEn, clockHi, forecast, messages, safeAfterWarning, smokeGasIndex, type Forecast, type Heater, type RoomControls } from '../../core/src/index.ts'
+import {
+  DEFAULT_BASELINE,
+  O2_CUTOFF,
+  O2_LOW,
+  RoomSim,
+  airChanges,
+  boxOxygenLine,
+  clockEn,
+  clockHi,
+  exhaustOf,
+  firstDanger,
+  forecast,
+  messages,
+  oxygenAlarm,
+  oxygenClear,
+  safeAfterWarning,
+  smokeGasIndex,
+  trackOxygen,
+  type Forecast,
+  type Heater,
+  type Oxygen,
+  type RoomControls,
+} from '../../core/src/index.ts'
 import { t as tr } from './lang.ts'
 
 export const MIN = 60_000
@@ -28,6 +50,8 @@ export interface Setup {
   hasFan: boolean
   /** The box learned this room's breathing rate on earlier nights. */
   learned: boolean
+  /** The heater's real output, kW, which the forecast is not told (it reckons from low to high). */
+  kw?: number
   /** Without Subah Tak: no warning, no alarm, nobody told. */
   unwatched?: boolean
   /** Minutes after the bedtime warning someone in the room changes something. */
@@ -66,6 +90,10 @@ export interface Frame {
   rh: number
   /** What the cloud's forecast says; missing while the box is offline. */
   f?: Forecast
+  /** The cloud's oxygen estimate; missing while the box is offline. */
+  o?: Oxygen
+  /** The simulated room's true oxygen, %: no sensor measures it, the replay shows it to check the estimate. */
+  o2: number
   /** The room as it is, with the fan on if anyone switched it on. */
   c: RoomControls
   online: boolean
@@ -104,7 +132,13 @@ export interface NightRun {
   minutesAbove: number
   warnedAt?: number
   warnedFor?: number
-  window?: [number, number]
+  window?: [number, number | undefined]
+  /** What the warning and the alarm were about: the air reaching its line, or the oxygen reaching the cut-off. */
+  warnedCause?: 'air' | 'oxygen'
+  alarmCause?: 'air' | 'oxygen'
+  /** When the true oxygen fell to the cut-off, and the lowest it went. */
+  o2At?: number
+  o2Min: number
   safeAt?: number
   alarmAt?: number
   answeredBy?: string
@@ -112,7 +146,7 @@ export interface NightRun {
   clearAt?: number
   fanMinutes: number
   /** What the box did on its own: how often it crossed its line, how long it ran the fan. */
-  local: { times: number; fanMinutes: number }
+  local: { times: number; fanMinutes: number; /** of those, the oxygen line the cloud handed the box */ oxygen: number }
   actions: { t: number; text: string }[]
 }
 
@@ -125,6 +159,7 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
   const off = s.hours === null ? Infinity : start + s.hours * HOUR
   const bedtime = start + 50 * MIN
   const sim = new RoomSim(start, DEFAULT_BASELINE, 11)
+  sim.kw = s.kw
   let c: RoomControls = { heater: s.heater, window: s.window, door: s.door, fan: s.fan, sleepers: s.sleepers, size: s.size }
   const known = s.learned ? airChanges(c) : undefined
 
@@ -137,12 +172,17 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
   const chain: Record<ChainKey, StepState> = { room: 'waiting', family: 'waiting', neighbour: 'waiting', everyone: 'waiting', clear: 'waiting' }
 
   let f: Forecast | undefined
+  let o: Oxygen | undefined
+  let o2At: number | undefined
+  let o2Min = 20.9
+  let warnedCause: NightRun['warnedCause']
+  let alarmCause: NightRun['alarmCause']
   let soon = 0
   let calm = 0
   let first = false
   let warnedAt: number | undefined
   let warnedFor: number | undefined
-  let window: [number, number] | undefined
+  let window: [number, number | undefined] | undefined
   let safeAt: number | undefined
   let alarmAt: number | undefined
   let answeredBy: string | undefined
@@ -154,6 +194,11 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
   let localClear: number | undefined
   let localTimes = 0
   let localFanMinutes = 0
+  // the oxygen line the cloud hands the box (in exhaust units), and the box's own state on it
+  let boxLine: { on: number; off: number } | undefined
+  let oxyLocal = false
+  let oxyClear: number | undefined
+  let oxyTimes = 0
   let incident = false
   let stage: { key: ChainKey | 'watch'; since: number } | undefined
   let said: Said | undefined
@@ -201,13 +246,25 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
 
     const online = !s.offline || m < s.offline[0] || m >= s.offline[1]
     if (!online && wasOnline)
-      beat('offline', tr('Wi-Fi drops', 'वाई-फ़ाई चला गया'), tr('Nothing reaches the cloud now. The box keeps reading and keeps its own danger line.', 'अब क्लाउड तक कुछ नहीं पहुँचता। बॉक्स पढ़ता रहता है और अपनी ख़तरे की रेखा पर नज़र रखता है।'), tr('Room box, alone', 'कमरे का बॉक्स, अकेला'), 'warn', 2800)
+      beat(
+        'offline',
+        tr('Wi-Fi drops', 'वाई-फ़ाई चला गया'),
+        tr('Nothing reaches the cloud now. The box keeps reading and keeps its own danger line.', 'अब क्लाउड तक कुछ नहीं पहुँचता। बॉक्स पढ़ता रहता है और अपनी ख़तरे की रेखा पर नज़र रखता है।'),
+        tr('Room box, alone', 'कमरे का बॉक्स, अकेला'),
+        'warn',
+        2800,
+      )
 
-    const fanOn = c.fan || chainFan || (local && s.hasFan)
+    const boxFan = (local || oxyLocal) && s.hasFan
+    const fanOn = c.fan || chainFan || boxFan
     if (fanOn) fanMinutes++
-    if (local && s.hasFan && !c.fan && !chainFan) localFanMinutes++
+    if (boxFan && !c.fan && !chainFan) localFanMinutes++
     const r = sim.step(MIN, { ...c, fan: fanOn })
-    const v = Math.max(0, Math.round(smokeGasIndex(r, DEFAULT_BASELINE).value * 10) / 10)
+    const ix = smokeGasIndex(r, DEFAULT_BASELINE)
+    const v = Math.max(0, Math.round(ix.value * 10) / 10)
+    const o2 = sim.state.o2
+    o2Min = Math.min(o2Min, o2)
+    if (o2 <= O2_CUTOFF) o2At ??= t
     peak = Math.max(peak, v)
     samples.push({ t, v })
     if (online) cloud.push({ t, v })
@@ -238,6 +295,29 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
         localClear ??= t
         if (t - localClear > 2 * MIN) local = false
       } else localClear = undefined
+      // and its oxygen line, from the cloud's estimate while it was online: the same rule in the firmware
+      const exhaust = exhaustOf(ix)
+      if (boxLine && exhaust >= boxLine.on && !oxyLocal) {
+        oxyLocal = true
+        oxyClear = undefined
+        oxyTimes++
+        localTimes++
+        if (!online && oxyTimes === 1)
+          beat(
+            'local',
+            s.hasFan ? tr('The box switches the fan on for the oxygen', 'बॉक्स ऑक्सीजन के लिए ख़ुद पंखा चला देता है') : tr('The box shows O2 KAM on its screen', 'बॉक्स स्क्रीन पर O2 KAM दिखाता है'),
+            tr(
+              `The heater's exhaust has reached ${boxLine.on}, the level at which the cloud's estimate said the oxygen could be down to ${O2_CUTOFF}% on the high setting. The cloud handed the box that line while it was still online; no oxygen sensor is needed.`,
+              `हीटर का धुआँ ${boxLine.on} तक पहुँच गया है, वह स्तर जिस पर क्लाउड के अनुमान के मुताबिक़ तेज़ आँच पर ऑक्सीजन ${O2_CUTOFF}% तक गिर सकती है। इंटरनेट रहते क्लाउड ने बॉक्स को यह रेखा दे दी थी; ऑक्सीजन सेंसर की ज़रूरत नहीं।`,
+            ),
+            tr('Room box, alone', 'कमरे का बॉक्स, अकेला'),
+            'bad',
+            3400,
+          )
+      } else if (oxyLocal && (!boxLine || exhaust < boxLine.off)) {
+        oxyClear ??= t
+        if (t - oxyClear > 2 * MIN) oxyLocal = false
+      } else oxyClear = undefined
     }
 
     if (online && !wasOnline)
@@ -257,16 +337,39 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
     wasOnline = online
 
     if (online && !s.unwatched && (m % every === 0 || incident || epWarned !== undefined)) {
-      f = forecast(cloud.filter((p) => p.t > t - 40 * MIN), { knownAirChanges: known })
-      soon = f.status === 'danger-soon' ? soon + 1 : 0
-      calm = f.status === 'safe' || f.status === 'clear' ? calm + 1 : 0
-      if (!first && (f.status === 'danger-soon' || f.status === 'safe') && (f.fit?.r2 ?? 0) >= 0.9) {
+      f = forecast(
+        cloud.filter((p) => p.t > t - 40 * MIN),
+        { knownAirChanges: known },
+      )
+      o = trackOxygen(o, { t, setup: { heater: s.heater, size: s.size, sleepers: s.sleepers }, exhaust: exhaustOf(ix), known, fast: f })
+      boxLine = boxOxygenLine(o, { heater: s.heater, size: s.size, sleepers: s.sleepers }) ?? boxLine
+      const oxySoon = o.at !== undefined && o.now > O2_CUTOFF
+      soon = f.status === 'danger-soon' || oxySoon ? soon + 1 : 0
+      calm = (f.status === 'safe' || f.status === 'clear') && !o.at && o.settle >= O2_LOW ? calm + 1 : 0
+      const danger = firstDanger(f.status === 'danger-soon' && (f.fit?.r2 ?? 0) >= 0.9 ? f : { status: 'safe' }, oxySoon ? o : undefined)
+      const safeFirst = f.status === 'safe' && (f.fit?.r2 ?? 0) >= 0.9 && o.source !== 'assumed' && !o.at
+      if (!first && (danger || safeFirst)) {
         first = true
-        if (f.status === 'safe')
+        if (danger?.cause === 'oxygen')
+          beat(
+            'forecast',
+            tr(`First forecast: oxygen could be at ${O2_CUTOFF}% from ${clockEn(danger.at)}`, `पहला पूर्वानुमान: ${clockEn(danger.at)} से ही ऑक्सीजन ${O2_CUTOFF}% हो सकती है`),
+            tr(
+              `The room swaps its air about ${o.ach.toFixed(2)} times an hour. At that rate the ${s.heater === 'angithi' ? 'angithi' : 'heater'} and ${s.sleepers} sleepers use oxygen faster than the leaks bring it back: it settles near ${o.settle.toFixed(1)}%, and passes ${O2_CUTOFF}% before the air reaches its own line${f.at ? ` (about ${clockEn(f.at)})` : ''}. It waits for four forecasts in a row to agree before it speaks.`,
+              `कमरा घंटे में लगभग ${o.ach.toFixed(2)} बार अपनी हवा बदलता है। इस रफ़्तार पर ${s.heater === 'angithi' ? 'अंगीठी' : 'हीटर'} और ${s.sleepers} सोने वाले, दरारों से आने वाली हवा से तेज़ ऑक्सीजन ख़र्च करते हैं: यह लगभग ${o.settle.toFixed(1)}% पर थमेगी, और हवा की अपनी रेखा${f.at ? ` (लगभग ${clockEn(f.at)})` : ''} से पहले ${O2_CUTOFF}% पार कर जाएगी। बोलने से पहले यह लगातार चार पूर्वानुमानों के एक जैसे आने का इंतज़ार करता है।`,
+            ),
+            'Lambda · forecast',
+            'warn',
+            3400,
+          )
+        else if (!danger)
           beat(
             'forecast',
             tr('First forecast: safe till morning', 'पहला पूर्वानुमान: सुबह तक सुरक्षित'),
-            tr(`The curve settles at about ${Math.round(f.settle ?? 0)}, under the line of 100. Nothing needs saying, so nobody is disturbed.`, `वक्र लगभग ${Math.round(f.settle ?? 0)} पर थमता है, 100 की रेखा से नीचे। कुछ कहने की ज़रूरत नहीं, इसलिए किसी को परेशान नहीं किया जाता।`),
+            tr(
+              `The curve settles at about ${Math.round(f.settle ?? 0)}, under the line of 100. Nothing needs saying, so nobody is disturbed.`,
+              `वक्र लगभग ${Math.round(f.settle ?? 0)} पर थमता है, 100 की रेखा से नीचे। कुछ कहने की ज़रूरत नहीं, इसलिए किसी को परेशान नहीं किया जाता।`,
+            ),
             'Lambda · forecast',
             'ok',
             3400,
@@ -274,7 +377,7 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
         else
           beat(
             'forecast',
-            tr(`First forecast: crosses about ${clockEn(f.at!)}`, `पहला पूर्वानुमान: लगभग ${clockEn(f.at!)} पर रेखा पार`),
+            tr(`First forecast: crosses about ${clockEn(danger.at)}`, `पहला पूर्वानुमान: लगभग ${clockEn(danger.at)} पर रेखा पार`),
             tr(
               `${Math.round((t - start) / MIN)} minutes of readings fitted to C(t) = A + B·e^(−kt). It waits for four forecasts in a row to agree before it speaks.`,
               `${Math.round((t - start) / MIN)} मिनट की रीडिंग C(t) = A + B·e^(−kt) पर बैठाई गईं। बोलने से पहले यह लगातार चार पूर्वानुमानों के एक जैसे आने का इंतज़ार करता है।`,
@@ -284,58 +387,106 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
             2600,
           )
       }
-      const steady = soon >= 4 && (f.fit?.r2 ?? 0) >= 0.9
-      if (steady && (!epWarned || epSafe) && !incident) {
+      const steady = soon >= 4 && danger !== undefined
+      if (steady && danger && (!epWarned || epSafe) && !incident) {
         epWarned = t
         epSafe = undefined
         if (!warnedAt) {
           warnedAt = t
-          warnedFor = f.at
-          window = f.window
+          warnedFor = danger.at
+          window = danger.window
+          warnedCause = danger.cause
         }
-        said = { kind: 'bedtime', ...messages.bedtimeWarning(f.at!, s.heater), at: t }
+        const oxy = danger.cause === 'oxygen'
+        const by = clockEn(danger.at)
+        said = { kind: 'bedtime', ...(oxy ? messages.oxygenWarning(danger.at, s.heater) : messages.bedtimeWarning(danger.at, s.heater)), at: t }
         beat(
           'warning',
-          t < bedtime ? tr(`Bedtime warning: poisonous by ${clockEn(f.at!)}`, `सोने से पहले चेतावनी: ${clockEn(f.at!)} तक ज़हरीली`) : tr(`Warning: poisonous by ${clockEn(f.at!)}`, `चेतावनी: ${clockEn(f.at!)} तक ज़हरीली`),
-          tr('Said in Hindi on the room phone, before anyone sleeps, with what to change.', 'किसी के सोने से पहले कमरे के फ़ोन पर हिन्दी में कहा गया, साथ में क्या बदलना है।'),
+          oxy
+            ? t < bedtime
+              ? tr(`Bedtime warning: oxygen low from ${by}`, `सोने से पहले चेतावनी: ${by} से ऑक्सीजन कम`)
+              : tr(`Warning: oxygen low from ${by}`, `चेतावनी: ${by} से ऑक्सीजन कम`)
+            : t < bedtime
+              ? tr(`Bedtime warning: poisonous by ${by}`, `सोने से पहले चेतावनी: ${by} तक ज़हरीली`)
+              : tr(`Warning: poisonous by ${by}`, `चेतावनी: ${by} तक ज़हरीली`),
+          oxy
+            ? tr(
+                `The oxygen comes first tonight: at about ${o.ach.toFixed(2)} air changes an hour the room falls to ${O2_CUTOFF}% before the air reaches its line. Said in Hindi on the room phone, with what to change.`,
+                `आज रात पहले ऑक्सीजन का ख़तरा है: लगभग ${o.ach.toFixed(2)} हवा-बदलाव प्रति घंटे पर कमरा हवा की रेखा से पहले ${O2_CUTOFF}% तक गिर जाता है। कमरे के फ़ोन पर हिन्दी में कहा गया, साथ में क्या बदलना है।`,
+              )
+            : tr('Said in Hindi on the room phone, before anyone sleeps, with what to change.', 'किसी के सोने से पहले कमरे के फ़ोन पर हिन्दी में कहा गया, साथ में क्या बदलना है।'),
           'EventBridge → Step Functions → Polly',
           'warn',
           4800,
           said,
         )
-        telegram = {
-          kind: 'heads-up',
-          hi: `🌙 ${s.person}: आज रात कमरे की हवा लगभग ${clockHi(f.at!)} तक ख़तरनाक हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।`,
-          en: `Heads-up: tonight ${s.person}'s room could turn dangerous by about ${clockEn(f.at!)}. We have asked them to open the window.`,
-          at: t,
-        }
-        beat('heads-up', tr(`${s.family ?? 'The family'} gets a heads-up`, `${s.family ?? 'परिवार'} को पहले से सूचना`), tr('A quiet Telegram message, so someone can call before bed.', 'टेलीग्राम पर एक शांत संदेश, ताकि सोने से पहले कोई फ़ोन कर सके।'), 'Telegram', 'muted', 2200)
+        telegram = oxy
+          ? {
+              kind: 'heads-up',
+              hi: `🌙 ${s.person}: आज रात बंद कमरे में लगभग ${clockHi(danger.at)} तक ऑक्सीजन ख़तरनाक हद तक कम हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।`,
+              en: `Heads-up: tonight the oxygen in ${s.person}'s shut room could run dangerously low by about ${by}. We have asked them to open the window.`,
+              at: t,
+            }
+          : {
+              kind: 'heads-up',
+              hi: `🌙 ${s.person}: आज रात कमरे की हवा लगभग ${clockHi(danger.at)} तक ख़तरनाक हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।`,
+              en: `Heads-up: tonight ${s.person}'s room could turn dangerous by about ${by}. We have asked them to open the window.`,
+              at: t,
+            }
+        beat(
+          'heads-up',
+          tr(`${s.family ?? 'The family'} gets a heads-up`, `${s.family ?? 'परिवार'} को पहले से सूचना`),
+          tr('A quiet Telegram message, so someone can call before bed.', 'टेलीग्राम पर एक शांत संदेश, ताकि सोने से पहले कोई फ़ोन कर सके।'),
+          'Telegram',
+          'muted',
+          2200,
+        )
         if (s.heedAfter !== undefined && s.heed) pending.push({ at: t + s.heedAfter * MIN, change: s.heed, text: s.heedText ?? tr('Something changed in the room', 'कमरे में कुछ बदला') })
       }
-      if (epWarned && !epSafe && !incident && calm >= 6 && safeAfterWarning(f, cloud.filter((p) => p.t > t - 40 * MIN))) {
+      if (
+        epWarned &&
+        !epSafe &&
+        !incident &&
+        calm >= 6 &&
+        safeAfterWarning(
+          f,
+          cloud.filter((p) => p.t > t - 40 * MIN),
+        )
+      ) {
         epSafe = t
         safeAt ??= t
         said = { kind: 'safe', ...messages.safeTonight(), at: t }
         beat(
           'safe',
           tr('Now safe till morning', 'अब सुबह तक सुरक्षित'),
-          tr(`Six calm forecasts in a row and the air settles at about ${Math.round(f.settle ?? 0)}. The room phone says so, and goodnight.`, `लगातार छह शांत पूर्वानुमान, और हवा लगभग ${Math.round(f.settle ?? 0)} पर थमती है। कमरे का फ़ोन यही कहता है, और शुभ रात्रि।`),
+          tr(
+            `Six calm forecasts in a row: the air settles at about ${Math.round(f.settle ?? 0)} and the oxygen at about ${o.settle.toFixed(1)}%. The room phone says so, and goodnight.`,
+            `लगातार छह शांत पूर्वानुमान: हवा लगभग ${Math.round(f.settle ?? 0)} पर और ऑक्सीजन लगभग ${o.settle.toFixed(1)}% पर थमती है। कमरे का फ़ोन यही कहता है, और शुभ रात्रि।`,
+          ),
           'Step Functions → Polly',
           'good',
           3800,
           said,
         )
       }
-      if (f.status === 'danger-now' && !incident) {
+      const oxyNow = oxygenAlarm(o)
+      if ((f.status === 'danger-now' || oxyNow) && !incident) {
         incident = true
         alarmAt = t
+        alarmCause ??= f.status === 'danger-now' ? 'air' : 'oxygen'
+        const oxy = f.status !== 'danger-now'
         chain.room = 'running'
         stage = { key: 'room', since: t }
         said = { kind: 'alarm', ...messages.alarm(s.heater), at: t }
         beat(
           'alarm',
-          tr('The air crosses the danger line', 'हवा ख़तरे की रेखा पार करती है'),
-          tr('One AirDangerous event starts the night alert chain. The room phone sounds a siren and speaks.', 'एक AirDangerous इवेंट रात की अलर्ट कड़ी शुरू करता है। कमरे का फ़ोन सायरन बजाता है और बोलता है।'),
+          oxy ? tr(`Oxygen could be at ${O2_CUTOFF}%`, `ऑक्सीजन ${O2_CUTOFF}% तक गिर सकती है`) : tr('The air crosses the danger line', 'हवा ख़तरे की रेखा पार करती है'),
+          oxy
+            ? tr(
+                `No sensor measures oxygen. The estimate from the heater, the room and its measured air change says that with the heater on high it could now be at the level a heater's safety cut-off is built to stop at. The box can't see the knob, so it doesn't wait to find out: one AirDangerous event starts the night alert chain.`,
+                `कोई सेंसर ऑक्सीजन नहीं नापता। हीटर, कमरे और नापे गए हवा-बदलाव से निकला अनुमान कहता है कि हीटर तेज़ हो तो यह अब उस स्तर पर हो सकती है जहाँ हीटर का सुरक्षा कट-ऑफ़ लौ बुझाने के लिए बना है। बॉक्स नॉब नहीं देख सकता, इसलिए इंतज़ार नहीं करता: एक AirDangerous इवेंट रात की अलर्ट कड़ी शुरू करता है।`,
+              )
+            : tr('One AirDangerous event starts the night alert chain. The room phone sounds a siren and speaks.', 'एक AirDangerous इवेंट रात की अलर्ट कड़ी शुरू करता है। कमरे का फ़ोन सायरन बजाता है और बोलता है।'),
           'EventBridge → Step Functions',
           'bad',
           4400,
@@ -343,14 +494,23 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
         )
         if (s.hasFan) {
           chainFan = true
-          beat('fan', tr('Exhaust fan switched on', 'एग्ज़ॉस्ट फ़ैन चालू'), tr('A command goes back down to the box over IoT Core and the relay closes.', 'IoT Core से बॉक्स तक आदेश जाता है और रिले चालू हो जाता है।'), tr('IoT Core → room box', 'IoT Core → कमरे का बॉक्स'), 'warn', 2200)
+          beat(
+            'fan',
+            tr('Exhaust fan switched on', 'एग्ज़ॉस्ट फ़ैन चालू'),
+            tr('A command goes back down to the box over IoT Core and the relay closes.', 'IoT Core से बॉक्स तक आदेश जाता है और रिले चालू हो जाता है।'),
+            tr('IoT Core → room box', 'IoT Core → कमरे का बॉक्स'),
+            'warn',
+            2200,
+          )
         }
       }
-    } else if (!online) f = undefined
+    } else if (!online) {
+      f = undefined
+    }
 
     // the alert chain, step by step, with the waits the workflow uses
     if (stage && online) {
-      if (v < 50) clearSince ??= t
+      if (v < 50 && (!o || oxygenClear(o))) clearSince ??= t
       else clearSince = undefined
       const clear = clearSince !== undefined && t - clearSince >= 2 * MIN
       const into = (t - stage.since) / MIN
@@ -362,7 +522,10 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
         beat(
           'answer',
           tr(`${who} answered`, `${who} ने जवाब दिया`),
-          tr('One tap sends the task token back to Step Functions, so nobody further is woken. The workflow keeps watching the air.', 'एक टैप से टास्क टोकन Step Functions को लौट जाता है, इसलिए आगे किसी को नहीं जगाया जाता। हवा पर नज़र बनी रहती है।'),
+          tr(
+            'One tap sends the task token back to Step Functions, so nobody further is woken. The workflow keeps watching the air.',
+            'एक टैप से टास्क टोकन Step Functions को लौट जाता है, इसलिए आगे किसी को नहीं जगाया जाता। हवा पर नज़र बनी रहती है।',
+          ),
           step === 'room' ? tr('Room phone → Step Functions', 'कमरे का फ़ोन → Step Functions') : 'Telegram → Step Functions',
           'good',
           3400,
@@ -464,6 +627,8 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
       temp: r.temp,
       rh: r.rh,
       f,
+      o: online ? o : undefined,
+      o2,
       c: { ...c, fan: fanOn },
       online,
       alarm: chain.room === 'running' || stage?.key === 'family' || stage?.key === 'neighbour' || (stage?.key === 'watch' && !answeredBy),
@@ -474,7 +639,31 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
     })
   }
 
-  const run: NightRun = { setup: s, frames, beats, start, end, crossAt, peak, minutesAbove, warnedAt, warnedFor, window, safeAt, alarmAt, answeredBy, answeredAt, clearAt, fanMinutes, local: { times: localTimes, fanMinutes: localFanMinutes }, actions }
+  const run: NightRun = {
+    setup: s,
+    frames,
+    beats,
+    start,
+    end,
+    crossAt,
+    peak,
+    minutesAbove,
+    warnedAt,
+    warnedFor,
+    window,
+    warnedCause,
+    alarmCause,
+    o2At,
+    o2Min,
+    safeAt,
+    alarmAt,
+    answeredBy,
+    answeredAt,
+    clearAt,
+    fanMinutes,
+    local: { times: localTimes, fanMinutes: localFanMinutes, oxygen: oxyTimes },
+    actions,
+  }
   if (!s.unwatched)
     beats.push({
       i: frames.length - 1,
@@ -489,28 +678,59 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
   return run
 }
 
+/** What the cloud tells the room at one frame: the same rule as the ingest Lambda, whichever danger comes first. */
+export function verdictAt(fr: Frame): { status: Forecast['status']; at?: number; cause?: 'air' | 'oxygen' } {
+  const f = fr.f
+  const o = fr.o
+  if (!f) return { status: 'learning' }
+  const oxySoon = o?.at !== undefined && o.now > O2_CUTOFF
+  if (f.status === 'danger-now') return { status: 'danger-now', cause: 'air' }
+  if (o && oxygenAlarm(o)) return { status: 'danger-now', cause: 'oxygen' }
+  const d = firstDanger(f, oxySoon ? o : undefined)
+  if (d) return { status: 'danger-soon', at: d.at, cause: d.cause }
+  return { status: f.status }
+}
+
 /** The night in one sentence, for the morning report and the last beat. */
 export function summary(r: NightRun): string {
   const off = r.setup.offline
-  if (off && r.local.times)
+  if (off && r.local.times) {
+    const n = (k: number) => tr(k === 1 ? 'once' : `${k} times`, k === 1 ? 'एक बार' : `${k} बार`)
+    const air = r.local.times - r.local.oxygen
+    const crossed = [
+      air ? tr(`crossed its own air line ${n(air)}`, `अपनी हवा की रेखा ${n(air)} पार होते देखी`) : '',
+      r.local.oxygen ? tr(`reached the oxygen line the cloud had handed it ${n(r.local.oxygen)}`, `क्लाउड की दी हुई ऑक्सीजन रेखा ${n(r.local.oxygen)} छूती देखी`) : '',
+    ]
+      .filter(Boolean)
+      .join(tr(' and ', ' और '))
     return tr(
-      `No internet from ${clock(r.start + off[0] * MIN)} to ${clock(r.start + off[1] * MIN)}. The box crossed its own line ${r.local.times === 1 ? 'once' : `${r.local.times} times`}${r.setup.hasFan ? ` and ran the fan for ${r.local.fanMinutes} minutes by itself` : ''}, so the air never stayed above the danger line.`,
-      `${clock(r.start + off[0] * MIN)} से ${clock(r.start + off[1] * MIN)} तक इंटरनेट नहीं था। बॉक्स ने अपनी रेखा ${r.local.times === 1 ? 'एक बार' : `${r.local.times} बार`} पार होते देखी${r.setup.hasFan ? ` और ${r.local.fanMinutes} मिनट ख़ुद पंखा चलाया` : ''}, इसलिए हवा ख़तरे की रेखा के ऊपर टिकी नहीं रही।`,
+      `No internet from ${clock(r.start + off[0] * MIN)} to ${clock(r.start + off[1] * MIN)}. The box ${crossed}${r.setup.hasFan ? `, and ran the fan for ${r.local.fanMinutes} minutes by itself` : ''}: the air never stayed above the danger line${r.o2At ? `, though the oxygen fell to ${r.o2Min.toFixed(1)}% at its lowest` : `, and the oxygen stayed above ${O2_CUTOFF}% (lowest ${r.o2Min.toFixed(1)}%)`}.`,
+      `${clock(r.start + off[0] * MIN)} से ${clock(r.start + off[1] * MIN)} तक इंटरनेट नहीं था। बॉक्स ने ${crossed}${r.setup.hasFan ? `, और ${r.local.fanMinutes} मिनट ख़ुद पंखा चलाया` : ''}: हवा ख़तरे की रेखा के ऊपर टिकी नहीं रही${r.o2At ? `, हालाँकि ऑक्सीजन सबसे कम ${r.o2Min.toFixed(1)}% तक गिरी` : `, और ऑक्सीजन ${O2_CUTOFF}% से ऊपर रही (सबसे कम ${r.o2Min.toFixed(1)}%)`}।`,
     )
+  }
   if (r.alarmAt && r.clearAt) {
     const mins = Math.max(1, Math.round(((r.answeredAt ?? r.alarmAt) - r.alarmAt) / MIN))
+    const oxy = r.alarmCause === 'oxygen'
     return tr(
-      `The air crossed the line at ${clock(r.alarmAt)}. ${r.answeredBy ? `${r.answeredBy} answered ${mins} min after the alarm` : 'Nobody answered'}, and the room was clean again by ${clock(r.clearAt)}.`,
-      `हवा ने ${clock(r.alarmAt)} पर रेखा पार की। ${r.answeredBy ? `अलार्म के ${mins} मिनट बाद ${r.answeredBy} ने जवाब दिया` : 'किसी ने जवाब नहीं दिया'}, और ${clock(r.clearAt)} तक कमरा फिर साफ़ हो गया।`,
+      `${oxy ? `By ${clock(r.alarmAt)} the oxygen could have been down to ${O2_CUTOFF}% with the heater on high, so the alarm went` : `The air crossed the line at ${clock(r.alarmAt)}`}. ${r.answeredBy ? `${r.answeredBy} answered ${mins} min after the alarm` : 'Nobody answered'}, and the room was clean again by ${clock(r.clearAt)}.`,
+      `${oxy ? `${clock(r.alarmAt)} तक, हीटर तेज़ होने पर, ऑक्सीजन ${O2_CUTOFF}% तक गिर सकती थी, इसलिए अलार्म बजा` : `हवा ने ${clock(r.alarmAt)} पर रेखा पार की`}। ${r.answeredBy ? `अलार्म के ${mins} मिनट बाद ${r.answeredBy} ने जवाब दिया` : 'किसी ने जवाब नहीं दिया'}, और ${clock(r.clearAt)} तक कमरा फिर साफ़ हो गया।`,
     )
   }
   if (r.warnedAt && r.safeAt)
-    return tr(
-      `Warned at ${clock(r.warnedAt)} that the air would turn poisonous by ${clockEn(r.warnedFor!)}. ${r.actions[0]?.text ?? 'Something changed'}, and it stayed safe all night.`,
-      `${clock(r.warnedAt)} पर चेतावनी दी गई कि ${clockEn(r.warnedFor!)} तक हवा ज़हरीली हो जाएगी। ${r.actions[0]?.text ?? 'कुछ बदला गया'}, और पूरी रात कमरा सुरक्षित रहा।`,
-    )
+    return r.warnedCause === 'oxygen'
+      ? tr(
+          `Warned at ${clock(r.warnedAt)} that the oxygen would run low by ${clockEn(r.warnedFor!)}. ${r.actions[0]?.text ?? 'Something changed'}, and it stayed safe all night.`,
+          `${clock(r.warnedAt)} पर चेतावनी दी गई कि ${clockEn(r.warnedFor!)} तक ऑक्सीजन कम हो जाएगी। ${r.actions[0]?.text ?? 'कुछ बदला गया'}, और पूरी रात कमरा सुरक्षित रहा।`,
+        )
+      : tr(
+          `Warned at ${clock(r.warnedAt)} that the air would turn poisonous by ${clockEn(r.warnedFor!)}. ${r.actions[0]?.text ?? 'Something changed'}, and it stayed safe all night.`,
+          `${clock(r.warnedAt)} पर चेतावनी दी गई कि ${clockEn(r.warnedFor!)} तक हवा ज़हरीली हो जाएगी। ${r.actions[0]?.text ?? 'कुछ बदला गया'}, और पूरी रात कमरा सुरक्षित रहा।`,
+        )
   if (r.peak < 100 && !r.warnedAt)
-    return tr(`The air peaked at ${Math.round(r.peak)}, under the danger line. Nothing needed saying, so nobody was disturbed.`, `हवा ज़्यादा से ज़्यादा ${Math.round(r.peak)} तक गई, ख़तरे की रेखा से नीचे। कुछ कहने की ज़रूरत नहीं पड़ी, इसलिए किसी को परेशान नहीं किया गया।`)
+    return tr(
+      `The air peaked at ${Math.round(r.peak)}, under the danger line. Nothing needed saying, so nobody was disturbed.`,
+      `हवा ज़्यादा से ज़्यादा ${Math.round(r.peak)} तक गई, ख़तरे की रेखा से नीचे। कुछ कहने की ज़रूरत नहीं पड़ी, इसलिए किसी को परेशान नहीं किया गया।`,
+    )
   return tr(`The air peaked at ${Math.round(r.peak)} and spent ${r.minutesAbove} minutes above the danger line.`, `हवा ${Math.round(r.peak)} तक गई और ${r.minutesAbove} मिनट ख़तरे की रेखा के ऊपर रही।`)
 }
 
@@ -542,6 +762,7 @@ export const scenarios = (): Scenario[] => [
       hours: null,
       hasFan: false,
       learned: true,
+      kw: 2.3,
       family: tr('Priya (daughter, Bengaluru)', 'प्रिया (बेटी, बेंगलुरु)'),
       neighbour: tr('Ramesh ji (next door)', 'रमेश जी (बगल वाले)'),
       neighbourAnswers: 2,
@@ -566,6 +787,7 @@ export const scenarios = (): Scenario[] => [
       hours: null,
       hasFan: false,
       learned: true,
+      kw: 2.3,
       family: tr('Priya (daughter, Bengaluru)', 'प्रिया (बेटी, बेंगलुरु)'),
       heedAfter: 6,
       heed: { window: 'crack' },
@@ -589,6 +811,7 @@ export const scenarios = (): Scenario[] => [
       on: 21,
       hasFan: true,
       learned: true,
+      kw: 2.4,
       family: tr('Rahul (grandson, Delhi)', 'राहुल (पोता, दिल्ली)'),
       hours: 8,
       offline: [10, 560],
@@ -612,6 +835,7 @@ export const scenarios = (): Scenario[] => [
       hours: 2,
       hasFan: false,
       learned: true,
+      kw: 1.8,
     },
   },
 ]

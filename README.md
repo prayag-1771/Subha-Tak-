@@ -6,7 +6,7 @@ Every winter in North India, families warm closed bedrooms with an LPG gas heate
 
 Subah Tak warns **before** anyone sleeps:
 
-1. **At bedtime** a small sensor box learns how fast the room is filling and how fast it breathes, and forecasts when the air will cross the danger line ("about 2:10 AM").
+1. **At bedtime** a small sensor box learns how fast the room is filling and how fast it breathes, and forecasts when the air will cross the danger line ("about 2:10 AM"), and when the oxygen could fall to 18%, whichever comes first.
 2. **Before sleep** it says so in Hindi and tells the family what to change: open the window a little, or take the heater out.
 3. **If the warning is ignored** and the air turns bad at night, it sounds the alarm in the room, switches on the exhaust fan, and messages the family, then a neighbour, on Telegram until someone responds and the air is clean again.
 
@@ -18,7 +18,21 @@ A son or daughter in a city whose parents live in a small town, village or the h
 
 A closed room with a steady heater fills along one curve, `C(t) = A + B·e^(−k·t)`: `k` is how fast the room swaps its air with outside, `A` is where it settles if nothing changes. Subah Tak fits that curve to the first minutes of readings and reports when it crosses the danger line as a time window, not a falsely exact minute. Once it has learned a room's breathing rate (from one night or one test run), the window narrows. Engine and tests: [`core/src/forecast.ts`](core/src/forecast.ts), [`core/test/forecast.test.ts`](core/test/forecast.test.ts).
 
-**How accurate is it?** The Accuracy page tests the forecast on 200 simulated nights in the browser, each with its own heater, room, window, door and sleepers, plus things the forecast is not told about (a door opened for a while, an LPG cylinder running low, a breathing rate learned on a different night). With the page's default seed: the bedtime warning came before the line on **all 62 nights that crossed it**, a median **4 h 17 min** ahead; the real crossing fell inside the forecast window on **61 of 62**; the single "about 2 AM" time was off by a median **1 h 12 min**. The window is honest and wide: a median **5 h 22 min** (4 h 56 min for a learned room, 6 h 42 min on a first night). On **4 of the 62**, a warned room was later told "safe after all" before it crossed; the alarm still rang at the line. These are simulated nights from the same simple room model, not measurements; the real box's runs are listed beside them as they are recorded.
+**How accurate is it?** The Accuracy page tests the forecast on 200 simulated nights in the browser, each with its own heater, room, window, door and sleepers and a heater knob turned anywhere from low to high, plus things the forecast is not told about (a door opened for a while, an LPG cylinder running low, a breathing rate learned on a different night). With the page's default seed: the bedtime warning came before the line on **all 69 nights that crossed it**, a median **3 h 16 min** ahead; the real crossing fell inside the forecast window on **67 of 69**; the single "about 2 AM" time was off by a median **54 min**. The window is honest and wide: a median **4 h 55 min** (1 h 24 min for a learned room, 5 h 45 min on a first night). On **1 of the 69**, a warned room was later told "safe after all" before it crossed; the alarm still rang at the line. These are simulated nights from the same simple room model, not measurements; the real box's runs are listed beside them as they are recorded.
+
+## The oxygen, without an oxygen sensor
+
+A flame in a shut room also uses up the room's oxygen, and in the test it is the danger that comes first. The kit has no oxygen sensor, so Subah Tak works it out:
+
+- A heater uses about **0.2 m³ of oxygen for every kWh** of heat (an LPG heater 1.4–2.8 kW, an angithi 1.5–3 kW), and each sleeper about **15 litres an hour**.
+- The leaks bring it back at the room's air-change rate, which the shape of tonight's curve gives away even from uncalibrated sensors: the same `k` as above, fitted to the whole night's build-up of the heater's exhaust (smoke and combustible gas; not the stale-air sensor, which breath moves too).
+- **18%** is where gas codes require an unvented heater's oxygen cut-off to put the flame out (IFGC); under **19.5%** air counts as oxygen-deficient (OSHA).
+
+The box cannot see how far the knob is turned, so the estimate runs for the low, typical and high setting together. The warning names the **earliest** time, with the heater on high, and the alarm goes once the oxygen could be at 18% on high. "Safe" needs the oxygen to settle above 19.5% as well as the air under its line. When the exhaust starts to fall (a window opened, the heater out), the heater's share of the shortfall follows it down; after a gap in the readings it is rescaled to the exhaust seen now. Code and tests: [`core/src/oxygen.ts`](core/src/oxygen.ts), [`core/test/oxygen.test.ts`](core/test/oxygen.test.ts).
+
+**The box keeps an oxygen line too.** In a well-mixed room the heater's share of the oxygen used and its exhaust rise and fall together. So while it is online, the cloud turns its own alarm into a level of the exhaust and hands it to the box (`O<on>,<off>`); if the internet goes, the box runs the fan at that level by itself. In the "Wi-Fi drops" night the oxygen falls to 17.5% without it and stays above 18% with it.
+
+**How accurate is the oxygen?** On the same 200 nights the oxygen really fell to 18% on **88**. The warning came before it on **all 88**, a median **2 h 20 min** ahead, and the time it named was **never late** (a median 1 h 5 min early; the typical setting's time had been more than 30 minutes late on 51 of them, which is why the warning names the earliest). While the heater burned, the estimate for its usual setting was a median **0.25 percentage points** from the room model's true oxygen. The alarm sounded on **all 88**, a median 40 min before the true 18%, and once more than 10 minutes late; it also sounded on 22 nights that never got there, at a true oxygen of 19.0% (median) and at most 19.45%. On every night where any danger came, the oxygen reached 18% first, a median 1 h 10 min before the air crossed its line; on 19 the air never crossed at all, and on 3 only the oxygen ever raised a warning.
 
 **A line for the most vulnerable.** Where a baby or an elderly person sleeps, the danger line is 80 instead of 100, so the bedtime warning comes earlier and the alarm sooner.
 
@@ -32,9 +46,9 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
 |---|---|
 | **Live room** `/` | The demo room running through the real AWS pipeline at 20× speed: the dial, tonight's forecast, the alert chain as it climbs, the family's Telegram, what AWS is doing right now, tonight's morning report, every sensor, past alerts. A 60-second guided tour walks through it. **Demo controls** (`P`, or keys `1`–`4` for a scene) set the room in one tap, mark it as a baby's or an elder's room, and, with the team's PIN, change the speed, pause, or end the night and start the next one. |
 | **Play a night** `/night` | A whole night in about a minute, four ways: the warning ignored, the warning heard, the Wi-Fi down all night, a safe room. The same room model, forecast and alert rules as the cloud, run in the browser; it stops on each moment and reads every message aloud in Hindi. |
-| **Plan tonight** `/plan` | Describe a room and a heater; the night plays forward and shows the one change that keeps it safe. Plans are shareable links. |
+| **Plan tonight** `/plan` | Describe a room and a heater; the night plays forward, air and oxygen, and shows the one change that keeps it safe on both. Plans are shareable links. |
 | **Neighbourhood** `/street` | Sixteen sample homes, each night played twice: with nobody watching, and with Subah Tak. |
-| **Accuracy** `/accuracy` | The forecast tested on 200 simulated nights in your browser: how often it warned in time, how often reality fell inside the window, where it went wrong, and a learned room against a first night. Run 200 new nights with one button. |
+| **Accuracy** `/accuracy` | The forecast tested on 200 simulated nights in your browser: how often it warned in time for the oxygen and for the air, how far off the times were, the alarms it did not need, where it went wrong, and a learned room against a first night. Run 200 new nights with one button. |
 | **How it works** `/system` | The AWS map, lit up by each reading as it travels, with what each service does. |
 | **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. **Plug the real box in by USB** (Chrome or Edge, Web Serial) and the page reads it live, learns the room's clean air, runs the same index and forecast as the cloud, and switches its fan or writes on its screen. |
 | **Safety** `/safety` | What to do right now, in Hindi and English, with India's emergency numbers. |
@@ -43,12 +57,12 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
 
 ## Proof, not promises
 
-- **Tested on 200 nights.** The Accuracy page runs the forecast and the cloud's own warning rules on 200 varied nights and shows every miss. It found a real bug: a warned room could be told "safe after all" while it was still slowly filling. The cloud now waits until the forecast settles well under the line and the air has stopped climbing.
+- **Tested on 200 nights.** The Accuracy page runs the forecast and the cloud's own warning rules on 200 varied nights and shows every miss. It found real bugs: a warned room could be told "safe after all" while it was still slowly filling (the cloud now waits until the forecast settles well under the line and the air has stopped climbing), and the oxygen warning named a time that came late on most nights (it now names the earliest).
 - **Forecast vs reality.** A test run locks the first bedtime forecast, then records when the box really crosses the danger line. The family page lists every run: forecast, actual, error, and how much warning it gave.
 - **Sensor vs reference.** The dust sensor is checked next to a reference monitor (the nearest government station or a calibrated meter) and the difference is shown.
 - **Every number is labelled** measured, estimate or learned.
 - **No risky parts.** The kit's ozone relays are held off in firmware; Subah Tak only switches an exhaust fan.
-- **Works offline.** If the internet drops, the box still switches the fan on by itself and shows a warning when its own readings cross the danger line.
+- **Works offline.** If the internet drops, the box still switches the fan on by itself and shows a warning when its own readings cross the danger line, or reach the oxygen line the cloud handed it.
 
 ## On AWS
 
@@ -56,7 +70,8 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
  room box (Arduino) ─USB─ bridge ─MQTT/TLS─► AWS IoT Core ◄── simulated room (Lambda, same topic)
                                                │ rule
                                                ▼
-                         Lambda ingest: Smoke-Gas Index + bedtime forecast ─► DynamoDB
+             Lambda ingest: Smoke-Gas Index + bedtime forecast + oxygen estimate ─► DynamoDB
+                                               │ IoT command: the box's oxygen line
                                                │ EventBridge (BedtimeWarning · ForecastSafe · AirDangerous)
                                                ▼
           Step Functions: bedtime flow ─► Polly (Hindi voice) · Bedrock (friendly wording, optional) · Telegram
@@ -80,12 +95,13 @@ One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile>
 
 ## The room box
 
-Arduino Mega 2560 with a DHT11 (D8), MQ-2 (A0) and MQ-135 (A1) read from their analog outputs, a PMS7003 dust sensor (D11/D12), a 16×2 LCD and a relay for the exhaust fan (D26, active-low). Flash `firmware/subah_tak_box`, then run the bridge: `cd bridge && npm install && node bridge.mjs --port COM5`.
+Arduino Mega 2560 with a DHT11 (D8), MQ-2 (A0) and MQ-135 (A1) read from their analog outputs, a PMS7003 dust sensor (D11/D12), a 16×2 LCD and a relay for the exhaust fan (D26, active-low). Flash `firmware/subah_tak_box`, then run the bridge: `cd bridge && npm install && node bridge.mjs --port COM5`. Commands on the same serial line: `F1`/`F0` the fan, `L<text>` the screen's second line, `O<on>,<off>` the oxygen line. Nothing on the site needs the box: the demo room, the replays, the planner and the tests all run on the same room model.
 
 ## Honest limits
 
 - The Smoke-Gas Index compares each low-cost sensor with the room's own clean air. It estimates how much combustion gas and smoke have built up; **it does not measure carbon monoxide, and Subah Tak is not a certified CO alarm**. A product version adds an electrochemical CO sensor.
 - Our tests use incense smoke in a sealed box as a safe stand-in for a heater in a room. We never burn a heater or angithi indoors to test.
+- **The oxygen is an estimate, never a measurement.** It rests on rough heater strengths, a well-mixed room and the air-change rate in the curve; the knob's setting is unknown, which is why the warning and the alarm go by the high setting. A product version would add an oxygen sensor beside the CO sensor.
 - The automatic fan only helps where the room has an exhaust fan; elsewhere the alarm and the people do the work.
 
 ## Credits

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { clockEn } from '../../core/src/index.ts'
 import type { Incident, RoomView } from './api.ts'
 import { t } from './lang.ts'
+import { readRoom } from './live.ts'
 
 export interface LogLine {
   key: number
@@ -49,10 +50,13 @@ export function usePipeline(room: RoomView | undefined, incidents: Incident[] | 
       flow.current?.(room.kind === 'sim' ? 'reading-sim' : 'reading-box')
       say('IoT Core → Lambda', t(`reading scored: air ${Math.round(s.index)}, ${two(DRIVER, s.driver)} leading`, `रीडिंग तौली: हवा ${Math.round(s.index)}, सबसे आगे ${two(DRIVER, s.driver)}`))
     }
-    if (!first && s.forecast.status !== p.status) {
-      const ev = s.forecast.status === 'danger-soon' ? 'BedtimeWarning' : s.forecast.status === 'danger-now' ? 'AirDangerous' : s.forecast.status === 'safe' || s.forecast.status === 'clear' ? 'ForecastSafe' : null
-      const at = s.forecast.at ? t(`, crossing about ${clockEn(s.forecast.at)}`, `, लगभग ${clockEn(s.forecast.at)} पर रेखा पार`) : ''
-      say('Lambda · forecast', t(`now ${two(STATUS, s.forecast.status)}${at}`, `अब ${two(STATUS, s.forecast.status)}${at}`), s.forecast.status.startsWith('danger') ? 'warn' : 'ok')
+    // the same verdict the cloud acts on: the air reaching its line or the oxygen its cut-off, whichever comes first
+    const n = readRoom(room)
+    const status = n?.status ?? s.forecast.status
+    if (!first && status !== p.status) {
+      const ev = status === 'danger-soon' ? 'BedtimeWarning' : status === 'danger-now' ? 'AirDangerous' : status === 'safe' || status === 'clear' ? 'ForecastSafe' : null
+      const at = n?.at ? (n.cause === 'oxygen' ? t(`, oxygen could be at 18% from ${clockEn(n.at)}`, `, ${clockEn(n.at)} से ऑक्सीजन 18% हो सकती है`) : t(`, crossing about ${clockEn(n.at)}`, `, लगभग ${clockEn(n.at)} पर रेखा पार`)) : ''
+      say('Lambda · forecast', t(`now ${two(STATUS, status)}${at}`, `अब ${two(STATUS, status)}${at}`), status.startsWith('danger') ? 'warn' : 'ok')
       if (ev) {
         flow.current?.('event')
         timers.current.push(window.setTimeout(() => say('EventBridge', t(`${ev} event on the subahtak bus`, `subahtak बस पर ${ev} इवेंट`), 'warn'), 500))
@@ -62,7 +66,7 @@ export function usePipeline(room: RoomView | undefined, incidents: Incident[] | 
       flow.current?.('voice')
       say('Polly → S3', t(`spoke "${room.lastMessage.kind}" in Hindi and saved the recording`, `"${room.lastMessage.kind}" हिन्दी में बोला और रिकॉर्डिंग रखी`), 'ok')
     }
-    prev.current = { updatedAt: s.updatedAt, status: s.forecast.status, msg: room.lastMessage?.id, steps: p.steps }
+    prev.current = { updatedAt: s.updatedAt, status, msg: room.lastMessage?.id, steps: p.steps }
   }, [room, say])
 
   useEffect(() => {

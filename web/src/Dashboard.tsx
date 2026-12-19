@@ -5,14 +5,14 @@ import clsx from 'clsx'
 import { ArrowRight, Fan, Flame, PlayCircle, Users, Wind } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { clockEn, messages } from '../../core/src/index.ts'
+import { HEATER_KW, O2_CUTOFF, O2_LOW, ROOM_M3, clockEn, messages, type Heater } from '../../core/src/index.ts'
 import { config, post, usePoll, type Incident } from './api.ts'
 import { ChainSteps, liveSteps } from './Chain.tsx'
 import { Gauge } from './Gauge.tsx'
 import { Panel, Spark, Stat, Tag, thin } from './kit.tsx'
 import { Lcd, lcdLines } from './Lcd.tsx'
 import { isHi, nameOf, t } from './lang.ts'
-import { SHUT, breath, heaterName, hm, moves, readRoom, type useRoom } from './live.ts'
+import { SHUT, breath, heaterName, hm, likely, moves, readRoom, sourceName, type Now, type useRoom } from './live.ts'
 import { NightChart } from './NightChart.tsx'
 import { usePipeline } from './pipeline.ts'
 import { TelegramPreview, type Chat } from './Previews.tsx'
@@ -88,7 +88,11 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
   const chats: Chat[] = []
   const ep = room?.episode
   if (ep?.warnedAt && ep.warnedAt >= from && ep.warnedFor)
-    chats.push({ hi: `🌙 ${person}: आज रात कमरे की हवा लगभग ${clockEn(ep.warnedFor)} तक ख़तरनाक हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।`, en: `Heads-up: tonight ${person}'s room could turn dangerous by about ${clockEn(ep.warnedFor)}.`, time: clock(ep.warnedAt) })
+    chats.push({
+      hi: `🌙 ${person}: आज रात कमरे की हवा लगभग ${clockEn(ep.warnedFor)} तक ख़तरनाक हो सकती है। हमने उन्हें खिड़की खोलने को कह दिया है।`,
+      en: `Heads-up: tonight ${person}'s room could turn dangerous by about ${clockEn(ep.warnedFor)}.`,
+      time: clock(ep.warnedAt),
+    })
   if (incident?.steps.some((s) => s.step === 'family')) chats.push({ ...messages.family(person), alert: true })
   if (incident?.steps.some((s) => s.step === 'neighbour')) chats.push({ ...messages.neighbour(person), alert: true })
   if (incident?.status === 'closed') chats.push(messages.allClear(person))
@@ -118,13 +122,13 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
           </header>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
             <Gauge value={n?.index ?? 0} settle={n?.settle} line={line} className="w-full max-w-[500px]" />
-            <div className="grid w-full max-w-[660px] gap-3 min-[480px]:grid-cols-3">
+            <div className="grid w-full max-w-[720px] grid-cols-2 gap-3 sm:grid-cols-4">
               {!n ? (
                 <Stat value="—" label={t('connecting to the room', 'कमरे से जुड़ रहे हैं')} />
               ) : n.minutes !== undefined ? (
-                <Stat value={hm(n.minutes)} label={t('until the danger line', 'ख़तरे की रेखा तक')} tone="bad" />
+                <Stat value={hm(n.minutes)} label={n.cause === 'oxygen' ? t(`until oxygen could be at ${O2_CUTOFF}%`, `ऑक्सीजन ${O2_CUTOFF}% हो सकने तक`) : t('until the danger line', 'ख़तरे की रेखा तक')} tone="bad" />
               ) : n?.status === 'danger-now' ? (
-                <Stat value={t('Now', 'अभी')} label={t('above the danger line', 'ख़तरे की रेखा के ऊपर')} tone="bad" />
+                <Stat value={t('Now', 'अभी')} label={n.cause === 'oxygen' ? t(`oxygen at ${O2_CUTOFF}% or under`, `ऑक्सीजन ${O2_CUTOFF}% या कम`) : t('above the danger line', 'ख़तरे की रेखा के ऊपर')} tone="bad" />
               ) : n?.status === 'learning' ? (
                 <Stat value="…" label={t('still learning the room', 'कमरे को अभी समझ रहे हैं')} />
               ) : n?.status === 'clear' ? (
@@ -134,6 +138,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
               )}
               <Stat value={n?.settle !== undefined ? String(Math.round(n.settle)) : '—'} label={t('where it settles (dashed ring)', 'हवा कहाँ जाकर थमेगी (टूटा घेरा)')} />
               <Stat value={breath(f?.airChangesPerHour)} label={t('how fast the room breathes', 'कमरा कितनी तेज़ी से साँस लेता है')} />
+              <Stat value={n?.o2 ? `${n.o2.now.toFixed(1)}%` : '—'} label={t('oxygen · estimated, not measured', 'ऑक्सीजन · अनुमान, नापा नहीं')} tone={n?.o2 && n.o2.now < O2_LOW ? 'bad' : undefined} />
             </div>
           </div>
           <footer className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
@@ -174,11 +179,11 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
                     <>
                       {isHi() ? (
                         <>
-                          <span className="text-bad">{clockEn(n.at)}</span> तक ज़हरीली
+                          <span className="text-bad">{clockEn(n.at)}</span> {n.cause === 'oxygen' ? 'से ऑक्सीजन कम' : 'तक ज़हरीली'}
                         </>
                       ) : (
                         <>
-                          Poisonous by <span className="text-bad">{clockEn(n.at)}</span>
+                          {n.cause === 'oxygen' ? 'Oxygen low from' : 'Poisonous by'} <span className="text-bad">{clockEn(n.at)}</span>
                         </>
                       )}
                     </>
@@ -190,7 +195,8 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
                   {n.minutes !== undefined ? (
                     <>
                       {t('In', 'कमरे की घड़ी पर')} <span className="text-ink">{hm(n.minutes)}</span> {t("on the room's clock", 'में')}
-                      {n.window && clockEn(n.window[0]) !== clockEn(n.window[1]) && t(` · likely ${clockEn(n.window[0])}–${clockEn(n.window[1])}`, ` · शायद ${clockEn(n.window[0])} से ${clockEn(n.window[1])} के बीच`)}
+                      {likely(n.window)}
+                      {n.cause === 'oxygen' && t(', before the air reaches its own line', ', हवा की अपनी रेखा से पहले')}
                     </>
                   ) : n.status === 'learning' ? (
                     t('It needs about eight minutes of the evening’s readings before it can say.', 'बताने से पहले इसे शाम की लगभग आठ मिनट की रीडिंग चाहिए।')
@@ -218,7 +224,11 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
               tour="controls"
               right={
                 <span className="flex items-center gap-4">
-                  <button type="button" onClick={() => press('shut', SHUT, t('Window shut and heater on again. Watch the forecast come back.', 'खिड़की बंद और हीटर फिर चालू। देखिए पूर्वानुमान कैसे लौटता है।'))} className="mono text-faint hover:text-ink">
+                  <button
+                    type="button"
+                    onClick={() => press('shut', SHUT, t('Window shut and heater on again. Watch the forecast come back.', 'खिड़की बंद और हीटर फिर चालू। देखिए पूर्वानुमान कैसे लौटता है।'))}
+                    className="mono text-faint hover:text-ink"
+                  >
                     {t('Shut it all', 'सब बंद कीजिए')}
                   </button>
                   {onDemo && (
@@ -237,7 +247,13 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
                       key={mv.key}
                       type="button"
                       disabled={!n || busy !== ''}
-                      onClick={() => press(mv.key, mv.change, t(`${mv.label}. Everyone watching the demo room sees it; the curve bends within a minute on the room's clock.`, `${mv.label}। डेमो कमरा देखने वाले सबको यह दिखेगा; कमरे की घड़ी पर एक मिनट में वक्र मुड़ जाएगा।`))}
+                      onClick={() =>
+                        press(
+                          mv.key,
+                          mv.change,
+                          t(`${mv.label}. Everyone watching the demo room sees it; the curve bends within a minute on the room's clock.`, `${mv.label}। डेमो कमरा देखने वाले सबको यह दिखेगा; कमरे की घड़ी पर एक मिनट में वक्र मुड़ जाएगा।`),
+                        )
+                      }
                       className={clsx(
                         'flex h-11 items-center justify-between gap-2 rounded-[12px] border px-4 text-left text-[0.9375rem] font-semibold transition',
                         on ? 'border-ok/60 bg-ok/12 text-ok' : 'border-line-strong hover:border-ink hover:bg-surface-2',
@@ -260,7 +276,10 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
           ) : (
             <Panel label={t('Answer for the room', 'कमरे की ओर से जवाब')} tour="controls">
               <p className="text-[0.9375rem] text-muted">
-                {t('If the alarm is sounding and you are on it, say so here. The chain stops waking more people and keeps watching the air.', 'अगर अलार्म बज रहा है और आप संभाल रहे हैं, तो यहाँ बताइए। फिर और लोगों को नहीं जगाया जाएगा, पर हवा पर नज़र बनी रहेगी।')}
+                {t(
+                  'If the alarm is sounding and you are on it, say so here. The chain stops waking more people and keeps watching the air.',
+                  'अगर अलार्म बज रहा है और आप संभाल रहे हैं, तो यहाँ बताइए। फिर और लोगों को नहीं जगाया जाएगा, पर हवा पर नज़र बनी रहेगी।',
+                )}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className="btn btn-main" onClick={answer} disabled={busy !== '' || !room?.waiting}>
@@ -277,7 +296,9 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
             <Voice hi={m.hi} en={m.en} url={m.audioUrl} kind={m.kind} by={m.by} tour="voice" />
           ) : (
             <Panel label={t('Said in the room', 'कमरे में क्या कहा गया')} tour="voice">
-              <p className="text-muted">{t('Nothing said yet tonight. The voice speaks when the forecast turns dangerous, and again when the room is safe.', 'आज रात अभी कुछ नहीं कहा गया। पूर्वानुमान ख़तरनाक होने पर आवाज़ बोलती है, और कमरा सुरक्षित होने पर फिर से।')}</p>
+              <p className="text-muted">
+                {t('Nothing said yet tonight. The voice speaks when the forecast turns dangerous, and again when the room is safe.', 'आज रात अभी कुछ नहीं कहा गया। पूर्वानुमान ख़तरनाक होने पर आवाज़ बोलती है, और कमरा सुरक्षित होने पर फिर से।')}
+              </p>
             </Panel>
           )}
         </div>
@@ -304,7 +325,10 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
             ))}
           </dl>
           <p className="mt-auto pt-4 text-[0.8125rem] text-faint">
-            {t('Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas; it is not a certified CO alarm.', 'Arduino Mega, साथ में MQ-2, MQ-135, PMS7003 और DHT11। यह धुएँ और गैस का अनुमान लगाता है; यह प्रमाणित CO अलार्म नहीं है।')}{' '}
+            {t(
+              'Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas; it is not a certified CO alarm.',
+              'Arduino Mega, साथ में MQ-2, MQ-135, PMS7003 और DHT11। यह धुएँ और गैस का अनुमान लगाता है; यह प्रमाणित CO अलार्म नहीं है।',
+            )}{' '}
             <a href="/box" className="link text-muted">
               {t('How the box works', 'बॉक्स कैसे काम करता है')}
             </a>
@@ -348,7 +372,12 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
             </div>
           )}
         </Panel>
-        <Panel label={preview ? t('What the family gets · preview', 'परिवार को क्या मिलता है · नमूना') : t("The family's Telegram tonight", 'आज रात परिवार का टेलीग्राम')} tour="telegram" right={<Tag tone="tg">Telegram</Tag>} className="lg:col-span-4">
+        <Panel
+          label={preview ? t('What the family gets · preview', 'परिवार को क्या मिलता है · नमूना') : t("The family's Telegram tonight", 'आज रात परिवार का टेलीग्राम')}
+          tour="telegram"
+          right={<Tag tone="tg">Telegram</Tag>}
+          className="lg:col-span-4"
+        >
           <TelegramPreview chats={preview ? [{ ...messages.family(person), alert: true, time: 'sample' }] : chats} person={person} />
           <p className="mt-3 text-[0.8125rem] text-faint">
             {preview
@@ -473,9 +502,93 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
             </dl>
           </div>
         </Panel>
-        <History incidents={incidents} className="lg:col-span-5" />
+        <OxygenPanel n={n} heater={room?.heater ?? 'gas-heater'} size={room?.size ?? room?.sim?.controls.size ?? 1} sleepers={room?.sleepers ?? room?.sim?.controls.sleepers ?? 2} className="lg:col-span-5" />
+        <History incidents={incidents} className="lg:col-span-12" />
       </section>
     </>
+  )
+}
+
+/**
+ * Oxygen, estimated: the kit has no oxygen sensor, but the shape of the curve gives the air-change rate whatever
+ * the sensors' calibration, and the heater, the room and the sleepers give how fast oxygen is used.
+ */
+function OxygenPanel({ n, heater, size, sleepers, className }: { n?: Now; heater: Heater; size: number; sleepers: number; className?: string }) {
+  const o = n?.o2
+  const kw = heater === 'off' ? undefined : HEATER_KW[heater]
+  const w = o?.window
+  return (
+    <Panel label={t('Oxygen · estimated', 'ऑक्सीजन · अनुमान')} right={<Tag>{t('no sensor needed', 'सेंसर की ज़रूरत नहीं')}</Tag>} className={className}>
+      {!o ? (
+        <p className="text-muted">{t('The estimate starts with the first reading of the night.', 'अनुमान रात की पहली रीडिंग से शुरू होता है।')}</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+            <p className={clsx('title tnum text-[clamp(2rem,3vw,2.75rem)] leading-none', o.now < O2_LOW ? 'text-bad' : 'text-ink')}>{o.now.toFixed(1)}%</p>
+            <p className="text-[0.9375rem] text-muted">
+              {o.at && w
+                ? t(
+                    `could fall to ${O2_CUTOFF}% from ${clockEn(w[0])} with the heater on high, about ${clockEn(o.at)} on its usual setting${w[1] === undefined ? ', and perhaps never on low' : `, ${clockEn(w[1])} on low`}`,
+                    `तेज़ आँच पर ${clockEn(w[0])} से ही ${O2_CUTOFF}% तक गिर सकती है, आम आँच पर लगभग ${clockEn(o.at)} तक${w[1] === undefined ? ', और धीमी आँच पर शायद कभी नहीं' : `, धीमी पर ${clockEn(w[1])} तक`}`,
+                  )
+                : o.burning
+                  ? t(`settles near ${o.settle.toFixed(1)}%`, `लगभग ${o.settle.toFixed(1)}% पर थमेगी`)
+                  : t('the heater looks off', 'हीटर बंद लगता है')}
+            </p>
+          </div>
+          {o.burning && o.floor < o.now - 0.05 && (
+            <p className="mt-1 text-[0.875rem] text-faint">{t(`As low as ${o.floor.toFixed(1)}% if the heater is on high. The alarm goes by that.`, `हीटर तेज़ हो तो ${o.floor.toFixed(1)}% तक। अलार्म इसी को देखता है।`)}</p>
+          )}
+          <OxygenBar now={o.now} floor={o.burning ? o.floor : undefined} settle={o.burning ? o.settle : undefined} />
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-[0.875rem]">
+            {(
+              [
+                [t('Fresh air', 'ताज़ी हवा'), breath(o.ach), sourceName(o.source)],
+                [t('Needed to stay above 19.5%', '19.5% से ऊपर रहने को'), breath(o.airNeeded), t('with the heater on high', 'हीटर तेज़ पर')],
+                [t('Heater', 'हीटर'), kw ? `${kw[0]}–${kw[2]} kW` : '—', t('low to high, the box can’t see the knob', 'धीमा से तेज़, बॉक्स नॉब नहीं देख सकता')],
+                [t('Room', 'कमरा'), `${Math.round(ROOM_M3 * size)} m³`, t(`${sleepers} asleep`, `${sleepers} सो रहे`)],
+              ] as [string, string, string][]
+            ).map(([k, v, note]) => (
+              <div key={k} className="tile px-3.5 py-3">
+                <dt className="text-faint">{k}</dt>
+                <dd className="tnum text-[1.0625rem] font-semibold">{v}</dd>
+                <dd className="text-[0.8125rem] text-faint">{note}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+      <p className="mt-4 text-[0.8125rem] leading-relaxed text-faint">
+        {t(
+          `No sensor in the kit measures oxygen. A heater uses about 0.2 m³ of it for every kWh of heat and a sleeper about 15 litres an hour, and the leaks bring it back as fast as the room changes its air, which the shape of tonight's curve gives away even from uncalibrated sensors. ${O2_CUTOFF}% is where gas codes require an unvented heater's oxygen cut-off to stop the flame; under ${O2_LOW}% air counts as oxygen-deficient. An estimate, never a measurement.`,
+          `किट का कोई सेंसर ऑक्सीजन नहीं नापता। हीटर हर kWh गर्मी के लिए लगभग 0.2 m³ ऑक्सीजन जलाता है और एक सोने वाला लगभग 15 लीटर प्रति घंटा, और दरारें उतनी ही तेज़ी से उसे लौटाती हैं जितनी तेज़ी से कमरा हवा बदलता है, जो आज रात के वक्र के आकार से पता चल जाता है, सेंसर कैलिब्रेट न हों तब भी। ${O2_CUTOFF}% पर गैस नियमों के मुताबिक बिना चिमनी वाले हीटर का ऑक्सीजन कट-ऑफ़ लौ बुझा देना चाहिए; ${O2_LOW}% से नीचे हवा में ऑक्सीजन की कमी मानी जाती है। यह अनुमान है, माप नहीं।`,
+        )}
+      </p>
+    </Panel>
+  )
+}
+
+/** 21% at the right, the cut-off and the low mark marked, today's estimate and where it settles. */
+function OxygenBar({ now, floor, settle }: { now: number; floor?: number; settle?: number }) {
+  const lo = 15
+  const x = (v: number) => `${((Math.min(Math.max(v, lo), 21) - lo) / (21 - lo)) * 100}%`
+  return (
+    <div className="relative mt-7 mb-2 h-2 rounded-full bg-gradient-to-r from-danger via-ember to-ok">
+      {[
+        [O2_CUTOFF, `${O2_CUTOFF}%`],
+        [O2_LOW, `${O2_LOW}%`],
+      ].map(([v, label]) => (
+        <span key={label} className="absolute -top-6 -translate-x-1/2 font-mono text-[11px] text-faint" style={{ left: x(Number(v)) }}>
+          {label}
+        </span>
+      ))}
+      {[O2_CUTOFF, O2_LOW].map((v) => (
+        <span key={v} className="absolute -top-1 -bottom-1 w-[2px] bg-ink/70" style={{ left: x(v) }} />
+      ))}
+      {settle !== undefined && <span className="absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-ink bg-transparent" style={{ left: x(settle) }} />}
+      {floor !== undefined && <span className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-ink/50" style={{ left: x(floor), width: `calc(${x(now)} - ${x(floor)})` }} />}
+      <span className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-bg bg-ink shadow" style={{ left: x(now) }} />
+    </div>
   )
 }
 
@@ -500,10 +613,7 @@ function History({ incidents, className }: { incidents: Incident[]; className?: 
                   <span className="text-[0.8125rem] text-muted">
                     {t('Reached', 'पहुँचा:')} {[t('the room', 'कमरा'), t('the family', 'परिवार'), t('the neighbour', 'पड़ोसी'), t('everyone', 'सब लोग')][Math.max(0, reach - 1)]}
                     {x.ackBy &&
-                      t(
-                        ` · answered by ${x.ackBy} in ${answered! < 60 ? `${answered} s` : `${Math.round(answered! / 60)} min`}`,
-                        ` · ${x.ackBy} ने ${answered! < 60 ? `${answered} सेकंड` : `${Math.round(answered! / 60)} मिनट`} में जवाब दिया`,
-                      )}
+                      t(` · answered by ${x.ackBy} in ${answered! < 60 ? `${answered} s` : `${Math.round(answered! / 60)} min`}`, ` · ${x.ackBy} ने ${answered! < 60 ? `${answered} सेकंड` : `${Math.round(answered! / 60)} मिनट`} में जवाब दिया`)}
                     {closed !== undefined && t(` · clean in ${closed} min`, ` · ${closed} मिनट में साफ़`)}
                   </span>
                 </span>

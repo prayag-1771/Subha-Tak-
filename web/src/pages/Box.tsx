@@ -14,7 +14,7 @@ const parts = (): [typeof Cpu, string, string, string][] => [
     Cpu,
     'Arduino Mega 2560',
     t(
-      'Reads every sensor every 2 seconds, keeps the room’s clean-air baseline and its own danger line, drives the screen and the fan relay.',
+      'Reads every sensor every 2 seconds, keeps the room’s clean-air baseline and its own danger lines for the air and the oxygen, drives the screen and the fan relay.',
       'हर 2 सेकंड में हर सेंसर पढ़ता है, कमरे की साफ़ हवा का आधार और अपनी ख़तरे की रेखा याद रखता है, स्क्रीन और पंखे का रिले चलाता है।',
     ),
     t('USB to the bridge', 'USB से ब्रिज तक'),
@@ -39,6 +39,7 @@ const screen = (): [string, string, string][] => [
   ['AAJ RAAT SAFE', t('Safe tonight', 'आज रात सुरक्षित'), t('When the forecast settles under the line.', 'जब अनुमान रेखा के नीचे ठहर जाए।')],
   ['UTHIYE! KHATRA', t('Wake up! Danger', 'उठिए! ख़तरा'), t('The cloud’s alarm.', 'क्लाउड का अलार्म।')],
   ['KHATRA! KHIDKI!', t('Danger! Window!', 'ख़तरा! खिड़की!'), t('The box’s own line crossed, with or without the internet.', 'बॉक्स की अपनी रेखा पार हुई, इंटरनेट हो या न हो।')],
+  ['O2 KAM! KHIDKI!', t('Oxygen low! Window!', 'ऑक्सीजन कम! खिड़की!'), t('The oxygen line the cloud handed the box is reached, with or without the internet.', 'क्लाउड की दी हुई ऑक्सीजन रेखा छू गई, इंटरनेट हो या न हो।')],
   ['HAWA SAAF HAI', t('The air is clean', 'हवा साफ़ है'), t('After the all-clear.', 'सब ठीक होने के बाद।')],
 ]
 
@@ -206,12 +207,12 @@ export function BoxPage() {
               )}
             </p>
             <pre className="mt-4 overflow-x-auto rounded-[12px] bg-surface-2 p-4 font-mono text-[0.8125rem] leading-relaxed text-muted">
-              {`{"pm1":31,"pm25":${r?.pm25 ?? 48},"pm10":55,"gas":${r?.gas ?? 236},\n "air":${r?.air ?? 251},"temp":${r?.temp ?? 19.5},"rh":${r?.rh ?? 61},\n "fan":${n?.fan ? 1 : 0},"localDanger":0,"warm":1}`}
+              {`{"pm1":31,"pm25":${r?.pm25 ?? 48},"pm10":55,"gas":${r?.gas ?? 236},\n "air":${r?.air ?? 251},"temp":${r?.temp ?? 19.5},"rh":${r?.rh ?? 61},\n "fan":${n?.fan ? 1 : 0},"localDanger":0,"oxyDanger":0,"oxyLine":${room?.state?.boxLine?.on ?? 0},"warm":1}`}
             </pre>
             <p className="mt-2 text-[0.8125rem] text-faint">
               {t(
-                'The line format, with an example: the box sends one every 2 seconds on USB serial at 115200 baud. Commands come back on the same line: F1 / F0 switch the fan, L<text> sets the screen’s second line.',
-                'लाइन का ढाँचा, एक उदाहरण के साथ: बॉक्स हर 2 सेकंड में USB सीरियल पर 115200 baud से एक लाइन भेजता है। आदेश उसी रास्ते लौटते हैं: F1 / F0 पंखा चालू या बंद करते हैं, L<text> स्क्रीन की दूसरी लाइन लिखता है।',
+                'The line format, with an example: the box sends one every 2 seconds on USB serial at 115200 baud. Commands come back on the same line: F1 / F0 switch the fan, L<text> sets the screen’s second line, O<on>,<off> hands it the room’s oxygen line.',
+                'लाइन का ढाँचा, एक उदाहरण के साथ: बॉक्स हर 2 सेकंड में USB सीरियल पर 115200 baud से एक लाइन भेजता है। आदेश उसी रास्ते लौटते हैं: F1 / F0 पंखा चालू या बंद करते हैं, L<text> स्क्रीन की दूसरी लाइन लिखता है, O<on>,<off> उसे कमरे की ऑक्सीजन रेखा देता है।',
               )}
             </p>
           </Panel>
@@ -253,7 +254,7 @@ export function BoxPage() {
             }
             className="lg:col-span-6"
           >
-            <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">{t('The box keeps its own danger line.', 'बॉक्स अपनी ख़तरे की रेखा ख़ुद रखता है।')}</p>
+            <p className="title text-[clamp(1.5rem,2.2vw,2rem)]">{t('The box keeps its own danger lines.', 'बॉक्स अपनी ख़तरे की रेखाएँ ख़ुद रखता है।')}</p>
             <p className="mt-3 leading-relaxed text-muted">
               {t(
                 'It scores the air the same way the cloud does, against its own clean-air baseline. If the level reaches the line, it switches the exhaust fan on and shows KHATRA! KHIDKI! on its screen, whether or not a command can reach it. The fan stays on until the air has been under half the line for two minutes.',
@@ -272,6 +273,25 @@ export function BoxPage() {
                 </div>
               ))}
             </div>
+            <p className="mt-4 leading-relaxed text-muted">
+              {t(
+                'The kit has no oxygen sensor, but the heater’s share of the oxygen used rises and falls with its exhaust. So while it is online, the cloud works out tonight’s exhaust level at which the oxygen could be down to 18% with the heater on high, and hands it to the box. Offline, the box runs the fan at that level too and shows O2 KAM! KHIDKI!, until the exhaust is back under the level at which the oxygen is above 19.5%.',
+                'किट में ऑक्सीजन सेंसर नहीं है, पर हीटर जितनी ऑक्सीजन लेता है वह उसके धुएँ के साथ बढ़ती-घटती है। इसलिए इंटरनेट रहते क्लाउड आज रात का वह धुएँ का स्तर निकालता है जिस पर तेज़ आँच में ऑक्सीजन 18% तक गिर सकती है, और बॉक्स को दे देता है। इंटरनेट न हो तो बॉक्स उस स्तर पर भी पंखा चलाता है और O2 KAM! KHIDKI! दिखाता है, जब तक धुआँ उस स्तर से नीचे न आ जाए जिस पर ऑक्सीजन 19.5% से ऊपर हो।',
+              )}
+            </p>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+              {[
+                [room?.state?.boxLine ? String(room.state.boxLine.on) : '—', t('exhaust: fan on', 'धुआँ: पंखा चालू')],
+                [room?.state?.boxLine ? `< ${room.state.boxLine.off}` : '—', t('for 2 min', '2 मिनट तक')],
+                [t('off', 'बंद'), t('fan off', 'पंखा बंद')],
+              ].map(([a, b]) => (
+                <div key={b} className="tile px-3 py-3">
+                  <p className="tnum font-mono text-[1.375rem] font-medium">{a}</p>
+                  <p className="text-[0.8125rem] text-faint">{b}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[0.8125rem] text-faint">{t("The demo room's line tonight, from its estimate; it changes with the room and the heater.", 'डेमो कमरे की आज रात की रेखा, उसके अनुमान से; कमरे और हीटर के साथ बदलती है।')}</p>
             <a href="/night#offline" className="btn btn-line mt-4">
               {t('Watch a night without Wi-Fi', 'बिना Wi-Fi की एक रात देखिए')} <ArrowRight size={16} />
             </a>

@@ -120,6 +120,8 @@ export class SubahTakStack extends cdk.Stack {
     incidents.grantReadWriteData(ingest)
     validation.grantReadWriteData(ingest)
     bus.grantPutEventsTo(ingest)
+    // the box's own oxygen line goes down on the command topic
+    ingest.addToRolePolicy(new iam.PolicyStatement({ actions: ['iot:Publish'], resources: [`arn:aws:iot:${region}:${account}:topic/subahtak/*/command`] }))
 
     rooms.grantReadWriteData(api)
     readings.grantReadWriteData(api) // a room reset clears its readings
@@ -208,7 +210,7 @@ export class SubahTakStack extends cdk.Stack {
       definitionBody: sfn.DefinitionBody.fromChainable(
         new sfn.Choice(this, 'Warning or all good?')
           .when(sfn.Condition.stringEquals('$.detail-type', 'ForecastSafe'), say('Say: safe tonight', 'safe'))
-          .otherwise(say('Say: bedtime warning in Hindi', 'bedtime', { 'at.$': '$.detail.at' })),
+          .otherwise(say('Say: bedtime warning in Hindi', 'bedtime', { 'at.$': '$.detail.at', 'cause.$': '$.detail.cause' })),
       ),
     })
 
@@ -240,12 +242,7 @@ export class SubahTakStack extends cdk.Stack {
     const look = run('Has the air cleared?', 'check', '$.air')
     counter.next(wait)
     wait.next(look)
-    look.next(
-      new sfn.Choice(this, 'Clear for two minutes?')
-        .when(airClear, close)
-        .when(sfn.Condition.numberGreaterThan('$.loop.n', 360), unresolved)
-        .otherwise(tick.next(wait)),
-    )
+    look.next(new sfn.Choice(this, 'Clear for two minutes?').when(airClear, close).when(sfn.Condition.numberGreaterThan('$.loop.n', 360), unresolved).otherwise(tick.next(wait)))
 
     const everyone = run('Message everyone', 'everyone').next(counter)
     const neighbour = waitFor('Neighbour: knock on the door (3 min)', 'neighbour', 180)

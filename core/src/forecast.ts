@@ -40,7 +40,7 @@ export interface ForecastOptions {
   knownAirChanges?: number
 }
 
-const CLEAN = 5 // index below this counts as clean air
+export const CLEAN = 5 // index below this counts as clean air
 const HOUR = 3_600_000
 // 0.08 … 120 air changes per hour. Even a "sealed" bedroom leaks (around 0.1–0.5 per hour), so slower
 // values are not physical; allowing them only lets an early, nearly straight curve wander.
@@ -68,9 +68,7 @@ function bucketise(samples: Sample[], bucketMs: number): Sample[] {
     if (g) g.push(s)
     else groups.set(key, [s])
   }
-  return [...groups.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([, g]) => ({ t: median(g.map((s) => s.t)), v: median(g.map((s) => s.v)), driver: g[g.length - 1].driver }))
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => ({ t: median(g.map((s) => s.t)), v: median(g.map((s) => s.v)), driver: g[g.length - 1].driver }))
 }
 
 function gridFor(known?: number): number[] {
@@ -117,10 +115,7 @@ function crossing(f: Fit, line: number, t0: number): number | undefined {
  * or the room clearing with the window shut after the heater goes off. Returns undefined
  * unless the curve pins the value down well.
  */
-export function learnAirChanges(
-  samples: Sample[],
-  opts: { bucketMs?: number; minMinutes?: number } = {},
-): { airChangesPerHour: number; r2: number; minutes: number } | undefined {
+export function learnAirChanges(samples: Sample[], opts: { bucketMs?: number; minMinutes?: number } = {}): { airChangesPerHour: number; r2: number; minutes: number } | undefined {
   const pts = bucketise(samples, opts.bucketMs ?? 30_000)
   if (pts.length < 20) return undefined
   const minutes = (pts[pts.length - 1].t - pts[0].t) / 60_000
@@ -191,10 +186,12 @@ export function forecast(samples: Sample[], opts: ForecastOptions = {}): Forecas
   const t0 = pts[0].t
   const settle = Math.max(0, best.A)
 
+  const near = fits.filter((f) => f.sse <= best.sse * 1.25)
   const out: Forecast = {
     ...base,
     settle,
     airChangesPerHour: best.k,
+    kRange: [Math.min(...near.map((f) => f.k)), Math.max(...near.map((f) => f.k))],
     fit: { r2, minutes, points: pts.length },
   }
   if (settle > 80 && best.B < 0) out.freshAirNeeded = settle / 80
@@ -205,11 +202,8 @@ export function forecast(samples: Sample[], opts: ForecastOptions = {}): Forecas
 
   const at = crossing(best, line, t0)
   if (at === undefined) return { ...out, status: 'safe' }
-  const near = fits
-    .filter((f) => f.sse <= best.sse * 1.25)
-    .map((f) => crossing(f, line, t0))
-    .filter((x): x is number => x !== undefined)
-  const window: [number, number] = near.length ? [Math.min(...near), Math.max(...near)] : [at, at]
+  const crossings = near.map((f) => crossing(f, line, t0)).filter((x): x is number => x !== undefined)
+  const window: [number, number] = crossings.length ? [Math.min(...crossings), Math.max(...crossings)] : [at, at]
   return { ...out, status: 'danger-soon', at, etaMs: Math.max(0, at - last.t), window }
 }
 

@@ -44,8 +44,7 @@ const lines = port.pipe(new ReadlineParser({ delimiter: '\n' }))
 const send = (line) => port.write(`${line}\n`)
 
 // LCD has 16 characters and no Devanagari: short Hinglish lines
-const lcdLine = (msg) =>
-  ({ bedtime: 'KHIDKI KHOLIYE', alarm: 'UTHIYE! KHATRA', 'all-clear': 'HAWA SAAF HAI', safe: 'AAJ RAAT SAFE' })[msg.kind] ?? ''
+const lcdLine = (msg) => ({ bedtime: 'KHIDKI KHOLIYE', alarm: 'UTHIYE! KHATRA', 'all-clear': 'HAWA SAAF HAI', safe: 'AAJ RAAT SAFE' })[msg.kind] ?? ''
 
 client.on('connect', () => {
   console.log(`connected to AWS IoT Core as room "${room}"`)
@@ -56,7 +55,9 @@ client.on('message', (_topic, payload) => {
   const msg = JSON.parse(payload.toString())
   if (msg.type === 'fan') send(msg.on ? 'F1' : 'F0')
   if (msg.type === 'say' && lcdLine(msg)) send(`L${lcdLine(msg)}`)
-  console.log('command:', msg.type, msg.kind ?? (msg.on ? 'on' : 'off'))
+  // the room's oxygen line in exhaust units: the box runs the fan by itself at it if the internet goes
+  if (msg.type === 'oxygen-line' && Number.isFinite(msg.on) && Number.isFinite(msg.off)) send(`O${Math.round(msg.on)},${Math.round(msg.off)}`)
+  console.log('command:', msg.type, msg.kind ?? (msg.type === 'oxygen-line' ? `${msg.on}/${msg.off}` : msg.on ? 'on' : 'off'))
 })
 
 let sent = 0
@@ -69,7 +70,10 @@ lines.on('data', (raw) => {
   }
   if (!r.warm) return void process.stdout.write('.') // MQ heaters still warming up
   if (r.temp === -99 || r.rh === -1) return // DHT read failed this time
-  client.publish(telemetry, JSON.stringify({ t: Date.now(), pm25: r.pm25, pm10: r.pm10, pm1: r.pm1, gas: r.gas, air: r.air, temp: r.temp, rh: r.rh, fan: Boolean(r.fan), localDanger: Boolean(r.localDanger) }))
+  client.publish(
+    telemetry,
+    JSON.stringify({ t: Date.now(), pm25: r.pm25, pm10: r.pm10, pm1: r.pm1, gas: r.gas, air: r.air, temp: r.temp, rh: r.rh, fan: Boolean(r.fan), localDanger: Boolean(r.localDanger), oxyDanger: Boolean(r.oxyDanger) }),
+  )
   if (++sent % 15 === 1) console.log(`sent ${sent} readings · PM2.5 ${r.pm25} · gas ${r.gas} · air ${r.air} · ${r.temp} °C ${r.rh}%${r.fan ? ' · fan on' : ''}`)
 })
 port.on('error', (e) => console.error('serial:', e.message))

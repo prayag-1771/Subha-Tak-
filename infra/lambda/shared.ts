@@ -2,7 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import { IoTDataPlaneClient, PublishCommand } from '@aws-sdk/client-iot-data-plane'
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge'
-import type { Baseline, Forecast, Heater, Reading, RoomControls } from '../../core/src/index.ts'
+import type { Baseline, Forecast, Heater, Oxygen, Reading, RoomControls } from '../../core/src/index.ts'
 
 export const env = {
   rooms: process.env.ROOMS_TABLE!,
@@ -37,6 +37,11 @@ export interface Room {
   baseline?: Baseline
   calibration?: Reading[]
   knownAirChanges?: number
+  /** Floor area relative to a small 10 × 10 ft bedroom, and how many sleep here: the oxygen estimate needs both. */
+  size?: number
+  sleepers?: number
+  /** Air changes an hour estimated from the room's description (doors, windows, gaps), before any curve is measured. */
+  described?: number
   learned?: { at: number; r2: number; minutes: number; source: string }
   contacts?: Contact[]
   /** Short code a family member sends to the Telegram bot to link this room. */
@@ -48,12 +53,18 @@ export interface Room {
     parts: { smoke: number; gas: number; air: number }
     reading: Reading
     forecast: Forecast
+    /** Estimated oxygen: no sensor measures it, it follows from the heater, the room and how fast the air changes. */
+    oxygen?: Oxygen
+    /** The oxygen line last handed to the box (exhaust units), so it can run the fan for the oxygen if the internet goes. */
+    boxLine?: { on: number; off: number; sentAt: number }
     updatedAt: number
   }
   episode?: {
     startedAt: number
     warnedAt?: number
     warnedFor?: number
+    /** What the warning was about: the air reaching its line, or the oxygen reaching the cut-off. */
+    warnedCause?: 'air' | 'oxygen'
     safeAt?: number
     incidentId?: string
     clearSince?: number
@@ -86,7 +97,7 @@ export interface Room {
     night: number
     nightStartedAt: number
     controls: RoomControls
-    levels: { t: number; smoke: number; gas: number; air: number; temp: number; rh: number }
+    levels: { t: number; smoke: number; gas: number; air: number; temp: number; rh: number; o2?: number }
     leaseUntil?: number
     /** Changes every time a new night starts, so a run that began before a reset never overwrites it. */
     epoch: number
@@ -192,6 +203,9 @@ export function newLinkCode(): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   return Array.from({ length: 6 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('')
 }
+
+/** What the oxygen estimate needs to know about a room: what the family told us, or the demo room's settings. */
+export const oxygenSetup = (room: Room) => ({ heater: room.heater, size: room.size ?? room.sim?.controls.size ?? 1, sleepers: room.sleepers ?? room.sim?.controls.sleepers ?? 2 })
 
 /** The room's danger line on the Smoke-Gas Index: 100, or 80 where someone more vulnerable sleeps. */
 export const dangerLine = (room: Pick<Room, 'sensitive'>) => (room.sensitive ? 80 : 100)

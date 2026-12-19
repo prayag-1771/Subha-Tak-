@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Forecast, Heater, Reading, RoomControls } from '../../core/src/index.ts'
+import type { Forecast, Heater, Oxygen, Reading, RoomControls } from '../../core/src/index.ts'
 
 export interface RoomView {
   roomId: string
@@ -11,6 +11,9 @@ export interface RoomView {
   /** Someone more vulnerable sleeps here: the room's danger line is 80 instead of 100. */
   sensitive?: boolean
   knownAirChanges?: number
+  size?: number
+  sleepers?: number
+  described?: number
   learned?: { at: number; r2: number; minutes: number; source: string }
   contacts: { name: string; role: 'family' | 'neighbour' }[]
   linkCode?: string
@@ -21,9 +24,13 @@ export interface RoomView {
     parts: { smoke: number; gas: number; air: number }
     reading: Reading
     forecast: Forecast
+    /** The oxygen estimate (its night trace stays in the cloud). */
+    oxygen?: Omit<Oxygen, 'trace'>
+    /** The oxygen line last handed to the box, in exhaust units. */
+    boxLine?: { on: number; off: number; sentAt: number }
     updatedAt: number
   }
-  episode?: { startedAt: number; warnedAt?: number; warnedFor?: number; safeAt?: number; incidentId?: string }
+  episode?: { startedAt: number; warnedAt?: number; warnedFor?: number; warnedCause?: 'air' | 'oxygen'; safeAt?: number; incidentId?: string }
   waiting?: { step: string; since: number }
   validation?: { active: boolean; runId: string; startedAt: number; forecastMadeAt?: number; forecastAt?: number; window?: [number, number] }
   lastMessage?: { id: string; kind: string; hi: string; en: string; audioUrl?: string; at: number; alarm: boolean; by?: string }
@@ -44,6 +51,8 @@ export interface ReadingRow {
 
 export interface Incident {
   incidentId: string
+  /** What started it: the air over its line, or the oxygen estimate at the cut-off. */
+  cause?: 'air' | 'oxygen'
   status: 'open' | 'acknowledged' | 'closed' | 'unresolved'
   startedAt: number
   openedAt: number

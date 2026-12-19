@@ -15,7 +15,7 @@ export interface ChainStep {
 
 export const steps = () =>
   [
-    { key: 'line', name: t('Air crosses the line', 'हवा रेखा पार करती है'), text: t('One event starts the alert', 'एक इवेंट से अलर्ट शुरू'), service: 'EventBridge' },
+    { key: 'line', name: t('Danger reached', 'ख़तरा आ पहुँचा'), text: t('Air over its line or oxygen at 18%', 'हवा रेखा के ऊपर या ऑक्सीजन 18%'), service: 'EventBridge' },
     { key: 'room', name: t('The room', 'कमरा'), text: t('Siren, Hindi voice, fan on · 1 min', 'सायरन, हिन्दी आवाज़, पंखा चालू · 1 मिनट'), service: 'Polly · IoT Core' },
     { key: 'family', name: t('Family', 'परिवार'), text: t('Telegram voice note · 2 min', 'टेलीग्राम वॉइस नोट · 2 मिनट'), service: 'Telegram' },
     { key: 'neighbour', name: t('Neighbour', 'पड़ोसी'), text: t('Asked to knock · 3 min', 'दरवाज़ा खटखटाने को कहा · 3 मिनट'), service: 'Telegram' },
