@@ -157,8 +157,8 @@ const tourSteps = (): TourStep[] => [
     title: t('If nobody acts on the warning', 'अगर चेतावनी पर कोई कुछ न करे'),
     service: 'Step Functions',
     text: t(
-      'The room, then the family, then a neighbour, then everyone, until someone answers and the air is clean. One tap stops it.',
-      'पहले कमरा, फिर परिवार, फिर पड़ोसी, फिर सब लोग, जब तक कोई जवाब न दे और हवा साफ़ न हो जाए। एक टैप से यह रुक जाता है।',
+      'First the room: a siren, the Hindi voice, and the exhaust fan switched on through IoT Core. Then the family, a neighbour, everyone, until someone answers and the air is clean; then the fan goes off. One tap stops the escalation.',
+      'पहले कमरा: सायरन, हिन्दी आवाज़, और IoT Core से एग्ज़ॉस्ट फ़ैन चालू। फिर परिवार, पड़ोसी, सब लोग, जब तक कोई जवाब न दे और हवा साफ़ न हो जाए; फिर पंखा बंद। एक टैप से कड़ी आगे बढ़ना रुक जाती है।',
     ),
   },
   {
