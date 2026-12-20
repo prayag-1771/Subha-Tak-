@@ -1,0 +1,38 @@
+/* The map's own furniture in the site's dark warm colours. */
+.ward-tip .maplibregl-popup-content {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+.ward-tip.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.ward-tip.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.ward-tip.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--border-strong);
+}
+.ward-tip.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.ward-tip.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.ward-tip.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--border-strong);
+}
+.ward-map .maplibregl-ctrl-attrib {
+  background: rgb(23 22 20 / 0.8);
+  color: var(--faint);
+}
+.ward-map .maplibregl-ctrl-attrib a {
+  color: var(--muted);
+}
+.ward-map .maplibregl-ctrl-group {
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+}
+.ward-map .maplibregl-ctrl-group button + button {
+  border-top-color: var(--border-strong);
+}
+.ward-map .maplibregl-ctrl-icon {
+  filter: invert(0.9);
+}

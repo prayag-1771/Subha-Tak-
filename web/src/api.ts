@@ -92,6 +92,10 @@ export interface ValidationRun {
 interface Config {
   apiUrl: string
   botUsername?: string
+  /** The phone stack's endpoint for the call simulator (SubahTakPhone), when it is deployed. */
+  phoneUrl?: string
+  /** The health worker's view (SubahTakWard stack): its API, sign-in and map key. Absent until that stack is deployed. */
+  ward?: { apiUrl: string; region: string; userPoolId: string; clientId: string; loginDomain: string; mapKey?: string }
 }
 
 let configPromise: Promise<Config> | undefined

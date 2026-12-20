@@ -7,6 +7,11 @@ cdk.out/
 # generated at deploy time: endpoints, pool ids, bot token never go in git
 web/public/config.json
 infra/cdk-outputs.json
+infra/cdk-outputs-*.json
 bridge/certs/
+# a box's own certificate and key, written by scripts/provision-box.mjs
+firmware/subah_tak_wifi/secrets.h
+.boxes/
+infra/cdk-outputs-*.json
 .DS_Store
 Thumbs.db

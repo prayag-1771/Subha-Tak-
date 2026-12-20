@@ -1,8 +1,8 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { IoTDataPlaneClient, PublishCommand } from '@aws-sdk/client-iot-data-plane'
+import { GetThingShadowCommand, IoTDataPlaneClient, PublishCommand, UpdateThingShadowCommand } from '@aws-sdk/client-iot-data-plane'
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge'
-import type { Baseline, Forecast, Heater, Oxygen, Reading, RoomControls, RoomDescription } from '../../core/src/index.ts'
+import { shadowDesired, thingName, type Baseline, type BoxState, type Forecast, type Heater, type Oxygen, type Reading, type RoomControls, type RoomDescription } from '../../core/src/index.ts'
 
 export const env = {
   rooms: process.env.ROOMS_TABLE!,
@@ -183,6 +183,32 @@ export async function clearReadings(roomId: string): Promise<number> {
 
 export async function publish(topic: string, payload: unknown): Promise<void> {
   await iot.send(new PublishCommand({ topic, qos: 0, payload: Buffer.from(JSON.stringify(payload)) }))
+}
+
+/**
+ * What the cloud wants a room's box to hold (fan, screen line, oxygen line, danger line), written to its thing's
+ * classic shadow beside the command it publishes, so a box that was offline catches up when it reconnects. Only
+ * rooms with a real box: the demo room's simulator reads its controls instead. Never fails the caller.
+ */
+export async function desire(room: Pick<Room, 'roomId' | 'kind'>, state: BoxState): Promise<void> {
+  const doc = shadowDesired(state)
+  if (room.kind !== 'device' || !doc) return
+  try {
+    await iot.send(new UpdateThingShadowCommand({ thingName: thingName(room.roomId), payload: Buffer.from(JSON.stringify(doc)) }))
+  } catch (e) {
+    log('shadow-failed', { roomId: room.roomId, error: String(e) })
+  }
+}
+
+/** A room's box shadow as stored, or undefined when it has none. */
+export async function boxShadow(roomId: string): Promise<unknown> {
+  try {
+    const r = await iot.send(new GetThingShadowCommand({ thingName: thingName(roomId) }))
+    return r.payload ? JSON.parse(Buffer.from(r.payload).toString()) : undefined
+  } catch (e) {
+    if ((e as { name?: string }).name === 'ResourceNotFoundException') return undefined
+    throw e
+  }
 }
 
 export type EventType = 'BedtimeWarning' | 'ForecastSafe' | 'AirDangerous'

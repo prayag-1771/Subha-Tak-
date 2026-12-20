@@ -1,14 +1,41 @@
 // One handler for every step the two Step Functions flows take: speaking in the room, messaging
 // family and neighbours, switching the fan, checking whether the air has cleared, and closing.
 // The flows decide the order and the waiting; this file only carries out each step.
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import { SFNClient, SendTaskSuccessCommand } from '@aws-sdk/client-sfn'
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm'
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb'
-import { clockHi, messages, type Message } from '../../core/src/index.ts'
-import { ddb, env, getRoom, log, patchRoom, publish, type Contact, type Room } from './shared.ts'
+import { SCREEN_LINES, clockHi, messages, type Message } from '../../core/src/index.ts'
+import { ddb, desire, env, getRoom, log, patchRoom, publish, type Contact, type Room } from './shared.ts'
 import { friendly, speak } from './voice.ts'
 import { alert, tg } from './telegram-api.ts'
 
 const sfn = new SFNClient({})
+const lambda = new LambdaClient({})
+const ssm = new SSMClient({})
+
+/** The phone stack's dialler, if SubahTakPhone is deployed (it writes its name here); looked up once per container. */
+let phoneFn: Promise<string | undefined> | undefined
+const phoneDialler = () =>
+  (phoneFn ??= ssm
+    .send(new GetParameterCommand({ Name: '/subahtak/phone/neighbour-fn' }))
+    .then((r) => r.Parameter?.Value || undefined)
+    .catch(() => undefined))
+
+/** Hands the neighbour step to the phone stack as well: it phones the room's neighbours ("press 1 if you are going"),
+ *  or, with no number attached, only logs who it would call. Their key releases the chain with the same token. */
+async function phoneNeighbours(room: Room, input: Input): Promise<boolean> {
+  const fn = await phoneDialler()
+  if (!fn) return false
+  try {
+    const Payload = Buffer.from(JSON.stringify({ kind: 'neighbour', roomId: room.roomId, incidentId: input.incidentId, person: room.person, taskToken: input.taskToken }))
+    await lambda.send(new InvokeCommand({ FunctionName: fn, InvocationType: 'Event', Payload }))
+    return true
+  } catch (e) {
+    log('phone-failed', { roomId: room.roomId, error: String(e).slice(0, 200) })
+    return false
+  }
+}
 const MIN = 60_000
 
 type Step = 'bedtime' | 'safe' | 'room-alarm' | 'family' | 'neighbour' | 'everyone' | 'check' | 'close' | 'unresolved'
@@ -44,12 +71,14 @@ async function toRoom(room: Room, kind: string, msg: Message, opts: { alarm: boo
   const lastMessage = { id, kind, hi: text, en: msg.en, audioUrl, at: Date.now(), alarm: opts.alarm, by: opts.by }
   await patchRoom(room.roomId, { lastMessage })
   await publish(`subahtak/${room.roomId}/command`, { type: 'say', ...lastMessage })
+  if (SCREEN_LINES[kind]) await desire(room, { screen: SCREEN_LINES[kind] })
   return audioUrl
 }
 
 async function setFan(room: Room, on: boolean) {
   if (!room.hasFan) return false
   await publish(`subahtak/${room.roomId}/command`, { type: 'fan', on })
+  await desire(room, { fan: on })
   if (room.kind === 'sim') {
     await ddb
       .send(
@@ -122,7 +151,8 @@ export async function handler(input: Input): Promise<Record<string, unknown>> {
       const who = input.step === 'family' ? family : neighbours
       const msg = input.step === 'family' ? messages.family(room.person) : messages.neighbour(room.person)
       const sent = await tellContacts(room, who, msg, true)
-      await addStep(room, input.incidentId, input.step, { sent })
+      const phoned = input.step === 'neighbour' ? await phoneNeighbours(room, input) : false
+      await addStep(room, input.incidentId, input.step, phoned ? { sent, phoned } : { sent })
       if (!sent) {
         // nobody to reach at this step: move the chain on straight away
         await sfn.send(new SendTaskSuccessCommand({ taskToken: input.taskToken!, output: JSON.stringify({ ack: false, skipped: true }) }))

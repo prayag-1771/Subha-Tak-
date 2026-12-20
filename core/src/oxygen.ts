@@ -164,6 +164,37 @@ export function traceAdd(trace: NightTrace | undefined, t: number, v: number): N
 
 const traceSamples = (tr: NightTrace) => tr.v.map((v, i) => ({ t: tr.t0 + i * TRACE_STEP, v }))
 
+/**
+ * A room's description is for the room shut. A shut room at that rate keeps filling for hours, so once the heater has
+ * burned for an hour tonight's curve can check it: how much the exhaust rose over the last 40 minutes, against how
+ * much a room at that rate would still be rising. If it rose far less (a window open a crack, the door ajar), the
+ * room is breathing faster tonight, and the rate that explains the rise is used instead. It never goes below the
+ * description, so a room that fills as described, or faster, keeps the description's warning.
+ */
+export function describedRate(trace: NightTrace, ach: number): number {
+  const v = trace.v
+  const lit = v.findIndex((x) => x >= 2)
+  const back = 20 // steps: 40 minutes
+  const burning = lit < 0 ? 0 : v.length - 1 - lit
+  if (burning < 30) return ach // under an hour: too early to tell
+  const mean = (i: number) => (v[i] + v[i - 1] + v[i - 2]) / 3
+  const then = mean(v.length - 1 - back)
+  if (then <= 0) return ach
+  const rose = mean(v.length - 1) / then - 1
+  const T = (burning * TRACE_STEP) / HOUR
+  const dT = (back * TRACE_STEP) / HOUR
+  const rise = (k: number) => (1 - Math.exp(-k * T)) / (1 - Math.exp(-k * (T - dT))) - 1
+  if (rose >= 0.4 * rise(ach)) return ach
+  let [lo, hi] = [ach, 6]
+  if (rose <= rise(hi)) return hi
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2
+    if (rise(mid) > rose) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+
 /** A room's running oxygen estimate, carried from reading to reading. */
 export interface Oxygen extends OxygenForecast {
   t: number
@@ -213,7 +244,7 @@ export function trackOxygen(prev: Oxygen | undefined, o: { t: number; setup: Oxy
   }
   const night = !fitted ? prev!.night : { n: trace.v.length, t0: trace.t0, known: o.known, settle: fitted.settle, airChangesPerHour: fitted.airChangesPerHour, kRange: fitted.kRange, fit: fitted.fit }
   // a short, nearly straight rise doesn't pin the rate down yet (it can look like 2.7 an hour in a room at 0.25)
-  let { ach, source } = airForOxygen((night.fit?.minutes ?? 0) >= 40 ? night : {}, o.known, o.described)
+  let { ach, source } = airForOxygen((night.fit?.minutes ?? 0) >= 40 ? night : {}, o.known, o.described && describedRate(trace, o.described))
   // A window thrown open shows in the last few minutes long before the whole-night fit has enough of the
   // falling curve: while the air is clearly clearing and the short fit is good, trust its faster rate.
   const f = o.fast
