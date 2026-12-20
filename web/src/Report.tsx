@@ -65,9 +65,20 @@ export function fromRun(r: NightRun, upTo?: number): ReportData {
   }
 }
 
+/**
+ * When the live room's night began. At 7 AM the demo room books its next night for 10 PM, and until the first reading of
+ * that night arrives every reading is older than it: then this is the night that just ended, which began 24 hours earlier.
+ */
+export function liveNightStart(room: RoomView | undefined, rows: ReadingRow[]): number | undefined {
+  const booked = room?.sim?.nightStartedAt
+  const last = rows[rows.length - 1]?.t
+  if (booked === undefined) return rows[0]?.t
+  return last !== undefined && booked > last ? booked - 24 * 60 * MIN : booked
+}
+
 /** Tonight so far in the live room. Alert durations are in real minutes: the alert chain waits in real time. */
 export function fromLive(room: RoomView, rows: ReadingRow[], incident?: Incident): ReportData | undefined {
-  const from = room.sim?.nightStartedAt ?? rows[0]?.t
+  const from = liveNightStart(room, rows)
   if (!from || !room.state) return undefined
   const night = rows.filter((r) => r.t >= from)
   if (night.length < 2) return undefined
@@ -110,8 +121,11 @@ export function fromLive(room: RoomView, rows: ReadingRow[], incident?: Incident
         ? tr(`Warned at ${clock(warnedAt)} that the oxygen could run low by ${by ?? 'later tonight'}.`, `${clock(warnedAt)} पर चेतावनी दी गई कि ऑक्सीजन ${by ? `${by} तक` : 'आज रात बाद में'} कम हो सकती है।`)
         : tr(`Warned at ${clock(warnedAt)} that the air could turn poisonous by ${by ?? 'later tonight'}.`, `${clock(warnedAt)} पर चेतावनी दी गई कि हवा ${by ? `${by} तक` : 'आज रात बाद में'} ज़हरीली हो सकती है।`)) +
       (ep?.safeAt ? tr(' Then the room turned safe.', ' फिर कमरा सुरक्षित हो गया।') : tr(' The air has stayed under the line so far.', ' अब तक हवा रेखा से नीचे रही है।'))
-  } else if (peak < line) sentence = tr(`The air has peaked at ${Math.round(peak)} so far tonight, under the danger line of ${line}.`, `आज रात अब तक हवा ज़्यादा से ज़्यादा ${Math.round(peak)} तक गई है, ${line} की ख़तरे की रेखा से नीचे।`)
-  else sentence = tr(`The air has reached ${Math.round(peak)} tonight.`, `आज रात हवा ${Math.round(peak)} तक पहुँच गई है।`)
+  } else if (peak < line)
+    sentence = done
+      ? tr(`The air peaked at ${Math.round(peak)} last night, under the danger line of ${line}.`, `पिछली रात हवा ज़्यादा से ज़्यादा ${Math.round(peak)} तक गई, ${line} की ख़तरे की रेखा से नीचे।`)
+      : tr(`The air has peaked at ${Math.round(peak)} so far tonight, under the danger line of ${line}.`, `आज रात अब तक हवा ज़्यादा से ज़्यादा ${Math.round(peak)} तक गई है, ${line} की ख़तरे की रेखा से नीचे।`)
+  else sentence = done ? tr(`The air reached ${Math.round(peak)} last night.`, `पिछली रात हवा ${Math.round(peak)} तक पहुँची।`) : tr(`The air has reached ${Math.round(peak)} tonight.`, `आज रात हवा ${Math.round(peak)} तक पहुँच गई है।`)
   return {
     person: room.person,
     from,
@@ -233,7 +247,7 @@ export function MorningReport({ d, live, className, tour }: { d: ReportData; liv
     )
   return (
     <Panel
-      label={live ? tr('Tonight so far · morning report', 'अब तक की रात · सुबह की रिपोर्ट') : tr('Morning report', 'सुबह की रिपोर्ट')}
+      label={live && !d.done ? tr('Tonight so far · morning report', 'अब तक की रात · सुबह की रिपोर्ट') : live ? tr('Last night · morning report', 'पिछली रात · सुबह की रिपोर्ट') : tr('Morning report', 'सुबह की रिपोर्ट')}
       right={<Tag tone={d.alarmAt ? 'danger' : d.done ? 'good' : 'muted'}>{d.done ? (d.alarmAt ? tr('Alarm night', 'अलार्म वाली रात') : tr('Quiet night', 'शांत रात')) : tr('In progress', 'चल रही है')}</Tag>}
       className={className}
       tour={tour}

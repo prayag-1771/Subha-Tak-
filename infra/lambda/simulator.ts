@@ -119,6 +119,8 @@ export async function handler(): Promise<void> {
     const hour = istHour(reading.t)
     if (hour >= 7 && hour < 12 && reading.t - s.nightStartedAt > 3 * 3_600_000) {
       await nextNight(room!, reading.t)
+      // hand the lease back, so the next tick starts the new night at once instead of waiting it out
+      await ddb.send(new UpdateCommand({ TableName: env.rooms, Key: { roomId }, UpdateExpression: 'SET sim.leaseUntil = :zero', ExpressionAttributeValues: { ':zero': 0 } }))
       return
     }
     await sleep(FRAME_SIM_MS / Math.max(1, s.speed))

@@ -16,7 +16,7 @@ import { SHUT, breath, heaterName, hm, likely, moves, readRoom, sourceName, type
 import { NightChart } from './NightChart.tsx'
 import { usePipeline } from './pipeline.ts'
 import { TelegramPreview, type Chat } from './Previews.tsx'
-import { MorningReport, fromLive } from './Report.tsx'
+import { MorningReport, fromLive, liveNightStart } from './Report.tsx'
 import { clock } from './replay.ts'
 import { useLiveToasts } from './useLiveToasts.tsx'
 import { Voice } from './Voice.tsx'
@@ -65,7 +65,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
   const parts = room?.state?.parts
   const person = nameOf(room?.person ?? 'Sunita ji')
   const report = room ? fromLive(room, rows, incident) : undefined
-  const from = room?.sim?.nightStartedAt ?? rows[0]?.t ?? 0
+  const from = liveNightStart(room, rows) ?? 0
   const tonightAlerts = (incidents ?? []).filter((i) => i.startedAt >= from)
   const counts: [string, number, string][] = [
     [t('Readings stored', 'रीडिंग सहेजी गईं'), rows.filter((x) => x.t >= from).length, 'DynamoDB'],
@@ -431,7 +431,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
           <MorningReport d={report} live tour="report" className="lg:col-span-7" />
         ) : (
           <Panel label={t('Tonight so far · morning report', 'अब तक की रात · सुबह की रिपोर्ट')} tour="report" className="lg:col-span-7">
-            <p className="text-muted">{t("The report fills in as the night's readings arrive.", 'रात की रीडिंग आने के साथ रिपोर्ट भरती जाती है।')}</p>
+            <p className="text-muted">{t('A new night has just begun. The report fills in with its first readings, in a few seconds.', 'नई रात अभी शुरू हुई है। पहली रीडिंग आते ही, कुछ सेकंड में, रिपोर्ट भरने लगती है।')}</p>
           </Panel>
         )}
       </section>
