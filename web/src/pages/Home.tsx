@@ -72,8 +72,8 @@ const questions = (): [string, string][] => [
   [
     t('Is this a carbon monoxide alarm?', 'क्या यह कार्बन मोनोऑक्साइड अलार्म है?'),
     t(
-      'No. It estimates how much combustion gas and smoke have built up, using low-cost sensors, and how far the oxygen has fallen, from the heater, the room and how fast the air changes. It measures neither carbon monoxide nor oxygen and it is not certified. If you can buy a certified CO alarm, buy one and use both.',
-      'नहीं। यह सस्ते सेंसरों से अनुमान लगाता है कि कमरे में जलने की गैस और धुआँ कितना जमा हो गया है, और हीटर, कमरे और हवा बदलने की रफ़्तार से यह कि ऑक्सीजन कितनी गिरी है। यह न कार्बन मोनोऑक्साइड नापता है न ऑक्सीजन, और प्रमाणित नहीं है। अगर प्रमाणित CO अलार्म ख़रीद सकते हैं, तो ख़रीदिए और दोनों का इस्तेमाल कीजिए।',
+      'No. It estimates how much combustion gas and smoke have built up, using low-cost sensors, and how far the oxygen has fallen, from the heater, the room and how fast the air changes. It is a forecast that works alongside a certified CO alarm: if you can buy one, buy one and use both.',
+      'नहीं। यह सस्ते सेंसरों से अनुमान लगाता है कि कमरे में जलने की गैस और धुआँ कितना जमा हो गया है, और हीटर, कमरे और हवा बदलने की रफ़्तार से यह कि ऑक्सीजन कितनी गिरी है। यह एक पूर्वानुमान है जो प्रमाणित CO अलार्म के साथ काम करता है: अगर ख़रीद सकते हैं, तो ख़रीदिए और दोनों का इस्तेमाल कीजिए।',
     ),
   ],
   [

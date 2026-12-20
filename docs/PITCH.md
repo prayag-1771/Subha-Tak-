@@ -22,7 +22,7 @@ Two minutes, eight slides, and every figure with its source. The family is a **c
 
 **[1:50] On AWS.** IoT Core, Lambda, DynamoDB, Step Functions, Polly in Hindi, SageMaker for a room's leakiness, Bedrock Guardrails, Cognito and Location for health workers. About twenty dollars per family per winter at list price.
 
-**[1:58] Close.** It is not a certified CO alarm. It is a bedtime forecast, so the family makes it to morning. *Subah Tak.*
+**[1:58] Close.** It works beside a CO alarm, not instead of one. It is a bedtime forecast, so the family makes it to morning. *Subah Tak.*
 
 Before recording, play the *Warning ignored* night on the site and read the times off it; the ones above are from the current replay.
 
@@ -37,7 +37,7 @@ Before recording, play the *Warning ignored* night on the site and read the time
 | 5 | **The night the warning is ignored (simulated)** | 9:06 warning → 10:15 box fan + siren + Hindi voice → 10:16 family → 10:18 neighbour → 10:20 answered → 10:25 all clear, fan off. Unwatched, with no working cut-off: 13.8% oxygen |
 | 6 | **Families without a box, and the people who look after them** | The 9:30 PM Hindi call (five keys, tonight's forecast); the health worker's cold-night map; Ask Subah Tak in Hindi, answered only from checked documents |
 | 7 | **Tested on 200 simulated nights, checked against published measurements** | 23/23 and 44/44 warned in time, about 3.5 h ahead; 67 cautious warnings; alarm a median 43 min before 18%, 18 unneeded; SageMaker: 17,640 simulated rooms, 27% median error (rules: 28%) |
-| 8 | **On AWS, about $20 a family a winter; honest limits** | The architecture map. DynamoDB is two thirds of the bill. Limits: not a CO alarm, no CO or oxygen sensor yet, simulated rooms (checked against published measurements), no live phone calls |
+| 8 | **On AWS, about $20 a family a winter; honest limits** | The architecture map. DynamoDB is two thirds of the bill. Limits: works alongside a CO alarm rather than replacing it, the oxygen is an estimate, simulated rooms (checked against published measurements), no live phone calls |
 
 ## Figures and sources
 
@@ -63,7 +63,7 @@ Before recording, play the *Warning ignored* night on the site and read the time
 
 ## What we must not say
 
-- That Subah Tak is a CO alarm, certified, or a replacement for one; that it measures carbon monoxide or oxygen.
+- That Subah Tak is a CO alarm, certified, or a replacement for one. Name only what the sensors read: smoke, burnable gases, temperature and humidity; the oxygen is an estimate.
 - Any number of lives saved, or that it "would have prevented" any named death.
 - How much carbon monoxide a heater or angithi gives off, in any unit.
 - "95% of CO deaths in India happen in winter": it is 53 of 56 autopsies at one hospital.

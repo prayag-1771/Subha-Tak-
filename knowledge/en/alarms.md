@@ -21,4 +21,4 @@ The US EPA advises a carbon monoxide alarm on each floor of a home, outside each
 
 ## Subah Tak is not a carbon monoxide alarm
 
-Subah Tak estimates smoke and gas with low-cost sensors and forecasts the night ahead. It does not measure carbon monoxide, and it is not a certified carbon monoxide alarm. It does not replace one. If you can get a certified alarm, use it as well.
+Subah Tak tracks the smoke and gas a heater builds up in a shut room, using low-cost sensors, and forecasts the night ahead. It works alongside a certified carbon monoxide alarm, not in place of one. If you can get a certified alarm, use it as well.

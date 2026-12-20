@@ -375,10 +375,10 @@ export function BoxPage() {
         <Panel label={t('Honest limits', 'सच्ची सीमाएँ')} right={<Tag tone="danger">{t('Read this', 'इसे पढ़िए')}</Tag>}>
           <div className="grid gap-6 md:grid-cols-3">
             <p className="leading-relaxed text-muted">
-              <b className="text-ink">{t('It does not measure carbon monoxide.', 'यह कार्बन मोनोऑक्साइड नहीं नापता।')}</b>{' '}
+              <b className="text-ink">{t('It works alongside a CO alarm.', 'यह CO अलार्म के साथ काम करता है।')}</b>{' '}
               {t(
-                'The index estimates how much combustion gas and smoke have built up, from low-cost sensors. It is not a certified CO alarm. If you can buy one, use both.',
-                'इंडेक्स सस्ते सेंसरों से अंदाज़ा लगाता है कि कितनी गैस और धुआँ जमा हुआ है। यह प्रमाणित CO अलार्म नहीं है। अगर आप एक ख़रीद सकें, तो दोनों लगाइए।',
+                'The index estimates how much combustion gas and smoke have built up, from low-cost sensors. Keep a certified CO alarm too, if you can buy one, and use both.',
+                'इंडेक्स सस्ते सेंसरों से अंदाज़ा लगाता है कि कितनी गैस और धुआँ जमा हुआ है। अगर आप प्रमाणित CO अलार्म ख़रीद सकें, तो उसे भी लगाइए और दोनों का इस्तेमाल कीजिए।',
               )}
             </p>
             <p className="leading-relaxed text-muted">

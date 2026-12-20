@@ -145,7 +145,7 @@ The virtual box connects exactly as the ESP8266 would, plays a room from the sim
 
 ## Honest limits
 
-- The Smoke-Gas Index compares each low-cost sensor with the room's own clean air. It estimates how much combustion gas and smoke have built up; **it does not measure carbon monoxide, and Subah Tak is not a certified CO alarm**. A product version adds an electrochemical CO sensor.
+- The Smoke-Gas Index compares each low-cost sensor with the room's own clean air. It estimates how much combustion gas and smoke have built up. **Subah Tak works alongside a certified CO alarm, not in place of one**; a product version adds an electrochemical CO sensor to the box.
 - Our tests use incense smoke in a sealed box as a safe stand-in for a heater in a room. We never burn a heater or angithi indoors to test.
 - **The "nobody watching" oxygen figure assumes a heater with no working cut-off.** A gas heater whose oxygen cut-off works switches itself off near 18%; the replay's unwatched gas-heater room keeps burning, as an angithi or a heater with a missing or failed cut-off would.
 - **The oxygen is an estimate, never a measurement.** It rests on rough heater strengths, a well-mixed room and the air-change rate in the curve; the knob's setting is unknown, which is why the warning and the alarm go by the high setting. A product version would add an oxygen sensor beside the CO sensor.

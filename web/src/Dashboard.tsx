@@ -337,10 +337,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
             ))}
           </dl>
           <p className="mt-auto pt-4 text-[0.8125rem] text-faint">
-            {t(
-              'Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas; it is not a certified CO alarm.',
-              'Arduino Mega, साथ में MQ-2, MQ-135, PMS7003 और DHT11। यह धुएँ और गैस का अनुमान लगाता है; यह प्रमाणित CO अलार्म नहीं है।',
-            )}{' '}
+            {t('Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas, alongside a certified CO alarm.', 'Arduino Mega, साथ में MQ-2, MQ-135, PMS7003 और DHT11। यह प्रमाणित CO अलार्म के साथ, धुएँ और गैस का अनुमान लगाता है।')}{' '}
             <a href="/box" className="link text-muted">
               {t('How the box works', 'बॉक्स कैसे काम करता है')}
             </a>

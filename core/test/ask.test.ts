@@ -28,7 +28,7 @@ test('every document is written in both languages, section for section, from the
   }
 })
 
-test('the documents never give gas amounts, name the emergency numbers, and say Subah Tak is not a certified CO alarm', () => {
+test('the documents never give gas amounts, name the emergency numbers, and say Subah Tak works alongside a certified CO alarm, not in place of one', () => {
   for (const d of docs) for (const s of d.sections) assert.equal(hasGasAmounts(s.text), false, `${d.lang}/${d.id}: ${s.heading}`)
   const all = (lang: string) =>
     docs
@@ -41,21 +41,21 @@ test('the documents never give gas amounts, name the emergency numbers, and say 
       .get('alarms')!
       .sections.map((s) => s.text)
       .join(' '),
-    /not a certified carbon monoxide alarm/,
+    /alongside a certified carbon monoxide alarm, not in place of one/,
   )
   assert.match(
     byId('en')
       .get('subah-tak')!
       .sections.map((s) => s.text)
       .join(' '),
-    /not a certified carbon monoxide alarm/,
+    /alongside a certified carbon monoxide alarm, not in place of one/,
   )
   assert.match(
     byId('hi')
       .get('subah-tak')!
       .sections.map((s) => s.text)
       .join(' '),
-    /प्रमाणित कार्बन मोनोऑक्साइड अलार्म नहीं है/,
+    /प्रमाणित कार्बन मोनोऑक्साइड अलार्म के साथ काम करता है, उसकी जगह नहीं/,
   )
 })
 

@@ -20,7 +20,7 @@ If the warning is ignored and the air turns bad, Subah Tak sounds an alarm in th
 
 ## What it cannot do
 
-Subah Tak does not measure carbon monoxide, and it is not a certified carbon monoxide alarm. It has no oxygen sensor: the oxygen is an estimate from the heater, the sleepers and how fast the room changes its air. The fan helps only where the room has an exhaust fan.
+Subah Tak tracks the smoke and burnable gases a heater gives off, and works alongside a certified carbon monoxide alarm, not in place of one. The oxygen is an estimate from the heater, the sleepers and how fast the room changes its air. The fan helps only where the room has an exhaust fan.
 
 ## Without the box
 
