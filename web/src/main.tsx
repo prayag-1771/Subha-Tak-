@@ -17,6 +17,7 @@ const NightPage = lazy(() => import('./pages/Night.tsx').then((m) => ({ default:
 const StreetPage = lazy(() => import('./pages/Street.tsx').then((m) => ({ default: m.StreetPage })))
 const BoxPage = lazy(() => import('./pages/Box.tsx').then((m) => ({ default: m.BoxPage })))
 const AccuracyPage = lazy(() => import('./pages/Accuracy.tsx').then((m) => ({ default: m.AccuracyPage })))
+const CallPage = lazy(() => import('./pages/Call.tsx').then((m) => ({ default: m.CallPage })))
 
 /** A page that fails to load (a new deploy, a dropped connection) says so and offers a reload, instead of a blank screen. */
 class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -35,7 +36,9 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
           <button type="button" onClick={() => window.location.reload()} className="mt-5 h-11 rounded-full bg-ember px-6 font-semibold text-accent-ink">
             {t('Reload', 'दोबारा खोलिए')}
           </button>
-          <p className="mt-6 text-[0.875rem] text-faint">{t('In an emergency do not wait for this page: open the windows, take everyone outside and call 112.', 'आपात स्थिति में इस पन्ने का इंतज़ार मत कीजिए: खिड़कियाँ खोलिए, सबको बाहर ले जाइए और 112 पर फ़ोन कीजिए।')}</p>
+          <p className="mt-6 text-[0.875rem] text-faint">
+            {t('In an emergency do not wait for this page: open the windows, take everyone outside and call 112.', 'आपात स्थिति में इस पन्ने का इंतज़ार मत कीजिए: खिड़कियाँ खोलिए, सबको बाहर ले जाइए और 112 पर फ़ोन कीजिए।')}
+          </p>
         </div>
       </div>
     )
@@ -69,6 +72,7 @@ function App() {
   if (page === 'street') return <StreetPage />
   if (page === 'box') return <BoxPage />
   if (page === 'accuracy') return <AccuracyPage />
+  if (page === 'call') return <CallPage />
   return <Home />
 }
 

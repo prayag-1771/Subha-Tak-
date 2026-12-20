@@ -298,6 +298,9 @@ export function callParts(lines: Message[], lang: 'hi' | 'en' = 'hi'): { p1: str
   }
 }
 
+/** The person the site's call simulator names in the neighbour's call: the demo room's. */
+export const CALL_PERSON = 'Dadi'
+
 /** The night alert chain's neighbour step, as a phone call. */
 export function neighbourCall(person: string): { prompt: Message; again: Message; going: Message; cannot: Message; noAnswer: Message } {
   const knock = messages.neighbour(person)

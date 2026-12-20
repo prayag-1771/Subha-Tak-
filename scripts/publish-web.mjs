@@ -3,16 +3,23 @@
 // AWS Amplify Hosting as a manual deployment (no Git connection needed).
 //
 //   node scripts/publish-web.mjs [--profile <name>]
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { crc32, deflateRawSync } from 'node:zlib'
 import path from 'node:path'
-import { aws, getParam, ok, outputs, run, sleep, step, WEB } from './lib.mjs'
+import { aws, getParam, INFRA, ok, outputs, run, sleep, step, WEB } from './lib.mjs'
 
 const out = outputs()
 if (!out.AmplifyAppId) throw new Error('The SubahTak stack is not deployed yet: run node scripts/deploy.mjs first.')
 
 step('Write web config and build')
-const config = { apiUrl: out.ApiUrl, botUsername: getParam('/subahtak/telegram/username', false) ?? undefined }
+/** The phone stack's call-simulator endpoint, from its last deploy or straight from CloudFormation; undefined when it is not deployed. */
+function phoneUrl() {
+  const file = path.join(INFRA, 'cdk-outputs-phone.json')
+  if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')).SubahTakPhone?.PhoneUrl
+  const s = aws(['cloudformation', 'describe-stacks', '--stack-name', 'SubahTakPhone'], { allowFail: true })
+  return s?.Stacks?.[0]?.Outputs?.find((o) => o.OutputKey === 'PhoneUrl')?.OutputValue
+}
+const config = { apiUrl: out.ApiUrl, botUsername: getParam('/subahtak/telegram/username', false) ?? undefined, phoneUrl: phoneUrl() }
 writeFileSync(path.join(WEB, 'public', 'config.json'), JSON.stringify(config, null, 2))
 ok(`config: ${JSON.stringify(config)}`)
 run('npm run build', WEB)

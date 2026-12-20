@@ -92,6 +92,8 @@ export interface ValidationRun {
 interface Config {
   apiUrl: string
   botUsername?: string
+  /** The phone stack's endpoint for the call simulator (SubahTakPhone), when it is deployed. */
+  phoneUrl?: string
 }
 
 let configPromise: Promise<Config> | undefined

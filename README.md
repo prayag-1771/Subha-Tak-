@@ -62,6 +62,7 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
 | **Accuracy** `/accuracy` | The forecast tested on 200 simulated nights in your browser: how often it warned in time for the oxygen and for the air, how far off the times were, the alarms it did not need, where it went wrong, a learned room against a first night, and what SageMaker's estimate of a room's air changes on a first night. Run 200 new nights with one button. |
 | **How it works** `/system` | The AWS map, lit up by each reading as it travels, with what each service does. |
 | **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. **Plug the real box in by USB** (Chrome or Edge, Web Serial) and the page reads it live, learns the room's clean air, runs the same index and forecast as the cloud, and switches its fan or writes on its screen. |
+| **Bedtime call** `/call` | For a family with no box: the 9:30 PM phone call, in the browser. Pick up, answer five keypad questions (what burns, room size, window, how many sleep there, how the house is built), and hear tonight's forecast for that room in Hindi with the one change that keeps it safe. The neighbour's call from the alert chain beside it (1 going, 2 cannot), and tonight's scheduled check of every registered area's low. The same code as the Amazon Connect flow. |
 | **Safety** `/safety` | What to do right now, in Hindi and English, with India's emergency numbers. |
 | **Room phone** `/room/demo` | The phone by the bed: the forecast in big type, the Hindi voice, and the full-screen alarm with one button to answer it. Once the voice is on, the screen stays awake and dims to a black night screen that lights up for a warning. It installs to the home screen as an app, warns when the phone is not charging, and still opens with no internet. |
 | **Family page** `/family/<room>` | The same live view for one family's room, plus forecast-against-reality results. |
@@ -92,6 +93,8 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
                                                      CloudWatch alarms · dashboard · Budgets
 ```
 
+Families with no box are reached by phone in their own stack, **SubahTakPhone**: an EventBridge Scheduler run at 9:30 PM India time checks each registered area's overnight low (Open-Meteo); on a very cold night an **Amazon Connect** flow, written as code, calls each family, asks five keypad questions in Polly's Hindi voice, and a Lambda plays the night for the room they described (with SageMaker's air rate) and speaks the forecast. The night alert chain's neighbour step also hands the call to this stack: the key the neighbour presses goes back to Step Functions with the step's task token. Deploy it with `node scripts/deploy-phone.mjs --profile <aws-profile>` (`--no-connect` leaves Connect out); it claims no phone number and places no call.
+
 One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile> --alert-email you@example.com`. Telegram: `node scripts/telegram.mjs --token <token from @BotFather>`. Record the replay's lines with Polly, in Hindi and English: `node scripts/voices.mjs --profile <aws-profile>`. Train and deploy the room air model: `node scripts/train-air.mjs --profile <aws-profile>` (add `--python <path>` for the local fallback). Remove it all: `node scripts/teardown.mjs --profile <aws-profile> --yes`.
 
 ## Layout
@@ -116,6 +119,7 @@ Arduino Mega 2560 with a DHT11 (D8), MQ-2 (A0) and MQ-135 (A1) read from their a
 - **The oxygen is an estimate, never a measurement.** It rests on rough heater strengths, a well-mixed room and the air-change rate in the curve; the knob's setting is unknown, which is why the warning and the alarm go by the high setting. A product version would add an oxygen sensor beside the CO sensor.
 - **The room's leakiness is an estimate too.** The leakage areas are typical values for each kind of window, roshandan and wall, not measured Indian homes, and the SageMaker model has so far learned only from simulated rooms. A real box's own curve replaces both after about 40 minutes.
 - The automatic fan only helps where the room has an exhaust fan; elsewhere the alarm and the people do the work.
+- **No real phone rings yet.** A call needs a phone number, which is a monthly cost and, for an Indian number, business papers; we have not claimed one. Until a number is attached and calls are switched on (`/subahtak/phone/calls`), each run only logs who it would have called, and the sample families' numbers are not real.
 
 ## Credits
 

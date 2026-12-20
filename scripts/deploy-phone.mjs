@@ -34,4 +34,4 @@ else {
   const night = JSON.parse(readFileSync(path.join(INFRA, 'dist', 'phone-dial-run.json'), 'utf8'))
   ok(`cold tonight: ${night.cold?.join(', ') || 'none'}; would call ${night.wouldCall} sample families; called ${night.called}`)
 }
-console.log('\nA phone number is a separate decision: node scripts/phone-number.mjs prints what one would need.')
+console.log('\nA phone number is a separate, paid decision: claim one in the Connect instance, then set /subahtak/phone/number and /subahtak/phone/calls = on.')

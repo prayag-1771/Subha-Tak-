@@ -189,6 +189,8 @@ export class SubahTakStack extends cdk.Stack {
       }),
     )
     notify.addToRolePolicy(new iam.PolicyStatement({ actions: ['iot:Publish'], resources: [`arn:aws:iot:${region}:${account}:topic/subahtak/*/command`] }))
+    // the neighbour step also phones, through the phone stack's dialler when it is deployed (SubahTakPhone)
+    notify.addToRolePolicy(new iam.PolicyStatement({ actions: ['lambda:InvokeFunction'], resources: [`arn:aws:lambda:${region}:${account}:function:subahtak-phone-*`] }))
     simulator.addToRolePolicy(new iam.PolicyStatement({ actions: ['iot:Publish'], resources: [`arn:aws:iot:${region}:${account}:topic/subahtak/demo/telemetry`] }))
 
     // ── IoT Core: one rule carries every room's readings to the forecast ──
