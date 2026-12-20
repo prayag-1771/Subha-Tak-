@@ -232,7 +232,10 @@ function TileMap(p: Props & { mapKey: string; region: string; onFail: () => void
 
   return (
     <div className="relative h-full min-h-[340px] overflow-hidden rounded-xl bg-surface-2">
-      <div ref={el} className="ward-map absolute inset-0" aria-label={t('Map of the areas and their rooms', 'इलाक़ों और उनके कमरों का नक्शा')} role="region" />
+      {/* maplibre's own css makes its container position: relative, so the map fills a box that is absolute */}
+      <div className="absolute inset-0">
+        <div ref={el} className="ward-map h-full w-full" aria-label={t('Map of the areas and their rooms', 'इलाक़ों और उनके कमरों का नक्शा')} role="region" />
+      </div>
       {!ready && <p className="absolute inset-0 grid place-items-center text-[0.875rem] text-faint">{t('Loading the map…', 'नक्शा खुल रहा है…')}</p>}
       {ready && (
         <button type="button" onClick={overview} className="absolute top-2.5 left-2.5 rounded-full border border-line-strong bg-surface/90 px-3 py-1.5 text-[0.8125rem] backdrop-blur hover:border-ink">
