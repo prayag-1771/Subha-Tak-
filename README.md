@@ -2,7 +2,7 @@
 
 **A weather forecast for your bedroom tonight, so your family makes it to morning.**
 
-Every winter in North India, families warm closed bedrooms with an LPG gas heater or a coal angithi, often because the power goes out at night. The room slowly fills with gas no one can see or smell, and whole families do not wake up (an AIIMS New Delhi study found 95% of fatal carbon monoxide cases happen in winter). Alarms only go off once the air is already poisonous, when people are too drowsy to get up.
+Every winter in North India, families warm closed bedrooms with an LPG gas heater or a coal angithi, often because the power goes out at night. The room slowly fills with gas no one can see or smell, and whole families do not wake up: in a 15-year AIIMS New Delhi study, 53 of 56 fatal carbon monoxide cases happened in winter. An alarm can only answer gas that is already in the room, and, in that study's words, people who are asleep "may be unable to detect its presence". Subah Tak speaks at bedtime, while opening a window is still easy.
 
 Subah Tak warns **before** anyone sleeps:
 

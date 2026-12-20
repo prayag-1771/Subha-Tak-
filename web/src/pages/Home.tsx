@@ -79,8 +79,8 @@ const questions = (): [string, string][] => [
   [
     t('Then why not just use an alarm?', 'तो सिर्फ़ अलार्म क्यों नहीं?'),
     t(
-      'An alarm starts when the air is already bad, and by then people can be too drowsy to get up. Subah Tak speaks at bedtime, while opening a window is still easy.',
-      'अलार्म तब बजता है जब हवा पहले ही ख़राब हो चुकी होती है, और तब तक लोग इतने सुस्त हो सकते हैं कि उठ न पाएँ। सुबह तक सोने से पहले बोलता है, जब खिड़की खोलना अभी आसान है।',
+      'An alarm starts when the air is already bad, and people who are asleep may not notice it in time. Subah Tak speaks at bedtime, while opening a window is still easy.',
+      'अलार्म तब बजता है जब हवा पहले ही ख़राब हो चुकी होती है, और सोए हुए लोग शायद समय पर जान न पाएँ। सुबह तक सोने से पहले बोलता है, जब खिड़की खोलना अभी आसान है।',
     ),
   ],
   [
@@ -232,7 +232,7 @@ export function Home() {
             <div>
               <p className="mono text-ember">{t('Why it exists', 'यह क्यों बना')}</p>
               <p className="title mt-3 text-[clamp(1.75rem,2.6vw,2.5rem)]">
-                {t('Alarms ring when the air is already bad. By then people are too drowsy to get up.', 'अलार्म तब बजते हैं जब हवा पहले ही ख़राब हो चुकी होती है। तब तक लोग उठ नहीं पाते।')}
+                {t('Alarms ring when the air is already bad. People who are asleep may not notice in time.', 'अलार्म तब बजते हैं जब हवा पहले ही ख़राब हो चुकी होती है। सोए हुए लोग शायद समय पर जान न पाएँ।')}
               </p>
               <p className="mt-4 leading-relaxed text-muted">
                 {t(
