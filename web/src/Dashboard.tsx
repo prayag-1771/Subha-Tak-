@@ -516,7 +516,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
 }
 
 /**
- * Oxygen, estimated: the kit has no oxygen sensor, but the shape of the curve gives the air-change rate whatever
+ * Oxygen, estimated: the shape of the curve gives the air-change rate whatever
  * the sensors' calibration, and the heater, the room and the sleepers give how fast oxygen is used.
  */
 function OxygenPanel({ n, heater, size, sleepers, className }: { n?: Now; heater: Heater; size: number; sleepers: number; className?: string }) {

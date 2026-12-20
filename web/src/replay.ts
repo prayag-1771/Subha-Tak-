@@ -333,8 +333,8 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
             'local',
             s.hasFan ? tr('The box switches the fan on for the oxygen', 'बॉक्स ऑक्सीजन के लिए ख़ुद पंखा चला देता है') : tr('The box shows O2 KAM on its screen', 'बॉक्स स्क्रीन पर O2 KAM दिखाता है'),
             tr(
-              `The heater's exhaust has reached ${boxLine.on}, the level at which the cloud's estimate said the oxygen could be down to ${O2_CUTOFF}% on the high setting. The cloud handed the box that line while it was still online; no oxygen sensor is needed.`,
-              `हीटर का धुआँ ${boxLine.on} तक पहुँच गया है, वह स्तर जिस पर क्लाउड के अनुमान के मुताबिक़ तेज़ आँच पर ऑक्सीजन ${O2_CUTOFF}% तक गिर सकती है। इंटरनेट रहते क्लाउड ने बॉक्स को यह रेखा दे दी थी; ऑक्सीजन सेंसर की ज़रूरत नहीं।`,
+              `The heater's exhaust has reached ${boxLine.on}, the level at which the cloud's estimate said the oxygen could be down to ${O2_CUTOFF}% on the high setting. The cloud handed the box that line while it was still online.`,
+              `हीटर का धुआँ ${boxLine.on} तक पहुँच गया है, वह स्तर जिस पर क्लाउड के अनुमान के मुताबिक़ तेज़ आँच पर ऑक्सीजन ${O2_CUTOFF}% तक गिर सकती है। इंटरनेट रहते क्लाउड ने बॉक्स को यह रेखा दे दी थी।`,
             ),
             tr('Room box, alone', 'कमरे का बॉक्स, अकेला'),
             'bad',

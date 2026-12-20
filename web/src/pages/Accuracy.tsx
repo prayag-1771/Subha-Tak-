@@ -356,7 +356,7 @@ export function AccuracyPage() {
       </PageHead>
 
       <main className="wrap grid gap-4 pb-4">
-        <p className="mono pt-2 text-faint">{tr('The oxygen · estimated from the curve, the heater and the sleepers; the kit has no oxygen sensor', 'ऑक्सीजन · वक्र, हीटर और सोने वालों से अनुमान; किट में ऑक्सीजन सेंसर नहीं है')}</p>
+        <p className="mono pt-2 text-faint">{tr('The oxygen · estimated from the curve, the heater and the sleepers', 'ऑक्सीजन · वक्र, हीटर और सोने वालों से अनुमान')}</p>
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
           {o2Figures.map(([k, v, sub, tone]) => (
             <div key={k} className="panel p-4">

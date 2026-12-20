@@ -300,8 +300,8 @@ export function BoxPage() {
             </div>
             <p className="mt-4 leading-relaxed text-muted">
               {t(
-                'The kit has no oxygen sensor, but the heater’s share of the oxygen used rises and falls with its exhaust. So while it is online, the cloud works out tonight’s exhaust level at which the oxygen could be down to 18% with the heater on high, and hands it to the box. Offline, the box runs the fan at that level too and shows O2 KAM! KHIDKI!, until the exhaust is back under the level at which the oxygen is above 19.5%.',
-                'किट में ऑक्सीजन सेंसर नहीं है, पर हीटर जितनी ऑक्सीजन लेता है वह उसके धुएँ के साथ बढ़ती-घटती है। इसलिए इंटरनेट रहते क्लाउड आज रात का वह धुएँ का स्तर निकालता है जिस पर तेज़ आँच में ऑक्सीजन 18% तक गिर सकती है, और बॉक्स को दे देता है। इंटरनेट न हो तो बॉक्स उस स्तर पर भी पंखा चलाता है और O2 KAM! KHIDKI! दिखाता है, जब तक धुआँ उस स्तर से नीचे न आ जाए जिस पर ऑक्सीजन 19.5% से ऊपर हो।',
+                'The heater’s share of the oxygen used rises and falls with its exhaust. So while it is online, the cloud works out tonight’s exhaust level at which the oxygen could be down to 18% with the heater on high, and hands it to the box. Offline, the box runs the fan at that level too and shows O2 KAM! KHIDKI!, until the exhaust is back under the level at which the oxygen is above 19.5%.',
+                'हीटर जितनी ऑक्सीजन लेता है वह उसके धुएँ के साथ बढ़ती-घटती है। इसलिए इंटरनेट रहते क्लाउड आज रात का वह धुएँ का स्तर निकालता है जिस पर तेज़ आँच में ऑक्सीजन 18% तक गिर सकती है, और बॉक्स को दे देता है। इंटरनेट न हो तो बॉक्स उस स्तर पर भी पंखा चलाता है और O2 KAM! KHIDKI! दिखाता है, जब तक धुआँ उस स्तर से नीचे न आ जाए जिस पर ऑक्सीजन 19.5% से ऊपर हो।',
               )}
             </p>
             <div className="mt-3 grid grid-cols-3 gap-2 text-center">

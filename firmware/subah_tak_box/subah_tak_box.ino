@@ -10,7 +10,7 @@
 //
 // Works without the internet too: the box keeps its own clean-air baseline and, if the air crosses
 // the danger line while no command arrives, switches the fan on by itself and shows a warning.
-// The kit has no oxygen sensor, but the heater's share of the oxygen used rises and falls with its
+// The heater's share of the oxygen used rises and falls with its
 // exhaust, so the cloud works out tonight's exhaust level at which the oxygen could reach 18% and
 // sends it down (O). The box holds it and, at that level, runs the fan by itself too, until the
 // exhaust is back under the level at which the oxygen is above 19.5% (the second number).

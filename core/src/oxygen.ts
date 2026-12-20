@@ -6,7 +6,7 @@ import type { Heater } from './room.ts'
 /**
  * Oxygen in a closed, heated room.
  *
- * The sensors cannot see oxygen, but the forecast already learns how fast the room swaps its air with
+ * The forecast already learns how fast the room swaps its air with
  * outside (k, air changes per hour). Oxygen follows the same well-mixed box model as every other gas:
  * the heater and the sleepers use it up at a known rate, the leaks bring it back, so the shortfall
  * below outdoor air heads towards  use ÷ (k × volume)  along the same curve, e^(−k·t).

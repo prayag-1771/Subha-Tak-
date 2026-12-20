@@ -391,8 +391,8 @@ export function WardPage() {
               <li>
                 <b className="text-ink">{t('Oxygen.', 'ऑक्सीजन।')}</b>{' '}
                 {t(
-                  'Estimated the way a box does on its first night: the heater’s strength, the sleepers, the room’s size and how fast the shut room changes its air. No oxygen sensor; an estimate, not a measurement.',
-                  'वैसे ही अनुमान, जैसे बॉक्स अपनी पहली रात लगाता है: हीटर की ताक़त, सोने वाले, कमरे का आकार और बंद कमरा कितनी जल्दी हवा बदलता है। कोई ऑक्सीजन सेंसर नहीं; यह अनुमान है, माप नहीं।',
+                  'Estimated the way a box does on its first night: the heater’s strength, the sleepers, the room’s size and how fast the shut room changes its air.',
+                  'वैसे ही अनुमान, जैसे बॉक्स अपनी पहली रात लगाता है: हीटर की ताक़त, सोने वाले, कमरे का आकार और बंद कमरा कितनी जल्दी हवा बदलता है।',
                 )}
               </li>
               <li>

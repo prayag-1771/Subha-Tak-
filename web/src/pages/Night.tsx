@@ -14,6 +14,7 @@ import { breath, heaterName, hm } from '../live.ts'
 import { PhonePreview, TelegramPreview, type Chat, type PhoneState } from '../Previews.tsx'
 import { MorningReport, fromRun } from '../Report.tsx'
 import { scenarios, clock, runNight, verdictAt, type Beat, type Frame, type NightRun } from '../replay.ts'
+import { siren } from '../siren.ts'
 import { say, stop, type Speaker } from '../speech.ts'
 import { Shortcuts, type Shortcut } from '../keys.tsx'
 import { Header } from '../TopBar.tsx'
@@ -22,6 +23,9 @@ import { Waveform } from '../Voice.tsx'
 const TONE = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', muted: 'text-muted', good: 'text-good' } as const
 
 /** Plays a run: moves through its frames, faster through quiet stretches, and stops on each beat. */
+/** How long the room phone's siren sounds in the replay before the Hindi alarm is spoken, ms. */
+const SIREN_MS = 2400
+
 function usePlayer(run: NightRun, sound: boolean, speed: number) {
   const [idx, setIdx] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -31,9 +35,16 @@ function usePlayer(run: NightRun, sound: boolean, speed: number) {
   const st = useRef({ idx: 0, next: 0, holdUntil: 0, voiceUntil: 0 })
   const soundRef = useRef(sound)
   soundRef.current = sound
+  const sirenTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // silence everything the player started: the voice and the siren
+  const hush = () => {
+    stop()
+    clearTimeout(sirenTimer.current)
+    siren.stop()
+  }
 
   const reset = () => {
-    stop()
+    hush()
     st.current = { idx: 0, next: 0, holdUntil: 0, voiceUntil: 0 }
     setIdx(0)
     setBeat(run.beats[0])
@@ -42,7 +53,7 @@ function usePlayer(run: NightRun, sound: boolean, speed: number) {
   useEffect(() => {
     reset()
     setPlaying(false)
-    return () => stop()
+    return () => hush()
   }, [run])
 
   useEffect(() => {
@@ -62,18 +73,30 @@ function usePlayer(run: NightRun, sound: boolean, speed: number) {
           setBeat(nb)
           s.holdUntil = now + nb.hold / speed
           if (nb.say && soundRef.current) {
-            s.voiceUntil = now + 14_000
-            setTalking(true)
-            void say(nb.say.hi, undefined, () => {
-              st.current.voiceUntil = 0
-              setTalking(false)
-            }).then((v) => {
-              setSpeaker(v)
-              if (v === 'none') {
+            const line = nb.say.hi
+            const speak = () =>
+              void say(line, undefined, () => {
                 st.current.voiceUntil = 0
                 setTalking(false)
-              }
-            })
+              }).then((v) => {
+                setSpeaker(v)
+                if (v === 'none') {
+                  st.current.voiceUntil = 0
+                  setTalking(false)
+                }
+              })
+            s.voiceUntil = now + 14_000
+            setTalking(true)
+            if (nb.kind === 'alarm') {
+              // the room phone sounds its siren first, then speaks, as it does on a real night
+              s.voiceUntil += SIREN_MS
+              siren.unlock()
+              siren.start()
+              sirenTimer.current = setTimeout(() => {
+                siren.stop()
+                speak()
+              }, SIREN_MS)
+            } else speak()
           }
         } else {
           const gap = (nb?.i ?? last) - s.idx
@@ -90,7 +113,7 @@ function usePlayer(run: NightRun, sound: boolean, speed: number) {
   }, [playing, run, speed])
 
   const seek = (i: number) => {
-    stop()
+    hush()
     setTalking(false)
     setPlaying(false)
     const s = st.current
@@ -104,8 +127,9 @@ function usePlayer(run: NightRun, sound: boolean, speed: number) {
   }
   const toggle = () => {
     if (!playing && st.current.idx >= run.frames.length - 1) reset()
+    if (!playing) siren.unlock()
     if (playing) {
-      stop()
+      hush()
       setTalking(false)
       st.current.voiceUntil = 0
     }
@@ -176,8 +200,8 @@ function OxygenStrip({ run, idx }: { run: NightRun; idx: number }) {
       </svg>
       <p className="mt-1 text-[0.8125rem] text-faint">
         {t(
-          "Solid: the simulated room's true oxygen. Dashed: the cloud's estimate, from the heater, the room and the air-change rate in the sensors' curve. The kit has no oxygen sensor.",
-          'ठोस रेखा: नकली कमरे की असली ऑक्सीजन। टूटी रेखा: क्लाउड का अनुमान, हीटर, कमरे और सेंसर के वक्र में छिपे हवा-बदलाव से। किट में ऑक्सीजन सेंसर नहीं है।',
+          "Solid: the simulated room's true oxygen. Dashed: the cloud's estimate, from the heater, the room and the air-change rate in the sensors' curve.",
+          'ठोस रेखा: नकली कमरे की असली ऑक्सीजन। टूटी रेखा: क्लाउड का अनुमान, हीटर, कमरे और सेंसर के वक्र में छिपे हवा-बदलाव से।',
         )}
       </p>
     </div>

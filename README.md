@@ -20,12 +20,12 @@ A closed room with a steady heater fills along one curve, `C(t) = A + B·e^(−k
 
 **How accurate is it?** The Accuracy page tests the forecast on 200 simulated nights in the browser, each with its own heater, room, window, door and sleepers and a heater knob turned anywhere from low to high, plus things the forecast is not told about (a door opened for a while, an LPG cylinder running low, a breathing rate learned on a different night). Each room is built like a real one, brick, tin roof or mud, with its own windows, roshandan and door gap, so it leaks air the way such rooms do (see below). With the page's default seed: the bedtime warning came before the line on **all 23 nights that crossed it**, a median **3 h 27 min** ahead; the real crossing fell inside the forecast window on **20 of 23**; the single "about 2 AM" time was off by a median **46 min**. The window is honest and wide: a median **4 h 52 min**. No warned room was told "safe after all" before it crossed. These are simulated nights from the same simple room model, not measurements; the real box's runs are listed beside them as they are recorded.
 
-## The oxygen, without an oxygen sensor
+## How the oxygen is estimated
 
-A flame in a shut room also uses up the room's oxygen, and in the test it is the danger that comes first. The kit has no oxygen sensor, so Subah Tak works it out:
+A flame in a shut room also uses up the room's oxygen, and in the test it is the danger that comes first. Subah Tak works it out:
 
 - A heater uses about **0.2 m³ of oxygen for every kWh** of heat (an LPG heater 1.4–2.8 kW, an angithi 1.5–3 kW), and each sleeper about **15 litres an hour**.
-- The leaks bring it back at the room's air-change rate, which the shape of tonight's curve gives away even from uncalibrated sensors: the same `k` as above, fitted to the whole night's build-up of the heater's exhaust (smoke and combustible gas; not the stale-air sensor, which breath moves too).
+- The leaks bring it back at the room's air-change rate, which the shape of tonight's curve gives away: the same `k` as above, fitted to the whole night's build-up of the heater's exhaust (smoke and combustible gas; not the stale-air sensor, which breath moves too).
 - **18%** is where gas codes require an unvented heater's oxygen cut-off to put the flame out (IFGC); under **19.5%** air counts as oxygen-deficient (OSHA).
 
 The estimate runs for the low, typical and high heater setting together. The warning names the **earliest** time, with the heater on high, and the alarm goes once the oxygen could be at 18% on high. "Safe" needs the oxygen to settle above 19.5% as well as the air under its line. When the exhaust starts to fall (a window opened, the heater out), the heater's share of the shortfall follows it down; after a gap in the readings it is rescaled to the exhaust seen now. Code and tests: [`core/src/oxygen.ts`](core/src/oxygen.ts), [`core/test/oxygen.test.ts`](core/test/oxygen.test.ts).
