@@ -2,10 +2,10 @@
 // Reads are open; setup, calibration and experiment routes need the admin PIN kept in SSM.
 import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb'
 import type { APIGatewayProxyEventV2 } from 'aws-lambda'
-import { DEFAULT_BASELINE, DEFAULT_CONTROLS, isRoomDescription, learnAirChanges, type RoomControls } from '../../core/src/index.ts'
+import { DEFAULT_BASELINE, DEFAULT_CONTROLS, isRoomDescription, learnAirChanges, shadowView, thingName, type RoomControls } from '../../core/src/index.ts'
 import { acknowledge } from './ack.ts'
 import { AIR_MODEL, describeAir } from './air.ts'
-import { clearReadings, ddb, env, getRoom, json, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
+import { boxShadow, clearReadings, dangerLine, ddb, desire, env, getRoom, json, newLinkCode, patchRoom, putRoom, recentReadings, type Room } from './shared.ts'
 import { param } from './voice.ts'
 import { nextNight, tenPmIst } from './simulator.ts'
 
@@ -76,6 +76,11 @@ export async function handler(event: APIGatewayProxyEventV2) {
     }
     if (action === 'incidents') return json(200, await query(env.incidents, roomId, 10))
     if (action === 'validation') return json(200, await query(env.validation, roomId, 50))
+    if (action === 'box') {
+      // a box on Wi-Fi: what the cloud wants it to hold against what it reports holding (its thing's shadow)
+      const doc = await boxShadow(roomId)
+      return doc ? json(200, shadowView(thingName(roomId), doc)) : json(404, { error: 'this room has no box shadow' })
+    }
     return json(404, { error: 'not found' })
   }
 
@@ -132,6 +137,8 @@ export async function handler(event: APIGatewayProxyEventV2) {
     }
     if (body.reset) await clearReadings(roomId)
     await putRoom(next)
+    // a box on Wi-Fi keeps the room's danger line itself, so it holds the right one with the internet down
+    if (typeof body.sensitive === 'boolean') await desire(next, { line: dangerLine(next) })
     return json(200, publicRoom(next, true))
   }
   if (!room) return json(404, { error: 'room not found' })

@@ -2,6 +2,7 @@
 // does by itself when the internet is down. Every detail here is from firmware/subah_tak_box and bridge/bridge.mjs.
 import { ArrowRight, Cable, Cpu, Fan, Gauge as GaugeIcon, ShieldCheck, Thermometer, Wifi, WifiOff, Wind } from 'lucide-react'
 import { BoxConnect } from '../BoxConnect.tsx'
+import { BoxWifi } from '../BoxWifi.tsx'
 import { Foot, PageHead, Panel, Tag } from '../kit.tsx'
 import { Lcd, lcdLines } from '../Lcd.tsx'
 import { readRoom, useRoom } from '../live.ts'
@@ -50,13 +51,16 @@ const setup = (): [string, string][] => [
   ],
   [
     t('Give it a certificate', 'उसे सर्टिफ़िकेट दीजिए'),
-    t('AWS IoT Core issues the box an X.509 certificate; it can only publish its own telemetry and hear its own commands.', 'AWS IoT Core बॉक्स को X.509 सर्टिफ़िकेट देता है; बॉक्स बस अपनी रीडिंग भेज सकता है और अपने ही आदेश सुन सकता है।'),
+    t(
+      'node scripts/provision-box.mjs --room <id>: AWS IoT Core issues the box its own X.509 certificate and thing; it can only publish its own telemetry and hear its own commands, shadow and jobs.',
+      'node scripts/provision-box.mjs --room <id>: AWS IoT Core बॉक्स को अपना X.509 सर्टिफ़िकेट और thing देता है; बॉक्स बस अपनी रीडिंग भेज सकता है और अपने ही आदेश, shadow और jobs सुन सकता है।',
+    ),
   ],
   [
-    t('Run the bridge', 'ब्रिज चलाइए'),
+    t('Put it on Wi-Fi, or run the bridge', 'Wi-Fi पर लगाइए, या ब्रिज चलाइए'),
     t(
-      'cd bridge && npm install && node bridge.mjs --port COM5. Each line from the box goes to subahtak/<room>/telemetry over MQTT and TLS.',
-      'cd bridge && npm install && node bridge.mjs --port COM5. बॉक्स की हर लाइन MQTT और TLS से subahtak/<room>/telemetry पर जाती है।',
+      'Flash firmware/subah_tak_wifi onto the ESP8266 with the certificate in secrets.h, or for development: cd bridge && node bridge.mjs --port COM5. Either way each line goes to subahtak/<room>/telemetry over MQTT and TLS.',
+      'ESP8266 पर firmware/subah_tak_wifi डालिए, सर्टिफ़िकेट secrets.h में, या बनाते समय: cd bridge && node bridge.mjs --port COM5. दोनों में हर लाइन MQTT और TLS से subahtak/<room>/telemetry पर जाती है।',
     ),
   ],
   [
@@ -307,12 +311,18 @@ export function BoxPage() {
           >
             <ol className="grid gap-3">
               {[
-                [t('Box → bridge', 'बॉक्स → ब्रिज'), t('USB serial to a laptop running the bridge, so the box needs no Wi-Fi of its own.', 'USB सीरियल से ब्रिज चला रहे लैपटॉप तक, इसलिए बॉक्स को अपना Wi-Fi नहीं चाहिए।')],
+                [
+                  t('Box → bridge or Wi-Fi', 'बॉक्स → ब्रिज या Wi-Fi'),
+                  t('USB serial to a laptop running the bridge, or Serial1 to the box’s own ESP8266 on the home’s Wi-Fi.', 'USB सीरियल से ब्रिज चला रहे लैपटॉप तक, या Serial1 से बॉक्स के अपने ESP8266 तक, घर के Wi-Fi पर।'),
+                ],
                 [t('Bridge → IoT Core', 'ब्रिज → IoT Core'), t('MQTT over TLS on port 8883 with the box’s own certificate, to subahtak/<room>/telemetry.', 'पोर्ट 8883 पर TLS के ऊपर MQTT, बॉक्स के अपने सर्टिफ़िकेट से, subahtak/<room>/telemetry तक।')],
                 ['IoT Core → Lambda', t('A topic rule hands each reading to the ingest Lambda, which scores it and re-runs the forecast.', 'एक टॉपिक नियम हर रीडिंग ingest Lambda को देता है, जो उसे तौलता है और अनुमान फिर से चलाता है।')],
                 [
                   t('Back to the box', 'वापस बॉक्स तक'),
-                  t('The alert chain publishes to subahtak/<room>/command: fan on, fan off, and the screen’s second line.', 'अलर्ट की कड़ी subahtak/<room>/command पर भेजती है: पंखा चालू, पंखा बंद, और स्क्रीन की दूसरी लाइन।'),
+                  t(
+                    'The alert chain publishes to subahtak/<room>/command: fan on, fan off, and the screen’s second line. It also writes them into the box’s shadow, so a box that was offline catches up when it reconnects.',
+                    'अलर्ट की कड़ी subahtak/<room>/command पर भेजती है: पंखा चालू, पंखा बंद, और स्क्रीन की दूसरी लाइन। यही बॉक्स के shadow में भी लिखती है, ताकि ऑफ़लाइन रहा बॉक्स दोबारा जुड़ते ही पकड़ ले।',
+                  ),
                 ],
               ].map(([k, v], i) => (
                 <li key={k} className="flex gap-4">
@@ -326,6 +336,8 @@ export function BoxPage() {
             </ol>
           </Panel>
         </section>
+
+        <BoxWifi />
 
         <Panel label={t('Setting up a room', 'एक कमरा तैयार करना')}>
           <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   DEFAULT_BASELINE,
   DEFAULT_CONTROLS,
+  describedRate,
   HEATER_KW,
   O2_CUTOFF,
   O2_OUTSIDE,
@@ -181,4 +182,18 @@ test('a room that only reaches the cut-off with the heater turned up is still wa
   const d = firstDanger({ status: 'safe' }, o)
   assert.equal(d?.cause, 'oxygen')
   assert.equal(d?.at, o.window![0])
+})
+
+test("a room's description gives way when tonight's curve shows it breathing faster", () => {
+  const step = (k: number, minutes: number) => Array.from({ length: minutes / 2 }, (_, i) => Math.round(40 * (1 - Math.exp((-k * (i + 1) * 2) / 60)) * 10) / 10)
+  const trace = (v: number[]) => ({ t0: 0, v: [0, ...v] })
+  // filling as a 0.5-an-hour shut room does: the description stands
+  assert.equal(describedRate(trace(step(0.5, 120)), 0.5), 0.5)
+  // under an hour: too early for the curve to say anything
+  assert.equal(describedRate(trace(step(3, 50)), 0.5), 0.5)
+  // settled within the first hour (a window open a crack): the rate the curve implies, well above the description
+  const fast = describedRate(trace(step(3, 120)), 0.5)
+  assert.ok(fast > 2, `expected a fast rate, got ${fast}`)
+  // filling faster than described never makes it slower than the description
+  assert.ok(describedRate(trace(step(0.2, 120)), 0.5) >= 0.5)
 })
