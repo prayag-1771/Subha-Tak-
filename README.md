@@ -64,6 +64,9 @@ If the warning is ignored, the box turns the **exhaust fan** on by itself, the r
   <sub><a href="https://main.d1lzu6jxaicne3.amplifyapp.com/night"><b>Play a night</b></a> at 3× speed: the box turns the fan on, the room phone sounds the siren and speaks in Hindi, then the family gets a Telegram voice note and the neighbour is asked to knock.</sub>
 </p>
 
+<br>
+
+
 <p align="center">
   <a href="https://youtu.be/nfrpnjMEmWc"><img src="docs/readme/video.jpg" alt="Watch the 3-minute demo video on YouTube" width="78%"></a>
 </p>
@@ -151,40 +154,11 @@ No box needed: a simulated room streams through the same AWS pipeline around the
 
 ## How it runs on AWS
 
-```mermaid
-flowchart LR
-  classDef dev fill:#171614,stroke:#7cc9dc,color:#f4eee6
-  classDef aws fill:#171614,stroke:#ff8a3d,color:#f4eee6
-  classDef ppl fill:#171614,stroke:#8fd6a3,color:#f4eee6
-
-  box["Room box<br/>Arduino Mega + ESP8266"]:::dev
-  sim["Simulated room<br/>Lambda, every minute"]:::aws
-  iot["AWS IoT Core<br/>MQTT · Shadow · Jobs"]:::aws
-  ing["Lambda ingest<br/>index · forecast · oxygen"]:::aws
-  ddb[("DynamoDB")]:::aws
-  eb["EventBridge<br/>BedtimeWarning · AirDangerous"]:::aws
-  bed["Step Functions<br/>bedtime flow"]:::aws
-  chain["Step Functions<br/>night alert chain"]:::aws
-  polly["Polly<br/>Hindi voice"]:::aws
-  tg["Family + neighbour<br/>Telegram"]:::ppl
-  web["Website<br/>Amplify Hosting"]:::aws
-  api["API Gateway + Lambda"]:::aws
-  sm["SageMaker serverless<br/>room air model"]:::aws
-
-  box -- "reading every 2 s" --> iot
-  sim --> iot
-  iot -- "topic rule" --> ing
-  ing --> ddb
-  ing --> eb
-  eb --> bed
-  eb --> chain
-  bed --> polly
-  chain -- "fan + siren" --> iot
-  chain --> tg
-  web --> api
-  api --> ddb
-  api --> sm
-```
+<p align="center">
+  <a href="https://main.d1lzu6jxaicne3.amplifyapp.com/system"><img src="docs/readme/aws.jpg" alt="The Subah Tak pipeline on AWS: room box and demo room into IoT Core, Lambda ingest, DynamoDB, EventBridge, Step Functions, Polly, Telegram, SageMaker, API and Amplify" width="100%"></a>
+  <br>
+  <sub>Live on the <a href="https://main.d1lzu6jxaicne3.amplifyapp.com/system"><b>How it works</b></a> page: every reading lights up its path as it travels. The dashed line is the fan and the alarm going back to the room.</sub>
+</p>
 
 | Service | What it does in Subah Tak |
 | --- | --- |
@@ -235,10 +209,10 @@ flowchart LR
 
 <table>
 <tr>
-<td align="center" width="25%"><h3>23 / 23</h3><sub>nights that crossed the danger line were warned first, a median <b>3 h 27 min</b> ahead</sub></td>
-<td align="center" width="25%"><h3>44 / 44</h3><sub>nights where the oxygen fell to 18% were warned first, a median <b>3 h 25 min</b> ahead</sub></td>
-<td align="center" width="25%"><h3>0.18 pp</h3><sub>median gap between the oxygen estimate and the room model's true oxygen</sub></td>
-<td align="center" width="25%"><h3>17,640</h3><sub>simulated rooms trained SageMaker's room air model</sub></td>
+<td align="center" valign="top" width="25%"><h3>23 / 23</h3><sub>nights that crossed the danger line were warned first, a median <b>3 h 27 min</b> ahead</sub></td>
+<td align="center" valign="top" width="25%"><h3>44 / 44</h3><sub>nights where the oxygen fell to 18% were warned first, a median <b>3 h 25 min</b> ahead</sub></td>
+<td align="center" valign="top" width="25%"><h3>0.18 pp</h3><sub>median gap between the oxygen estimate and the room model's true oxygen</sub></td>
+<td align="center" valign="top" width="25%"><h3>17,640</h3><sub>simulated rooms trained SageMaker's room air model</sub></td>
 </tr>
 </table>
 
@@ -310,10 +284,9 @@ The box learns its own room's rate from about 40 minutes of curve. Before that, 
 
 ## The box
 
-<table>
-<tr>
-<td width="52%" valign="top"><img src="docs/readme/hardware.jpg" alt="The Subah Tak room box: Arduino Mega, gas sensors, dust sensor, DHT11, ESP8266, LCD, relays and exhaust fan"></td>
-<td width="48%" valign="top">
+<p align="center">
+  <img src="docs/readme/hardware.jpg" alt="The Subah Tak room box: Arduino Mega, gas sensors, dust sensor, DHT11, ESP8266, LCD, relays and exhaust fan" width="78%">
+</p>
 
 | Part | Used for |
 | --- | --- |
@@ -324,10 +297,6 @@ The box learns its own room's rate from about 40 minutes of curve. Before that, 
 | **ESP8266** | Wi-Fi straight to AWS IoT Core |
 | **16×2 LCD** | The readings and a Hinglish line, on the wall |
 | **Relay + exhaust fan** | Switched by the cloud or by the box itself |
-
-</td>
-</tr>
-</table>
 
 <details>
 <summary><b>Pins, firmware and the box on Wi-Fi</b></summary>
@@ -366,17 +335,27 @@ The virtual box connects exactly as the ESP8266 would, plays a room from the sim
 ## Run it yourself
 
 ```bash
-# everything: IoT Core, Lambda, DynamoDB, EventBridge, Step Functions, Polly, API, Amplify, alarms, budget
+# everything: IoT Core, Lambda, DynamoDB, EventBridge, Step Functions, Polly, API, Amplify, alarms
 node scripts/deploy.mjs --profile <aws-profile> --alert-email you@example.com
 
-node scripts/telegram.mjs --token <token from @BotFather>           # the family's Telegram bot
-node scripts/voices.mjs --profile <aws-profile>                      # record the Hindi and English lines with Polly
-node scripts/train-air.mjs --profile <aws-profile>                   # train and deploy the SageMaker room air model
-node scripts/deploy-ward.mjs --profile <aws-profile>                 # health workers: Cognito, Location, API
-node scripts/deploy-phone.mjs --profile <aws-profile>                # the bedtime call: Scheduler, dialler, Connect flows
+# the family's Telegram bot
+node scripts/telegram.mjs --token <token from @BotFather>
+
+# record the Hindi and English lines with Polly
+node scripts/voices.mjs --profile <aws-profile>
+
+# train and deploy the SageMaker room air model
+node scripts/train-air.mjs --profile <aws-profile>
+
+# health workers (Cognito, Location, API) and the bedtime call (Scheduler, dialler, Connect flows)
+node scripts/deploy-ward.mjs --profile <aws-profile>
+node scripts/deploy-phone.mjs --profile <aws-profile>
+
+# Ask Subah Tak (Bedrock guardrail)
 cd infra && node build.mjs && npx cdk deploy SubahTakAsk --exclusively --outputs-file cdk-outputs-ask.json
 
-node scripts/teardown.mjs --profile <aws-profile> --yes              # remove it all
+# remove it all
+node scripts/teardown.mjs --profile <aws-profile> --yes
 ```
 
 Nothing on the site needs the box: the demo room, the replays, the planner and the tests all run on the same room model.
