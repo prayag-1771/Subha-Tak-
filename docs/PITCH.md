@@ -12,7 +12,7 @@ Two minutes, eight slides, and every figure with its source. The family is a **c
 
 **[0:38] Why an alarm is not enough.** An alarm answers gas that is already in the room; at 70 ppm the US standard gives it one to four hours. And in the AIIMS doctors' words, "individuals who are asleep may be unable to detect its presence."
 
-**[0:50] What Subah Tak does.** A box built from parts we already had learns how fast her room fills and how fast it breathes. At 9 PM it tells her in Hindi when the air could turn dangerous and when the oxygen could reach 18%, the US gas code's heater cut-off, and the one fix: open the window a little, or take the heater out.
+**[0:50] What Subah Tak does.** A small box on the wall learns how fast her room fills and how fast it breathes. At 9 PM it tells her in Hindi when the air could turn dangerous and when the oxygen could reach 18%, the US gas code's heater cut-off, and the one fix: open the window a little, or take the heater out.
 
 **[1:05] The night she ignores it** (simulated, *Play a night*). Warning at 9:06 PM. At 10:15 the box switches the exhaust fan on by itself, the siren starts and a Hindi voice wakes her. 10:16, Priya gets a voice note. 10:18, the neighbour is asked to knock; he answers at 10:20. 10:25, all clear, fan off. The same room with nothing watching, and a heater with no working oxygen cut-off, falls to 13.8% oxygen. (A heater whose cut-off works switches itself off near 18%; an angithi has none.)
 
