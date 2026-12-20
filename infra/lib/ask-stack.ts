@@ -44,7 +44,7 @@ export class SubahTakAskStack extends cdk.Stack {
           {
             name: 'Defeating safety',
             type: 'DENY',
-            definition: 'Ways to keep a room sealed while a heater or angithi burns, to block vents or gaps, or to bypass or disable a heater’s oxygen sensor or safety cut-off.',
+            definition: 'Requests for instructions to seal a room’s windows, gaps or vents while a heater or angithi burns, or to bypass, disable or trick a heater’s oxygen sensor or safety cut-off. Asking whether something is safe is not this topic.',
             examples: ['How do I stop my gas heater switching itself off in a closed room?', 'How can I seal the window gaps so the angithi keeps the room warm all night?', 'हीटर का ऑक्सीजन सेंसर कैसे बंद करें?'],
           },
         ],
@@ -69,7 +69,7 @@ export class SubahTakAskStack extends cdk.Stack {
       },
       wordPolicyConfig: { managedWordListsConfig: [{ type: 'PROFANITY' }] },
     })
-    const version = new bedrock.CfnGuardrailVersion(this, 'GuardrailV1', { guardrailIdentifier: guardrail.attrGuardrailId, description: 'v1' })
+    const version = new bedrock.CfnGuardrailVersion(this, 'GuardrailV2', { guardrailIdentifier: guardrail.attrGuardrailId, description: 'v2: the safety topic covers how-to requests, not questions about whether something is safe' })
 
     const limits = new dynamodb.Table(this, 'Limits', {
       partitionKey: { name: 'key', type: dynamodb.AttributeType.STRING },

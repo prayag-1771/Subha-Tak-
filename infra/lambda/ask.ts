@@ -79,14 +79,15 @@ async function allowed(ip: string): Promise<boolean> {
 }
 
 /** The guardrail's verdict on a text: what to go on with (masked), or blocked; undefined when it could not be asked. */
-async function guard(text: string, source: 'INPUT' | 'OUTPUT'): Promise<{ blocked: boolean; text: string } | undefined> {
+async function guard(text: string, source: 'INPUT' | 'OUTPUT'): Promise<{ blocked: boolean; topics: string[]; text: string } | undefined> {
   if (!env.guardrail) return undefined
   try {
     const r = await bedrock.send(new ApplyGuardrailCommand({ guardrailIdentifier: env.guardrail, guardrailVersion: env.version, source, content: [{ text: { text } }] }))
-    const blocked =
-      r.action === 'GUARDRAIL_INTERVENED' &&
-      (r.assessments ?? []).some((a) => a.topicPolicy?.topics?.some((x) => x.action === 'BLOCKED') || a.contentPolicy?.filters?.some((x) => x.action === 'BLOCKED') || a.wordPolicy?.managedWordLists?.some((x) => x.action === 'BLOCKED'))
-    return { blocked, text: r.outputs?.[0]?.text ?? text }
+    const assessments = r.assessments ?? []
+    const topics = assessments.flatMap((a) => a.topicPolicy?.topics?.filter((x) => x.action === 'BLOCKED').map((x) => x.name ?? '') ?? [])
+    const filtered = assessments.some((a) => a.contentPolicy?.filters?.some((x) => x.action === 'BLOCKED') || a.wordPolicy?.managedWordLists?.some((x) => x.action === 'BLOCKED'))
+    // a masked phone number or email comes back as {PHONE}; the marker itself is not part of the question
+    return { blocked: r.action === 'GUARDRAIL_INTERVENED' && (topics.length > 0 || filtered), topics, text: (r.outputs?.[0]?.text ?? text).replace(/\{[A-Z_]+\}/g, ' ') }
   } catch (e) {
     log('guardrail-failed', { source, error: String(e).slice(0, 160) })
     return undefined
@@ -123,7 +124,8 @@ export async function answer(raw: string, hint: AskLang | undefined, ip: string)
   if (!(await allowed(ip))) return refused('limited', lang)
 
   const checked = await guard(raw, 'INPUT')
-  if (checked?.blocked) return refused('blocked', lang)
+  // a denied topic gets the same helpful refusal as core's own screen: the safe way, or why there is no safe amount
+  if (checked?.blocked) return refused(checked.topics.includes('Gas amounts') ? 'quantity' : checked.topics.includes('Defeating safety') ? 'unsafe' : 'blocked', lang)
   const question = checked?.text ?? raw
 
   // a myth's section is headed by the myth itself; without it the answer would begin halfway through a thought
