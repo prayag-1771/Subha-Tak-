@@ -484,8 +484,8 @@ export function CallPage() {
       <Header />
       <PageHead crumb={t('The bedtime call', 'सोने से पहले की कॉल')} title={t('No box? A phone call at 9:30 PM.', 'बॉक्स नहीं? रात 9:30 बजे एक फ़ोन कॉल।')} hi="बॉक्स नहीं? रात 9:30 बजे एक फ़ोन कॉल।">
         {t(
-          'On a very cold night, a family that registered a phone gets a call before bed. Five questions on the keypad, then tonight’s forecast for their own room, in Hindi, with the one change that keeps it safe. It runs on Amazon Connect; here it runs in your browser with the same code. Pick up.',
-          'बहुत ठंडी रात को, जिस परिवार ने फ़ोन पंजीकृत किया है, उसे सोने से पहले कॉल आती है। कीपैड पर पाँच सवाल, फिर उनके अपने कमरे का आज रात का अनुमान, हिंदी में, और वह एक बदलाव जो उसे सुरक्षित रखे। यह Amazon Connect पर चलती है; यहाँ आपके ब्राउज़र में, उसी कोड से। फ़ोन उठाइए।',
+          'On a very cold night, a family that registered a phone gets a call before bed. Five questions on the keypad, then tonight’s forecast for their own room, in Hindi, with the one change that keeps it safe. It is built for Amazon Connect; here it runs in your browser with the same code. Pick up.',
+          'बहुत ठंडी रात को, जिस परिवार ने फ़ोन पंजीकृत किया है, उसे सोने से पहले कॉल आती है। कीपैड पर पाँच सवाल, फिर उनके अपने कमरे का आज रात का अनुमान, हिंदी में, और वह एक बदलाव जो उसे सुरक्षित रखे। यह Amazon Connect के लिए बनी है; यहाँ आपके ब्राउज़र में, उसी कोड से चलती है। फ़ोन उठाइए।',
         )}
       </PageHead>
       <main className="wrap grid gap-4 pb-4">
@@ -603,8 +603,8 @@ export function CallPage() {
           <Panel label={t('Why no real phone rings yet', 'अभी असली फ़ोन क्यों नहीं बजता')} right={<Tag tone="danger">{t('Read this', 'इसे पढ़िए')}</Tag>} className="lg:col-span-5">
             <p className="leading-relaxed text-muted">
               {t(
-                'The Connect instance, both flows, the scheduler and the Lambdas are code in this repository, and a call needs one more thing: a phone number. A number is a monthly cost, and an Indian one also needs business papers, so we have not claimed one. Until a number is attached and calls are switched on, every run only logs who it would have called, and the sample families are never dialled.',
-                'Connect instance, दोनों flows, शेड्यूलर और Lambdas इस रिपॉज़िटरी में कोड हैं, और कॉल के लिए एक चीज़ और चाहिए: एक फ़ोन नंबर। नंबर का हर महीने ख़र्च है, और भारतीय नंबर के लिए व्यापार के काग़ज़ भी चाहिए, इसलिए हमने नंबर नहीं लिया। जब तक नंबर न जुड़े और कॉल चालू न हों, हर जाँच बस लिखती है कि किसे कॉल जाती, और नमूना परिवारों को कभी कॉल नहीं जाती।',
+                'The scheduler, the dialler and the neighbour hookup run on AWS tonight. Amazon Connect does not: our account is run by AISPL (AWS in India), and AISPL accounts cannot create Connect instances, so the two flows stay as tested code; on an account provided by AWS the same stack creates the instance. A call would also need a phone number, a monthly cost that for an Indian number needs business papers, and we have not claimed one. Until then every run only logs who it would have called, and the sample families are never dialled.',
+                'शेड्यूलर, डायलर और पड़ोसी वाला जोड़ आज रात AWS पर चलते हैं। Amazon Connect नहीं: हमारा खाता AISPL (भारत में AWS) चलाता है, और AISPL खाते Connect instance नहीं बना सकते, इसलिए दोनों flows जाँचे हुए कोड के रूप में हैं; AWS के दिए खाते पर यही स्टैक instance बना देता है। कॉल के लिए फ़ोन नंबर भी चाहिए, जिसका हर महीने ख़र्च है और भारतीय नंबर के लिए व्यापार के काग़ज़ चाहिए, और हमने नंबर नहीं लिया। तब तक हर जाँच बस लिखती है कि किसे कॉल जाती, और नमूना परिवारों को कभी कॉल नहीं जाती।',
               )}
             </p>
             <p className="mt-3 text-[0.9375rem] leading-relaxed text-faint">
