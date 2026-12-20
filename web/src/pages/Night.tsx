@@ -594,6 +594,9 @@ export function NightPage() {
                   : t(`the same room with nobody watching: peaks at ${Math.round(ghost.peak)}`, `वही कमरा, बिना किसी निगरानी के: ${Math.round(ghost.peak)} तक`)}
                 {ghost.o2At !== undefined &&
                   t(`; its oxygen is down to ${O2_CUTOFF}% by ${clock(ghost.o2At)} and to ${ghost.o2Min.toFixed(1)}% by morning`, `; उसकी ऑक्सीजन ${clock(ghost.o2At)} तक ${O2_CUTOFF}% और सुबह तक ${ghost.o2Min.toFixed(1)}% रह जाती है`)}
+                {ghost.o2At !== undefined &&
+                  scenario.setup.heater === 'gas-heater' &&
+                  t(' (a gas heater with no working oxygen cut-off; one that has it switches itself off near 18%)', ' (बिना चालू ऑक्सीजन कट-ऑफ़ वाला गैस हीटर; जिसमें यह हो, वह लगभग 18% पर ख़ुद बंद हो जाता है)')}
               </span>
               <span>
                 <span className="mr-2 inline-block w-5 border-t-2 border-dashed border-ink/70 align-middle" />

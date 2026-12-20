@@ -126,6 +126,121 @@ function Scatter({ dots, label, xLabel, yLabel }: { dots: Dot[]; label: string; 
   )
 }
 
+interface Measured {
+  title: string
+  rows: { what: string; value: string; src: string; href: string }[]
+  ours: string
+  verdict: string
+}
+
+/** Our model's numbers against measurements other people published. Their measurements, not ours: every row says whose. */
+const published = (): Measured[] => [
+  {
+    title: tr('How fast a shut bedroom changes its air', 'बंद बेडरूम कितनी तेज़ी से हवा बदलता है'),
+    rows: [
+      {
+        what: tr('Danish bedrooms during sleep, as people keep them', 'डेनमार्क के बेडरूम, सोते समय, जैसे लोग रखते हैं'),
+        value: tr('median 0.40 /h', 'माध्यिका 0.40 /घंटा'),
+        src: 'Fan et al., CLIMA 2022',
+        href: 'https://proceedings.open.tudelft.nl/clima2022/article/view/150',
+      },
+      { what: tr('Chinese bedrooms, 294 homes, air leaking in', 'चीन के बेडरूम, 294 घर, रिसकर आती हवा'), value: tr('median 0.34 /h', 'माध्यिका 0.34 /घंटा'), src: 'Hou et al., 2019', href: 'https://eld.bl.uk/catalog/100089738511_0x000001' },
+      { what: tr('US homes', 'अमेरिका के घर'), value: tr('mean 0.65 /h', 'औसत 0.65 /घंटा'), src: 'NIST', href: 'https://www.nist.gov/node/627096' },
+    ],
+    ours: tr('Our shut room: 0.25 /h, until the box learns the room’s own rate', 'हमारा बंद कमरा: 0.25 /घंटा, जब तक बॉक्स कमरे की अपनी दर न सीख ले'),
+    verdict: tr(
+      'Tighter than every measured median. The model expects a room to fill faster than most real rooms do, so it warns earlier, not later.',
+      'हर नापी गई माध्यिका से ज़्यादा बंद। मॉडल मानता है कि कमरा ज़्यादातर असली कमरों से तेज़ भरेगा, इसलिए वह देर से नहीं, पहले चेताता है।',
+    ),
+  },
+  {
+    title: tr('Oxygen: where codes and real heaters draw the line', 'ऑक्सीजन: नियम और असली हीटर रेखा कहाँ खींचते हैं'),
+    rows: [
+      {
+        what: tr('US fuel gas code: an unvented heater must shut off at', 'अमेरिकी फ़्यूल गैस कोड: बिना चिमनी का हीटर बंद होना चाहिए'),
+        value: tr('not below 18%', '18% से नीचे नहीं'),
+        src: 'IFGC §621.6',
+        href: 'https://www.dli.mn.gov/sites/default/files/pdf/errata_IFGC621.pdf',
+      },
+      {
+        what: tr('Propane heater, no fresh air (USDA Forest Service test)', 'प्रोपेन हीटर, ताज़ी हवा नहीं (USDA फ़ॉरेस्ट सर्विस जाँच)'),
+        value: '20.95% → 18–19%',
+        src: tr('then its cut-off tripped', 'फिर उसका कट-ऑफ़ चला'),
+        href: 'https://www.fs.usda.gov/t-d/pubs/pdfpubs/pdf20511812P/2051-1812_PortablePropaneHtrs_400_dpi_508_01-19-22.pdf',
+      },
+      {
+        what: tr('UL 1370 closed-room test: oxygen must stay above', 'UL 1370 बंद-कमरा जाँच: ऑक्सीजन इससे ऊपर रहनी चाहिए'),
+        value: '15.1%',
+        src: 'ASHRAE',
+        href: 'https://www.ashrae.org/file%20library/about/position%20documents/pd-on-unvented-combustion-devices-and-indoor-air-quality-english.pdf',
+      },
+    ],
+    ours: tr(`Our alarm: ${O2_CUTOFF}% · warning: 19.5%`, `हमारा अलार्म: ${O2_CUTOFF}% · चेतावनी: 19.5%`),
+    verdict: tr(
+      'The alarm sits on the code’s own line. A gas heater with a working cut-off stops near 18% by itself; an angithi has no cut-off at all, and a cut-off can fail. That is why the oxygen is watched.',
+      'अलार्म ठीक कोड की रेखा पर है। चालू कट-ऑफ़ वाला गैस हीटर लगभग 18% पर ख़ुद बंद हो जाता है; अंगीठी में कट-ऑफ़ होता ही नहीं, और कट-ऑफ़ ख़राब भी हो सकता है। इसीलिए ऑक्सीजन पर नज़र रखी जाती है।',
+    ),
+  },
+  {
+    title: tr('The sensors, and the rooms they read', 'सेंसर, और वे कमरे जिन्हें वे पढ़ते हैं'),
+    rows: [
+      {
+        what: tr('Plantower dust sensors (the PMS7003’s family) against official monitors, hourly PM2.5', 'Plantower धूल सेंसर (PMS7003 का परिवार) बनाम सरकारी मॉनिटर, घंटेवार PM2.5'),
+        value: 'R² 0.83–0.92',
+        src: 'Kelly et al. 2017, in Zheng et al. 2018',
+        href: 'https://amt.copernicus.org/articles/11/4823/2018/',
+      },
+      {
+        what: tr('The same sensors in damp air', 'वही सेंसर नम हवा में'),
+        value: tr('less accurate above 50% humidity', '50% नमी से ऊपर कम सटीक'),
+        src: 'Levy Zamora et al. 2018',
+        href: 'https://cfpub.epa.gov/ncer_abstracts/index.cfm/fuseaction/display.publicationAbstract/publication_id/82007',
+      },
+      { what: tr('DHT11 thermometer and hygrometer', 'DHT11 थर्मामीटर और नमी सेंसर'), value: '±2 °C · ±5%', src: tr('Aosong datasheet', 'Aosong डेटाशीट'), href: 'https://ece-classes.usc.edu/ee459/library/datasheets/DHT11.pdf' },
+      { what: tr('Indoor PM2.5 in winter, Lucknow, 24 homes', 'सर्दियों में घर के अंदर PM2.5, लखनऊ, 24 घर'), value: '228.6 µg/m³', src: 'Springer, ACIEQ 2022', href: 'https://link.springer.com/chapter/10.1007/978-981-99-4681-5_5' },
+      { what: tr('Indoor PM2.5, Pune, 166 low-income homes', 'घर के अंदर PM2.5, पुणे, 166 कम आय वाले घर'), value: tr('median 167 µg/m³', 'माध्यिका 167 µg/m³'), src: 'Elf et al. 2018', href: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6013356' },
+    ],
+    ours: tr('Our demo room: starts at 35 µg/m³, and a gas heater takes it to 68–70% humidity', 'हमारा डेमो कमरा: 35 µg/m³ से शुरू, और गैस हीटर नमी को 68–70% तक ले जाता है'),
+    verdict: tr(
+      'The dust sensor follows official monitors well, but a gas heater makes exactly the damp room where it reads worst, and real Indian winter rooms start far smokier than the demo. The index judges each room by its rise over its own clean air, not by the level, and the thermometer’s ±2 °C is why a heater is marked only after a 2 °C change.',
+      'धूल सेंसर सरकारी मॉनिटरों के साथ अच्छा चलता है, पर गैस हीटर ठीक वही नम कमरा बनाता है जहाँ वह सबसे कम सटीक है, और असली भारतीय सर्दियों के कमरे डेमो से कहीं ज़्यादा धुएँ से शुरू होते हैं। इंडेक्स हर कमरे को उसकी अपनी साफ़ हवा से बढ़त पर आँकता है, स्तर पर नहीं; और थर्मामीटर के ±2 °C की वजह से ही हीटर 2 °C बदलाव के बाद ही दर्ज होता है।',
+    ),
+  },
+]
+
+function PublishedPanel() {
+  return (
+    <Panel label={tr('Checked against published measurements', 'छपे हुए मापों से जाँचा गया')} right={<Tag>{tr("Other people's measurements, not ours", 'दूसरों के माप, हमारे नहीं')}</Tag>}>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {published().map((set) => (
+          <section key={set.title} className="flex min-w-0 flex-col">
+            <h3 className="text-[1.0625rem] font-semibold">{set.title}</h3>
+            <ul className="mt-3 grid gap-2">
+              {set.rows.map((r) => (
+                <li key={r.what} className="tile px-3.5 py-2.5">
+                  <p className="text-[0.875rem] leading-snug text-muted">{r.what}</p>
+                  <p className="tnum mt-0.5 text-[1.0625rem] font-bold">{r.value}</p>
+                  <a href={r.href} target="_blank" rel="noreferrer" className="link text-[0.8125rem] text-faint">
+                    {r.src}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 rounded-[12px] border border-ember/40 px-3.5 py-2.5 text-[0.9375rem] font-semibold text-ember">{set.ours}</p>
+            <p className="mt-3 text-[0.9375rem] leading-relaxed text-muted">{set.verdict}</p>
+          </section>
+        ))}
+      </div>
+      <p className="mt-4 text-[0.8125rem] text-faint">
+        {tr(
+          'These rooms, heaters and sensors were measured by the studies linked, not by us. They check the model’s assumptions; they are not a test of Subah Tak in a real room.',
+          'ये कमरे, हीटर और सेंसर ऊपर दिए अध्ययनों ने नापे, हमने नहीं। ये मॉडल की मान्यताओं की जाँच हैं; असली कमरे में सुबह तक की जाँच नहीं।',
+        )}
+      </p>
+    </Panel>
+  )
+}
+
 export function AccuracyPage() {
   const [seed, setSeed] = useState(2026)
   const { trials: ts, air } = useTrials(seed)
@@ -477,6 +592,7 @@ export function AccuracyPage() {
           </div>
         </section>
 
+        <PublishedPanel />
         <p className="mono pt-4 text-faint">{tr('Real runs with the box · sealed box and incense, never a heater indoors', 'असली बॉक्स के साथ रन · बंद डिब्बा और अगरबत्ती, घर के अंदर हीटर कभी नहीं')}</p>
         <BenchPanel runs={runs} checks={checks} />
         <p className="max-w-[95ch] text-[0.875rem] leading-relaxed text-faint">

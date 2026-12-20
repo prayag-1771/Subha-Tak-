@@ -14,7 +14,7 @@ Two minutes, eight slides, and every figure with its source. The family is a **c
 
 **[0:50] What Subah Tak does.** A box built from parts we already had learns how fast her room fills and how fast it breathes. At 9 PM it tells her in Hindi when the air could turn dangerous and when the oxygen could reach 18%, the US gas code's heater cut-off, and the one fix: open the window a little, or take the heater out.
 
-**[1:05] The night she ignores it** (simulated, *Play a night*). Warning at 9:06 PM. At 10:15 the box switches the exhaust fan on by itself, the siren starts and a Hindi voice wakes her. 10:16, Priya gets a voice note. 10:18, the neighbour is asked to knock; he answers at 10:20. 10:25, all clear, fan off. The same room with nothing watching falls to 13.8% oxygen.
+**[1:05] The night she ignores it** (simulated, *Play a night*). Warning at 9:06 PM. At 10:15 the box switches the exhaust fan on by itself, the siren starts and a Hindi voice wakes her. 10:16, Priya gets a voice note. 10:18, the neighbour is asked to knock; he answers at 10:20. 10:25, all clear, fan off. The same room with nothing watching, and a heater with no working oxygen cut-off, falls to 13.8% oxygen. (A heater whose cut-off works switches itself off near 18%; an angithi has none.)
 
 **[1:25] No box?** A Hindi phone call at 9:30 PM on the coldest nights: five keypad questions, then tonight's forecast for that room. A health worker sees which rooms in her area to visit tonight, on a map.
 
@@ -34,10 +34,10 @@ Before recording, play the *Warning ignored* night on the site and read the time
 | 2 | **Winter, a shut door, a heater** | AIIMS: 53 of 56 fatal CO cases in winter, 44 of 56 from coal burned for room heating. Srinagar, Dec 2026. Kurukshetra, Dec 2025 (5 dead). NCRB 2022 lists 10 CO deaths nationally |
 | 3 | **An alarm answers gas already in the room** | UL 2034: at 70 ppm, alarm within 60–240 min. The AIIMS line on sleepers. CO alarms on Amazon.in: ₹799–₹4,645 (Dec 2026) |
 | 4 | **A forecast for your bedroom tonight** | The fill curve and the room's air changes; the oxygen estimate against 18% (US gas code cut-off) and 19.5% (OSHA "oxygen deficient"); the Hindi bedtime line |
-| 5 | **The night the warning is ignored (simulated)** | 9:06 warning → 10:15 box fan + siren + Hindi voice → 10:16 family → 10:18 neighbour → 10:20 answered → 10:25 all clear, fan off. Unwatched: 13.8% oxygen |
+| 5 | **The night the warning is ignored (simulated)** | 9:06 warning → 10:15 box fan + siren + Hindi voice → 10:16 family → 10:18 neighbour → 10:20 answered → 10:25 all clear, fan off. Unwatched, with no working cut-off: 13.8% oxygen |
 | 6 | **Families without a box, and the people who look after them** | The 9:30 PM Hindi call (five keys, tonight's forecast); the health worker's cold-night map; Ask Subah Tak in Hindi, answered only from checked documents |
-| 7 | **Tested on 200 simulated nights** | 23/23 and 44/44 warned in time, about 3.5 h ahead; 67 cautious warnings; alarm a median 43 min before 18%, 18 unneeded; SageMaker: 17,640 simulated rooms, 27% median error (rules: 28%) |
-| 8 | **On AWS, about $20 a family a winter; honest limits** | The architecture map. DynamoDB is two thirds of the bill. Limits: not a CO alarm, no CO or oxygen sensor yet, simulated rooms only, no live phone calls |
+| 7 | **Tested on 200 simulated nights, checked against published measurements** | 23/23 and 44/44 warned in time, about 3.5 h ahead; 67 cautious warnings; alarm a median 43 min before 18%, 18 unneeded; SageMaker: 17,640 simulated rooms, 27% median error (rules: 28%) |
+| 8 | **On AWS, about $20 a family a winter; honest limits** | The architecture map. DynamoDB is two thirds of the bill. Limits: not a CO alarm, no CO or oxygen sensor yet, simulated rooms (checked against published measurements), no live phone calls |
 
 ## Figures and sources
 
@@ -54,6 +54,12 @@ Before recording, play the *Warning ignored* night on the site and read the time
 | CO alarms ₹799–₹4,645 on Amazon.in | Listings checked 20 Dec 2026; prices change daily |
 | About $19.6 per box family per 120-night winter (list price, us-east-1, room phone on, alert chain on 10 nights) | Our estimate from AWS Price List files and the code's request counts; Lambda duration assumed at 150 ms |
 | 23/23, 44/44, ~3.5 h ahead, 67 cautious warnings, alarm 43 min ahead with 18 unneeded | The project's Accuracy page, 200 simulated nights, default seed |
+| Shut bedrooms change their air 0.34–0.40 times an hour (medians); US homes 0.65. Our model assumes 0.25, so it warns earlier | Hou et al. 2019 (294 Chinese homes); Fan et al., CLIMA 2022 (Danish bedrooms); NIST |
+| A propane heater with no fresh air took the room from 20.95% to 18–19% oxygen, then its cut-off tripped | USDA Forest Service, *Portable Propane Heaters in Enclosed Spaces* |
+| UL 1370 closed-room test: oxygen must stay above 15.1% | ASHRAE position document on unvented combustion devices |
+| Plantower dust sensors against official monitors: R² 0.83–0.92 hourly; less accurate above 50% humidity | Kelly et al. 2017 (in Zheng et al., AMT 2018); Levy Zamora et al. 2018 |
+| DHT11: ±2 °C, ±5% humidity | Aosong datasheet |
+| Winter indoor PM2.5: Lucknow 24 homes 228.6 µg/m³; Pune 166 homes median 167 µg/m³ | Springer ACIEQ 2022 chapter; Elf et al. 2018 |
 
 ## What we must not say
 
@@ -66,4 +72,5 @@ Before recording, play the *Warning ignored* night on the site and read the time
 - That the phone call rings real phones: our AISPL account cannot create Amazon Connect, and no number is claimed. The scheduler and the dialler run; the call plays in the browser.
 - That Ask Subah Tak is AI-written: our free-plan account cannot call Bedrock models, so it answers in the documents' own words, screened by a Bedrock guardrail.
 - "Tested with real heaters": we test with incense smoke in a sealed box.
+- That the published measurements (air change rates, heater cut-offs, sensor accuracy, Lucknow and Pune) are our own tests: other people measured them, and we compare our model with them.
 - That IFGC or OSHA are Indian rules, or that AIIMS, NDMA or IMD endorse Subah Tak.
