@@ -376,5 +376,3 @@ Nothing on the site needs the box: the demo room, the replays, the planner and t
 **Prayag Sharma** ([@prayag-1771](https://github.com/prayag-1771)) and **Harsh Yadav**, for WeMakeDevs × AWS Winter Hacks.
 
 Subah Tak grows out of what our team learned building **BreatheIQ** for Environmental Hacks in October 2026 ([github.com/prayag-1771/BreatheIQ](https://github.com/prayag-1771/BreatheIQ)): reading a closed space's air with the same sensor kit, acting on it automatically, and deploying the whole stack on AWS from one command. Subah Tak is a new product for a different problem, and its code is written for it during Winter Hacks.
-
-Built with the help of **Claude Code** as an AI coding assistant.
