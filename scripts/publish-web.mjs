@@ -20,7 +20,7 @@ function phoneUrl() {
   const s = aws(['cloudformation', 'describe-stacks', '--stack-name', 'SubahTakPhone'], { allowFail: true })
   return s?.Stacks?.[0]?.Outputs?.find((o) => o.OutputKey === 'PhoneUrl')?.OutputValue
 }
-const config = { apiUrl: out.ApiUrl, botUsername: getParam('/subahtak/telegram/username', false) ?? undefined, phoneUrl: phoneUrl(), ward: wardConfig() }
+const config = { apiUrl: out.ApiUrl, botUsername: getParam('/subahtak/telegram/username', false) ?? undefined, phoneUrl: phoneUrl(), askUrl: getParam('/subahtak/ask/url', false) ?? undefined, ward: wardConfig() }
 writeFileSync(path.join(WEB, 'public', 'config.json'), JSON.stringify(config, null, 2))
 // the map key only fetches tiles and only for the site's own address, but keep it out of the log all the same
 ok(`config: ${JSON.stringify({ ...config, ward: config.ward && { ...config.ward, mapKey: config.ward.mapKey ? '(set)' : undefined } })}`)
