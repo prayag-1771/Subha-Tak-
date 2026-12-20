@@ -4,7 +4,7 @@ import { ArrowRight, Cable, Cpu, Fan, Gauge as GaugeIcon, ShieldCheck, Thermomet
 import { BoxConnect } from '../BoxConnect.tsx'
 import { BoxWifi } from '../BoxWifi.tsx'
 import { Foot, PageHead, Panel, Tag } from '../kit.tsx'
-import { Lcd, lcdLines } from '../Lcd.tsx'
+import { Lcd, lcdClimate, lcdLines } from '../Lcd.tsx'
 import { readRoom, useRoom } from '../live.ts'
 import { Header } from '../TopBar.tsx'
 import { t } from '../lang.ts'
@@ -20,12 +20,33 @@ const parts = (): [typeof Cpu, string, string, string][] => [
     ),
     t('USB to the bridge', 'USB से ब्रिज तक'),
   ],
-  [Wind, 'PMS7003', t('Laser dust sensor: PM1, PM2.5 and PM10. Coal and wood smoke show up here first.', 'लेज़र से धूल नापने वाला सेंसर: PM1, PM2.5 और PM10. कोयले और लकड़ी का धुआँ सबसे पहले यहीं दिखता है।'), 'TX → D11, RX ← D12'],
+  [
+    Wind,
+    'PMS7003',
+    t(
+      'Laser dust sensor: PM1, PM2.5 and PM10, all three stored and shown. Coal and wood smoke show up here first; PM2.5 goes into the index.',
+      'लेज़र से धूल नापने वाला सेंसर: PM1, PM2.5 और PM10, तीनों सहेजे और दिखाए जाते हैं। कोयले और लकड़ी का धुआँ सबसे पहले यहीं दिखता है; इंडेक्स में PM2.5 जाता है।',
+    ),
+    'TX → D11, RX ← D12',
+  ],
   [GaugeIcon, 'MQ-2', t('Combustible gas: LPG and smoke. Read from its analog output, compared with clean air.', 'जलने वाली गैस: LPG और धुआँ। इसके analog आउटपुट से पढ़ा जाता है, और साफ़ हवा से मिलाया जाता है।'), 'AO → A0'],
   [GaugeIcon, 'MQ-135', t('Combustion gases and stale air, including the CO₂ people breathe out.', 'जलने से बनी गैसें और बासी हवा, जिसमें साँस से निकली CO₂ भी है।'), 'AO → A1'],
-  [Thermometer, 'DHT11', t('Temperature and humidity. Shown for comfort; not part of the index.', 'तापमान और नमी। आराम के लिए दिखाए जाते हैं; इंडेक्स का हिस्सा नहीं।'), 'D8'],
+  [
+    Thermometer,
+    'DHT11',
+    t(
+      'Temperature and humidity. A 2 °C rise marks when the heater went on, a 2 °C fall when it went off or the room was aired: on the dashboard and in the morning report. Not part of the index or any alarm.',
+      'तापमान और नमी। 2 °C बढ़ना बताता है कि हीटर कब चला, 2 °C गिरना कि कब बंद हुआ या हवा आई: डैशबोर्ड पर और सुबह की रिपोर्ट में। इंडेक्स या किसी अलार्म का हिस्सा नहीं।',
+    ),
+    'D8',
+  ],
   [Fan, t('Relay + exhaust fan', 'रिले + एग्ज़ॉस्ट पंखा'), t('Active-low relay on the exhaust fan. The cloud switches it, and so does the box itself.', 'एग्ज़ॉस्ट पंखे पर active-low रिले। इसे क्लाउड भी चलाता है, और बॉक्स ख़ुद भी।'), 'D26'],
-  [Cable, '16×2 LCD', t('What the room sees on the wall: PM2.5, the fan, and one line in Hinglish.', 'दीवार पर कमरे को यही दिखता है: PM2.5, पंखा, और हिंग्लिश में एक लाइन।'), 'RS, EN, D4–D7 = 2, 3, 4, 5, 6, 7'],
+  [
+    Cable,
+    '16×2 LCD',
+    t('What the room sees on the wall: PM2.5 taking turns with the temperature and humidity, the fan, and one line in Hinglish.', 'दीवार पर कमरे को यही दिखता है: PM2.5 और बारी-बारी से तापमान और नमी, पंखा, और हिंग्लिश में एक लाइन।'),
+    'RS, EN, D4–D7 = 2, 3, 4, 5, 6, 7',
+  ],
   [
     ShieldCheck,
     t('Ozone relays', 'ओज़ोन रिले'),
@@ -203,7 +224,7 @@ export function BoxPage() {
         <BoxConnect />
         <section className="grid gap-4 lg:grid-cols-12">
           <Panel label={t('The demo room’s screen, right now', 'डेमो कमरे की स्क्रीन, अभी')} right={<Tag tone="ok">{t('Live', 'लाइव')}</Tag>} className="lg:col-span-5">
-            <Lcd lines={lcdLines(r?.pm25, Boolean(n?.fan), room?.lastMessage?.kind, n?.status === 'danger-now' && !room?.episode?.incidentId)} />
+            <Lcd lines={lcdLines(r?.pm25, Boolean(n?.fan), room?.lastMessage?.kind, n?.status === 'danger-now' && !room?.episode?.incidentId)} alt={lcdClimate(r?.temp, r?.rh, Boolean(n?.fan))} />
             <p className="mt-4 text-[0.9375rem] leading-relaxed text-muted">
               {t(
                 'The second line is whatever the cloud last told the room, or the box’s own warning if its danger line is crossed.',

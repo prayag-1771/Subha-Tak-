@@ -5,12 +5,12 @@ import clsx from 'clsx'
 import { ArrowRight, Fan, Flame, PlayCircle, Users, Wind } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { HEATER_KW, O2_CUTOFF, O2_LOW, ROOM_M3, clockEn, messages, type Heater } from '../../core/src/index.ts'
+import { HEATER_KW, O2_CUTOFF, O2_LOW, ROOM_M3, clockEn, messages, warmthOf, type Heater } from '../../core/src/index.ts'
 import { config, post, usePoll, type Incident } from './api.ts'
 import { ChainSteps, liveSteps } from './Chain.tsx'
 import { Gauge } from './Gauge.tsx'
 import { Panel, Spark, Stat, Tag, thin } from './kit.tsx'
-import { Lcd, lcdLines } from './Lcd.tsx'
+import { Lcd, lcdClimate, lcdLines } from './Lcd.tsx'
 import { isHi, nameOf, t } from './lang.ts'
 import { SHUT, breath, heaterName, hm, likely, moves, readRoom, sourceName, type Now, type useRoom } from './live.ts'
 import { NightChart } from './NightChart.tsx'
@@ -74,13 +74,25 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
     [t('Answered by a person', 'किसी ने जवाब दिया'), tonightAlerts.filter((i) => i.ackBy).length, 'API Gateway'],
   ]
 
-  const sensors: [string, string, string, number[], number | undefined, string][] = r
+  // the box's thermometer: when the heater went on tonight, and whether the room has cooled since
+  const warmth = warmthOf(rows.filter((x) => x.t >= from))
+  const lastRow = rows[rows.length - 1]
+  const pmOthers = lastRow?.pm1 !== undefined && lastRow?.pm10 !== undefined ? `PM1 ${lastRow.pm1} · PM10 ${lastRow.pm10} µg/m³` : undefined
+  const tempNote =
+    warmth.onAt === undefined
+      ? t('Marks when the heater goes on', 'हीटर कब चला, यह बताता है')
+      : warmth.offAt !== undefined
+        ? t(`Cooling since ${clock(warmth.offAt)}: heater off or room aired`, `${clock(warmth.offAt)} से ठंडा हो रहा है: हीटर बंद या हवा आई`)
+        : t(`Heater on since ${clock(warmth.onAt)}, up ${Math.round((r?.temp ?? 0) - (warmth.from ?? 0))} °C`, `${clock(warmth.onAt)} से हीटर चालू, ${Math.round((r?.temp ?? 0) - (warmth.from ?? 0))} °C बढ़ा`)
+  const rhUp = warmth.onAt !== undefined && warmth.rhFrom !== undefined && r ? Math.round(r.rh - warmth.rhFrom) : undefined
+  const rhNote = rhUp === undefined ? t('A gas flame adds water vapour', 'गैस की लौ से भाप बनती है') : t(`${rhUp >= 0 ? '+' : ''}${rhUp}% since the heater went on`, `हीटर चलने के बाद से ${rhUp >= 0 ? '+' : ''}${rhUp}%`)
+  const sensors: [string, string, string, number[], number | undefined, string, string?][] = r
     ? [
-        ['PMS7003', t('Smoke · PM2.5', 'धुआँ · PM2.5'), `${r.pm25} µg/m³`, thin(rows.map((x) => x.pm25)), parts?.smoke, 'smoke'],
+        ['PMS7003', t('Smoke · PM2.5', 'धुआँ · PM2.5'), `${r.pm25} µg/m³`, thin(rows.map((x) => x.pm25)), parts?.smoke, 'smoke', pmOthers],
         ['MQ-2', t('LPG and smoke', 'एलपीजी और धुआँ'), `${r.gas}`, thin(rows.map((x) => x.gas)), parts?.gas, 'gas'],
         ['MQ-135', t('Combustion gases', 'जलने से बनी गैसें'), `${r.air}`, thin(rows.map((x) => x.air)), parts?.air, 'air'],
-        ['DHT11', t('Temperature', 'तापमान'), `${r.temp} °C`, thin(rows.map((x) => x.temp)), undefined, ''],
-        ['DHT11', t('Humidity', 'नमी'), `${r.rh} %`, thin(rows.map((x) => x.rh)), undefined, ''],
+        ['DHT11', t('Temperature', 'तापमान'), `${r.temp} °C`, thin(rows.map((x) => x.temp)), undefined, '', tempNote],
+        ['DHT11', t('Humidity', 'नमी'), `${r.rh} %`, thin(rows.map((x) => x.rh)), undefined, '', rhNote],
       ]
     : []
 
@@ -310,7 +322,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
           <NightChart rows={rows} forecast={f} now={n?.t ?? Date.now()} />
         </Panel>
         <Panel label={t('On the box', 'बॉक्स पर')} tour="box" right={<Tag>IoT Core</Tag>} className="flex flex-col lg:col-span-4">
-          <Lcd lines={lcdLines(r?.pm25, Boolean(n?.fan), m?.kind, n?.status === 'danger-now' && !room?.episode?.incidentId)} />
+          <Lcd lines={lcdLines(r?.pm25, Boolean(n?.fan), m?.kind, n?.status === 'danger-now' && !room?.episode?.incidentId)} alt={lcdClimate(r?.temp, r?.rh, Boolean(n?.fan))} />
           <dl className="mt-5 grid grid-cols-2 gap-3 text-[0.875rem]">
             {[
               [t('Exhaust fan relay', 'एग्ज़ॉस्ट फ़ैन रिले'), n?.fan ? t('On', 'चालू') : t('Off', 'बंद')],
@@ -425,7 +437,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
       </section>
 
       <section className="grid gap-4 pb-4 sm:grid-cols-2 lg:grid-cols-5" data-tour="sensors">
-        {sensors.map(([chip, name, value, line, part, key]) => {
+        {sensors.map(([chip, name, value, line, part, key, note]) => {
           const lead = room?.state?.driver === key
           return (
             <div key={name} className={clsx('panel p-4', lead && 'border-ember/50')}>
@@ -435,11 +447,8 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
               <p className="mt-2 text-[0.9375rem] text-muted">{name}</p>
               <p className="tnum text-[1.5rem] font-bold">{value}</p>
               <Spark values={line} className="mt-2 h-9 w-full" stroke={part !== undefined && part >= 0.6 ? 'var(--ember)' : 'var(--ok)'} />
-              {part !== undefined ? (
-                <p className="mt-1 text-[0.8125rem] text-faint">{t(`${Math.round(part * 100)}% of its danger line`, `अपनी ख़तरे की रेखा का ${Math.round(part * 100)}%`)}</p>
-              ) : (
-                <p className="mt-1 text-[0.8125rem] text-faint">{t('for comfort, not the index', 'आराम के लिए, इंडेक्स में नहीं')}</p>
-              )}
+              {part !== undefined && <p className="mt-1 text-[0.8125rem] text-faint">{t(`${Math.round(part * 100)}% of its danger line`, `अपनी ख़तरे की रेखा का ${Math.round(part * 100)}%`)}</p>}
+              {note && <p className={clsx('text-[0.8125rem] text-faint', part === undefined && 'mt-1')}>{note}</p>}
             </div>
           )
         })}

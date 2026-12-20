@@ -71,7 +71,7 @@ export async function handler(event: APIGatewayProxyEventV2) {
       const rows = await recentReadings(roomId, until - minutes * MIN, 3000, until)
       return json(
         200,
-        rows.map(({ t, index, driver, pm25, gas, air, temp, rh, fan }) => ({ t, index, driver, pm25, gas, air, temp, rh, fan })),
+        rows.map(({ t, index, driver, pm25, pm1, pm10, gas, air, temp, rh, fan }) => ({ t, index, driver, pm25, pm1, pm10, gas, air, temp, rh, fan })),
       )
     }
     if (action === 'incidents') return json(200, await query(env.incidents, roomId, 10))

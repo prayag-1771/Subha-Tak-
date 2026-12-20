@@ -21,6 +21,9 @@ export async function handler(event: Record<string, unknown>): Promise<void> {
   const reading: Reading = {
     t: num(event.t, Date.now()),
     pm25: num(event.pm25),
+    // the PMS7003's other two channels, when the box sends them
+    ...(Number.isFinite(Number(event.pm1 ?? NaN)) && { pm1: num(event.pm1) }),
+    ...(Number.isFinite(Number(event.pm10 ?? NaN)) && { pm10: num(event.pm10) }),
     gas: num(event.gas),
     air: num(event.air),
     temp: num(event.temp),

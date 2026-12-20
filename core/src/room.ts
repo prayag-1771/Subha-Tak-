@@ -111,9 +111,14 @@ export class RoomSim {
     s.temp = tempTarget + (s.temp - tempTarget) * thermal
     s.rh = rhTarget + (s.rh - rhTarget) * thermal
     s.t += dtMs
+    const pm25 = Math.max(0, Math.round(this.base.pm25 + s.smoke * LINES.pm25 + this.noise(3)))
+    // smoke from a flame is almost all fine particles; the room's own dust is coarser (no extra noise: the same seed must give the same night)
+    const smoke = Math.max(0, pm25 - this.base.pm25)
     return {
       t: s.t,
-      pm25: Math.max(0, Math.round(this.base.pm25 + s.smoke * LINES.pm25 + this.noise(3))),
+      pm25,
+      pm1: Math.round(this.base.pm25 * 0.65 + smoke * 0.8),
+      pm10: Math.round(this.base.pm25 * 1.7 + smoke * 1.1),
       gas: Math.round(mqAdcFor(1 + s.gas * (LINES.gasRise - 1), this.base.gas) + this.noise(2.5)),
       air: Math.round(mqAdcFor(1 + s.air * (LINES.airRise - 1), this.base.air) + this.noise(2.5)),
       temp: Math.round(s.temp * 10) / 10,

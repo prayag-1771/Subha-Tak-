@@ -44,6 +44,8 @@ export interface ReadingRow {
   index: number
   driver: Forecast['driver']
   pm25: number
+  pm1?: number
+  pm10?: number
   gas: number
   air: number
   temp: number

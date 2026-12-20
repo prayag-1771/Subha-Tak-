@@ -4,6 +4,9 @@ export interface Reading {
   t: number
   /** PM2.5 in µg/m³ from the PMS7003. */
   pm25: number
+  /** PM1 and PM10 in µg/m³, from the same PMS7003 frame. Shown and stored; the index uses PM2.5. */
+  pm1?: number
+  pm10?: number
   /** MQ-2 analog output, 0–1023 (combustible gas, LPG, smoke). */
   gas: number
   /** MQ-135 analog output, 0–1023 (combustion gases and stale air). */

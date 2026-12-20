@@ -3,7 +3,7 @@
 import clsx from 'clsx'
 import { Copy, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { O2_CUTOFF, O2_LOW, clockEn } from '../../core/src/index.ts'
+import { O2_CUTOFF, O2_LOW, clockEn, warmthOf, type Warmth } from '../../core/src/index.ts'
 import type { Incident, ReadingRow, RoomView } from './api.ts'
 import { Panel, Tag } from './kit.tsx'
 import { t as tr } from './lang.ts'
@@ -32,6 +32,8 @@ export interface ReportData {
   fanMinutes?: number
   sentence: string
   done: boolean
+  /** When the heater burned, from the box's thermometer. */
+  heater?: Warmth
 }
 
 export function fromRun(r: NightRun, upTo?: number): ReportData {
@@ -59,6 +61,7 @@ export function fromRun(r: NightRun, upTo?: number): ReportData {
     fanMinutes: r.fanMinutes,
     sentence: end >= r.frames.length - 1 ? summary(r) : tr('The night is still playing.', 'रात अभी चल रही है।'),
     done: end >= r.frames.length - 1,
+    heater: warmthOf(r.frames.slice(0, end + 1)),
   }
 }
 
@@ -128,7 +131,37 @@ export function fromLive(room: RoomView, rows: ReadingRow[], incident?: Incident
     clearedIn,
     sentence,
     done,
+    heater: warmthOf(night),
   }
+}
+
+/** The heater's hours on the night's time line, from the box's thermometer. */
+function HeaterBand({ d }: { d: ReportData }) {
+  const h = d.heater
+  if (h?.onAt === undefined) return null
+  const last = d.points[d.points.length - 1]?.t ?? d.to
+  const end = h.offAt ?? last
+  const pct = (t: number) => Math.min(100, Math.max(0, ((t - d.from) / (d.to - d.from)) * 100))
+  const span = `${clock(h.onAt)} – ${h.offAt !== undefined ? clock(h.offAt) : tr('now', 'अभी')}`
+  const warm = h.from !== undefined && h.peak !== undefined ? ` · ${Math.round(h.from)} → ${Math.round(h.peak)} °C` : ''
+  return (
+    <div className="mt-1">
+      <div className="relative h-2 rounded-full bg-[var(--border)]" aria-hidden>
+        <div className="absolute inset-y-0 rounded-full bg-ember/70" style={{ left: `${pct(h.onAt)}%`, width: `${Math.max(1, pct(end) - pct(h.onAt))}%` }} />
+      </div>
+      <p className="mt-1.5 text-[0.8125rem] text-faint">
+        {tr(`Heater on ${span}${warm}, from the box's thermometer`, `हीटर चालू ${span}${warm}, बॉक्स के थर्मामीटर से`)}
+        {h.offAt !== undefined && tr(' (it cooled: heater off or room aired)', ' (कमरा ठंडा हुआ: हीटर बंद या हवा आई)')}
+      </p>
+    </div>
+  )
+}
+
+/** One line for the shared report text. */
+function heaterLine(d: ReportData): string {
+  const h = d.heater
+  if (h?.onAt === undefined) return ''
+  return h.offAt !== undefined ? `\nहीटर: ${clock(h.onAt)} – ${clock(h.offAt)}` : `\nहीटर: ${clock(h.onAt)} से`
 }
 
 function NightStrip({ d }: { d: ReportData }) {
@@ -192,7 +225,7 @@ export function MorningReport({ d, live, className, tour }: { d: ReportData; liv
     [tr('Answered', 'जवाब मिला'), d.answeredBy ? `${hm(Math.max(1, Math.round(d.answeredIn ?? 0)))}` : d.alarmAt ? '—' : none(tr('Not needed', 'ज़रूरत नहीं पड़ी'))],
     [tr('Air clean after', 'हवा साफ़ हुई'), d.clearedIn !== undefined ? hm(Math.round(d.clearedIn)) : d.alarmAt ? '—' : none(tr('Not needed', 'ज़रूरत नहीं पड़ी'))],
   ]
-  const text = `सुबह की रिपोर्ट · ${d.person}\n${d.sentence}\n\n${typeof window !== 'undefined' ? window.location.origin : ''}`
+  const text = `सुबह की रिपोर्ट · ${d.person}\n${d.sentence}${heaterLine(d)}\n\n${typeof window !== 'undefined' ? window.location.origin : ''}`
   const copy = () =>
     navigator.clipboard?.writeText(text).then(
       () => toast.success(tr('Report copied', 'रिपोर्ट कॉपी हो गई')),
@@ -208,6 +241,7 @@ export function MorningReport({ d, live, className, tour }: { d: ReportData; liv
       <p className="text-[1.25rem] leading-snug font-semibold text-balance">{d.sentence}</p>
       <div className="mt-4">
         <NightStrip d={d} />
+        <HeaterBand d={d} />
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {figures.map(([k, v, tone]) => (

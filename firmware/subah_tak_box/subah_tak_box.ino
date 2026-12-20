@@ -178,8 +178,16 @@ void loop() {
   printReading(Serial, gas, air, t, h);
   printReading(Serial1, gas, air, t, h);
 
+  // the top line takes turns: PM2.5, then the DHT11's temperature and humidity (skipped when its read failed)
+  static bool climate = false;
+  climate = !climate && !isnan(t) && !isnan(h);
   lcd.clear();
-  lcd.print(F("PM2.5 ")); lcd.print(pm.pm25);
+  if (climate) {
+    lcd.print(t, 0); lcd.print((char)223); lcd.print(F("C ")); // 223: the degree sign in the HD44780's character set
+    lcd.print(h, 0); lcd.print('%');
+  } else {
+    lcd.print(F("PM2.5 ")); lcd.print(pm.pm25);
+  }
   lcd.print((cloudFan || localDanger || oxyDanger) ? F(" FAN") : F(""));
   lcd.setCursor(0, 1);
   if (localDanger) lcd.print(F("KHATRA! KHIDKI!"));

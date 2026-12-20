@@ -8,7 +8,7 @@ import { O2_CUTOFF, O2_LOW, clockEn } from '../../../core/src/index.ts'
 import { ChainSteps, steps, type ChainStep, type StepState } from '../Chain.tsx'
 import { Gauge } from '../Gauge.tsx'
 import { Foot, Panel, Stat, Tag } from '../kit.tsx'
-import { Lcd, lcdLines } from '../Lcd.tsx'
+import { Lcd, lcdClimate, lcdLines } from '../Lcd.tsx'
 import { isHi, t } from '../lang.ts'
 import { breath, heaterName, hm } from '../live.ts'
 import { PhonePreview, TelegramPreview, type Chat, type PhoneState } from '../Previews.tsx'
@@ -548,7 +548,7 @@ export function NightPage() {
           </Panel>
           <div className="grid content-start gap-4 lg:col-span-4">
             <Panel label={t('The box on the wall', 'दीवार पर लगा बॉक्स')} right={<Tag>{frame.online ? 'IoT Core' : t('Offline', 'ऑफ़लाइन')}</Tag>}>
-              <Lcd lines={lcdLines(frame.pm25, c.fan, frame.said?.kind, frame.local)} />
+              <Lcd lines={lcdLines(frame.pm25, c.fan, frame.said?.kind, frame.local)} alt={lcdClimate(frame.temp, frame.rh, c.fan)} />
               <dl className="mt-4 grid grid-cols-2 gap-2 text-[0.875rem]">
                 <div className="tile px-3 py-2">
                   <dt className="text-faint">PM2.5</dt>
