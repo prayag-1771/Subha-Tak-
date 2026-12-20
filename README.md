@@ -62,6 +62,7 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
 | **Accuracy** `/accuracy` | The forecast tested on 200 simulated nights in your browser: how often it warned in time for the oxygen and for the air, how far off the times were, the alarms it did not need, where it went wrong, a learned room against a first night, and what SageMaker's estimate of a room's air changes on a first night. Run 200 new nights with one button. |
 | **How it works** `/system` | The AWS map, lit up by each reading as it travels, with what each service does. |
 | **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. **Plug the real box in by USB** (Chrome or Edge, Web Serial) and the page reads it live, learns the room's clean air, runs the same index and forecast as the cloud, and switches its fan or writes on its screen. |
+| **Health workers** `/ward` | The ASHA or ward worker's cold night. Sign in (Amazon Cognito) and see tonight's coldest areas from the Open-Meteo forecast, and in each area the rooms most likely to reach the oxygen line before morning, on an Amazon Location map: which to visit, which to call at bedtime, which already have a box watching. Rooms described by how they are built get SageMaker's air estimate. A printable, shareable evening list. The rooms are sample households, never real ones. |
 | **Safety** `/safety` | What to do right now, in Hindi and English, with India's emergency numbers. |
 | **Room phone** `/room/demo` | The phone by the bed: the forecast in big type, the Hindi voice, and the full-screen alarm with one button to answer it. Once the voice is on, the screen stays awake and dims to a black night screen that lights up for a warning. It installs to the home screen as an app, warns when the phone is not charging, and still opens with no internet. |
 | **Family page** `/family/<room>` | The same live view for one family's room, plus forecast-against-reality results. |
@@ -92,6 +93,8 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
                                                      CloudWatch alarms · dashboard · Budgets
 ```
 
+The health worker's view is its own stack, **SubahTakWard**: a Cognito user pool with its sign-in page, an HTTP API with a JWT authorizer, a Lambda that ranks the rooms, a DynamoDB cache for the evening's weather and air estimates, and an Amazon Location map key that only serves tiles to the site's own address. Deploy it with `node scripts/deploy-ward.mjs --profile <aws-profile>`; the next web publish picks up its settings.
+
 One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile> --alert-email you@example.com`. Telegram: `node scripts/telegram.mjs --token <token from @BotFather>`. Record the replay's lines with Polly, in Hindi and English: `node scripts/voices.mjs --profile <aws-profile>`. Train and deploy the room air model: `node scripts/train-air.mjs --profile <aws-profile>` (add `--python <path>` for the local fallback). Remove it all: `node scripts/teardown.mjs --profile <aws-profile> --yes`.
 
 ## Layout
@@ -116,6 +119,7 @@ Arduino Mega 2560 with a DHT11 (D8), MQ-2 (A0) and MQ-135 (A1) read from their a
 - **The oxygen is an estimate, never a measurement.** It rests on rough heater strengths, a well-mixed room and the air-change rate in the curve; the knob's setting is unknown, which is why the warning and the alarm go by the high setting. A product version would add an oxygen sensor beside the CO sensor.
 - **The room's leakiness is an estimate too.** The leakage areas are typical values for each kind of window, roshandan and wall, not measured Indian homes, and the SageMaker model has so far learned only from simulated rooms. A real box's own curve replaces both after about 40 minutes.
 - The automatic fan only helps where the room has an exhaust fan; elsewhere the alarm and the people do the work.
+- **The health worker's rooms are samples.** The households, their positions and their heaters are made up and placed near each city's centre; the temperatures are tonight's real forecast. A real rollout would take its rooms from the worker's own survey, with the family's consent.
 
 ## Credits
 
