@@ -61,7 +61,7 @@ Every page can be read in Hindi or English (the switch in the top bar, or `?lang
 | **Neighbourhood** `/street` | Sixteen sample homes, each night played twice: with nobody watching, and with Subah Tak. |
 | **Accuracy** `/accuracy` | The forecast tested on 200 simulated nights in your browser: how often it warned in time for the oxygen and for the air, how far off the times were, the alarms it did not need, where it went wrong, a learned room against a first night, and what SageMaker's estimate of a room's air changes on a first night. Run 200 new nights with one button. |
 | **How it works** `/system` | The AWS map, lit up by each reading as it travels, with what each service does. |
-| **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. **Plug the real box in by USB** (Chrome or Edge, Web Serial) and the page reads it live, learns the room's clean air, runs the same index and forecast as the cloud, and switches its fan or writes on its screen. |
+| **The box** `/box` | The hardware, its pins, what its screen says, how it talks to AWS and what it does offline. **Plug the real box in by USB** (Chrome or Edge, Web Serial) and the page reads it live, learns the room's clean air, runs the same index and forecast as the cloud, and switches its fan or writes on its screen. The two ways a box reaches AWS (the laptop bridge, or its own ESP8266 on Wi-Fi), and any box's shadow, live: what the cloud wants it to hold against what it holds. |
 | **Safety** `/safety` | What to do right now, in Hindi and English, with India's emergency numbers. |
 | **Room phone** `/room/demo` | The phone by the bed: the forecast in big type, the Hindi voice, and the full-screen alarm with one button to answer it. Once the voice is on, the screen stays awake and dims to a black night screen that lights up for a warning. It installs to the home screen as an app, warns when the phone is not charging, and still opens with no internet. |
 | **Family page** `/family/<room>` | The same live view for one family's room, plus forecast-against-reality results. |
@@ -108,6 +108,18 @@ One command deploys everything: `node scripts/deploy.mjs --profile <aws-profile>
 ## The room box
 
 Arduino Mega 2560 with a DHT11 (D8), MQ-2 (A0) and MQ-135 (A1) read from their analog outputs, a PMS7003 dust sensor (D11/D12), a 16×2 LCD and a relay for the exhaust fan (D26, active-low). Flash `firmware/subah_tak_box`, then run the bridge: `cd bridge && npm install && node bridge.mjs --port COM5`. Commands on the same serial line: `F1`/`F0` the fan, `L<text>` the screen's second line, `O<on>,<off>` the oxygen line. Nothing on the site needs the box: the demo room, the replays, the planner and the tests all run on the same room model.
+
+**On Wi-Fi, with no laptop.** An ESP8266 on the Mega's Serial1 (TX1 18 → 1k/2k divider → D7, D8 → RX1 19) runs `firmware/subah_tak_wifi` and connects straight to AWS IoT Core with the box's own certificate. Each box is a thing in the `subahtak-boxes` group under one least-privilege policy (the **SubahTakBox** stack): it can publish only its own room's readings and hear only its own commands. Whatever the cloud commands (fan, screen, oxygen line, danger line) it also writes into the thing's **Device Shadow**, so a box that was offline picks it up when it reconnects and reports back what it holds. **IoT Jobs** set a box's danger line to 80 for a baby's or an elder's room, or how often it sends a reading, one box or the whole group.
+
+```
+cd infra && node build.mjs && npx cdk deploy SubahTakBox --exclusively --outputs-file cdk-outputs-box.json
+node scripts/provision-box.mjs --profile <aws-profile> --room <id>      # thing + certificate → .boxes/<id>/ and secrets.h
+node scripts/virtual-box.mjs  --profile <aws-profile> --room <id>      # no hardware: the same certificate, a software Mega
+node scripts/box-shadow.mjs   --profile <aws-profile> --room <id>      # what the cloud wants against what the box holds
+node scripts/box-job.mjs      --profile <aws-profile> --room <id> --line 80 --wait
+```
+
+The virtual box connects exactly as the ESP8266 would, plays a room from the simulator through a software copy of the Mega's firmware, and answers the shadow and the jobs, so the whole Wi-Fi path runs without a board. The Wi-Fi firmware has not yet been flashed onto a real ESP8266.
 
 ## Honest limits
 
