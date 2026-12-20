@@ -525,8 +525,8 @@ export function runNight(s: Setup, opts: { every?: number } = {}): NightRun {
                 )
             : oxy
               ? tr(
-                  `No sensor measures oxygen. The estimate from the heater, the room and its measured air change says that with the heater on high it could now be at the level a heater's safety cut-off is built to stop at. The box can't see the knob, so it doesn't wait to find out: one AirDangerous event starts the night alert chain.`,
-                  `कोई सेंसर ऑक्सीजन नहीं नापता। हीटर, कमरे और नापे गए हवा-बदलाव से निकला अनुमान कहता है कि हीटर तेज़ हो तो यह अब उस स्तर पर हो सकती है जहाँ हीटर का सुरक्षा कट-ऑफ़ लौ बुझाने के लिए बना है। बॉक्स नॉब नहीं देख सकता, इसलिए इंतज़ार नहीं करता: एक AirDangerous इवेंट रात की अलर्ट कड़ी शुरू करता है।`,
+                  `The estimate from the heater, the room and its measured air change says that with the heater on high it could now be at the level a heater's safety cut-off is built to stop at. It doesn't wait to find out: one AirDangerous event starts the night alert chain.`,
+                  `हीटर, कमरे और नापे गए हवा-बदलाव से निकला अनुमान कहता है कि हीटर तेज़ हो तो यह अब उस स्तर पर हो सकती है जहाँ हीटर का सुरक्षा कट-ऑफ़ लौ बुझाने के लिए बना है। यह इंतज़ार नहीं करता: एक AirDangerous इवेंट रात की अलर्ट कड़ी शुरू करता है।`,
                 )
               : tr('One AirDangerous event starts the night alert chain. The room phone sounds a siren and speaks.', 'एक AirDangerous इवेंट रात की अलर्ट कड़ी शुरू करता है। कमरे का फ़ोन सायरन बजाता है और बोलता है।'),
           'EventBridge → Step Functions',

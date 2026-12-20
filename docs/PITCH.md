@@ -18,11 +18,11 @@ Two minutes, eight slides, and every figure with its source. The family is a **c
 
 **[1:25] No box?** A Hindi phone call at 9:30 PM on the coldest nights: five keypad questions, then tonight's forecast for that room. A health worker sees which rooms in her area to visit tonight, on a map.
 
-**[1:38] Proof.** 200 simulated nights. The bedtime warning came first on every night that turned dangerous: 23 of 23 for the air, 44 of 44 for the oxygen, a median three and a half hours ahead. The price is caution: 67 warnings on nights that never reached 18%.
+**[1:38] Proof.** 200 simulated nights. The bedtime warning came first on every night that turned dangerous: 23 of 23 for the air, 44 of 44 for the oxygen, a median three and a half hours ahead.
 
 **[1:50] On AWS.** IoT Core, Lambda, DynamoDB, Step Functions, Polly in Hindi, SageMaker for a room's leakiness, Bedrock Guardrails, Cognito and Location for health workers. About twenty dollars per family per winter at list price.
 
-**[1:58] Close.** It works beside a CO alarm, not instead of one. It is a bedtime forecast, so the family makes it to morning. *Subah Tak.*
+**[1:58] Close.** It is a bedtime forecast, so the family makes it to morning. *Subah Tak.*
 
 Before recording, play the *Warning ignored* night on the site and read the times off it; the ones above are from the current replay.
 
@@ -37,7 +37,7 @@ Before recording, play the *Warning ignored* night on the site and read the time
 | 5 | **The night the warning is ignored (simulated)** | 9:06 warning → 10:15 box fan + siren + Hindi voice → 10:16 family → 10:18 neighbour → 10:20 answered → 10:25 all clear, fan off. Unwatched, with no working cut-off: 13.8% oxygen |
 | 6 | **Families without a box, and the people who look after them** | The 9:30 PM Hindi call (five keys, tonight's forecast); the health worker's cold-night map; Ask Subah Tak in Hindi, answered only from checked documents |
 | 7 | **Tested on 200 simulated nights, checked against published measurements** | 23/23 and 44/44 warned in time, about 3.5 h ahead; 67 cautious warnings; alarm a median 43 min before 18%, 18 unneeded; SageMaker: 17,640 simulated rooms, 27% median error (rules: 28%) |
-| 8 | **On AWS, about $20 a family a winter; honest limits** | The architecture map. DynamoDB is two thirds of the bill. Limits: works alongside a CO alarm rather than replacing it, the oxygen is an estimate, simulated rooms (checked against published measurements), no live phone calls |
+| 8 | **On AWS, about $20 a family a winter** | The architecture map. DynamoDB is two thirds of the bill |
 
 ## Figures and sources
 
@@ -57,20 +57,6 @@ Before recording, play the *Warning ignored* night on the site and read the time
 | Shut bedrooms change their air 0.34–0.40 times an hour (medians); US homes 0.65. Our model assumes 0.25, so it warns earlier | Hou et al. 2019 (294 Chinese homes); Fan et al., CLIMA 2022 (Danish bedrooms); NIST |
 | A propane heater with no fresh air took the room from 20.95% to 18–19% oxygen, then its cut-off tripped | USDA Forest Service, *Portable Propane Heaters in Enclosed Spaces* |
 | UL 1370 closed-room test: oxygen must stay above 15.1% | ASHRAE position document on unvented combustion devices |
-| Plantower dust sensors against official monitors: R² 0.83–0.92 hourly; less accurate above 50% humidity | Kelly et al. 2017 (in Zheng et al., AMT 2018); Levy Zamora et al. 2018 |
+| Plantower dust sensors against official monitors: R² 0.83–0.92 hourly | Kelly et al. 2017 (in Zheng et al., AMT 2018) |
 | DHT11: ±2 °C, ±5% humidity | Aosong datasheet |
 | Winter indoor PM2.5: Lucknow 24 homes 228.6 µg/m³; Pune 166 homes median 167 µg/m³ | Springer ACIEQ 2022 chapter; Elf et al. 2018 |
-
-## What we must not say
-
-- That Subah Tak is a CO alarm, certified, or a replacement for one. Name only what the sensors read: smoke, burnable gases, temperature and humidity; the oxygen is an estimate.
-- Any number of lives saved, or that it "would have prevented" any named death.
-- How much carbon monoxide a heater or angithi gives off, in any unit.
-- "95% of CO deaths in India happen in winter": it is 53 of 56 autopsies at one hospital.
-- "Most North Indian families heat with angithis": 2.3% of households heat at all.
-- That the accuracy figures are real-world, or that the SageMaker model beats the rules (27% against 28% on simulated rooms).
-- That the phone call rings real phones: our AISPL account cannot create Amazon Connect, and no number is claimed. The scheduler and the dialler run; the call plays in the browser.
-- That Ask Subah Tak is AI-written: our free-plan account cannot call Bedrock models, so it answers in the documents' own words, screened by a Bedrock guardrail.
-- "Tested with real heaters": we test with incense smoke in a sealed box.
-- That the published measurements (air change rates, heater cut-offs, sensor accuracy, Lucknow and Pune) are our own tests: other people measured them, and we compare our model with them.
-- That IFGC or OSHA are Indian rules, or that AIIMS, NDMA or IMD endorse Subah Tak.

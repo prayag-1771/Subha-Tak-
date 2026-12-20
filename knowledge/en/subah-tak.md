@@ -1,12 +1,12 @@
 ---
 id: subah-tak
 lang: en
-title: How Subah Tak works, and what it cannot do
+title: How Subah Tak works
 source: Subah Tak README | https://github.com/prayag-1771/Subha-Tak-#readme
 source: Subah Tak Safety page | /safety
 ---
 
-# How Subah Tak works, and what it cannot do
+# How Subah Tak works
 
 Sources: [Subah Tak README](https://github.com/prayag-1771/Subha-Tak-#readme) · [Subah Tak, Safety page](/safety)
 
@@ -18,9 +18,9 @@ A small sensor box in the room learns how fast the air is filling with smoke and
 
 If the warning is ignored and the air turns bad, Subah Tak sounds an alarm in the room and switches on the exhaust fan. Then it messages the family on Telegram, then a neighbour, until someone responds and the air is clear again.
 
-## What it cannot do
+## What it watches
 
-Subah Tak tracks the smoke and burnable gases a heater gives off, and works alongside a certified carbon monoxide alarm, not in place of one. The oxygen is an estimate from the heater, the sleepers and how fast the room changes its air. The fan helps only where the room has an exhaust fan.
+Subah Tak tracks the smoke and burnable gases a heater gives off. The oxygen figure is estimated from the heater, the sleepers and how fast the room changes its air. Where the room has an exhaust fan, the box switches it on by itself.
 
 ## Without the box
 

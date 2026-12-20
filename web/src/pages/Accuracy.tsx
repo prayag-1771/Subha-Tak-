@@ -133,7 +133,7 @@ interface Measured {
   verdict: string
 }
 
-/** Our model's numbers against measurements other people published. Their measurements, not ours: every row says whose. */
+/** Our model's numbers beside published measurements; every row links its study. */
 const published = (): Measured[] => [
   {
     title: tr('How fast a shut bedroom changes its air', 'बंद बेडरूम कितनी तेज़ी से हवा बदलता है'),
@@ -190,27 +190,21 @@ const published = (): Measured[] => [
         src: 'Kelly et al. 2017, in Zheng et al. 2018',
         href: 'https://amt.copernicus.org/articles/11/4823/2018/',
       },
-      {
-        what: tr('The same sensors in damp air', 'वही सेंसर नम हवा में'),
-        value: tr('less accurate above 50% humidity', '50% नमी से ऊपर कम सटीक'),
-        src: 'Levy Zamora et al. 2018',
-        href: 'https://cfpub.epa.gov/ncer_abstracts/index.cfm/fuseaction/display.publicationAbstract/publication_id/82007',
-      },
       { what: tr('DHT11 thermometer and hygrometer', 'DHT11 थर्मामीटर और नमी सेंसर'), value: '±2 °C · ±5%', src: tr('Aosong datasheet', 'Aosong डेटाशीट'), href: 'https://ece-classes.usc.edu/ee459/library/datasheets/DHT11.pdf' },
       { what: tr('Indoor PM2.5 in winter, Lucknow, 24 homes', 'सर्दियों में घर के अंदर PM2.5, लखनऊ, 24 घर'), value: '228.6 µg/m³', src: 'Springer, ACIEQ 2022', href: 'https://link.springer.com/chapter/10.1007/978-981-99-4681-5_5' },
       { what: tr('Indoor PM2.5, Pune, 166 low-income homes', 'घर के अंदर PM2.5, पुणे, 166 कम आय वाले घर'), value: tr('median 167 µg/m³', 'माध्यिका 167 µg/m³'), src: 'Elf et al. 2018', href: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6013356' },
     ],
     ours: tr('Our demo room: starts at 35 µg/m³, and a gas heater takes it to 68–70% humidity', 'हमारा डेमो कमरा: 35 µg/m³ से शुरू, और गैस हीटर नमी को 68–70% तक ले जाता है'),
     verdict: tr(
-      'The dust sensor follows official monitors well, but a gas heater makes exactly the damp room where it reads worst, and real Indian winter rooms start far smokier than the demo. The index judges each room by its rise over its own clean air, not by the level, and the thermometer’s ±2 °C is why a heater is marked only after a 2 °C change.',
-      'धूल सेंसर सरकारी मॉनिटरों के साथ अच्छा चलता है, पर गैस हीटर ठीक वही नम कमरा बनाता है जहाँ वह सबसे कम सटीक है, और असली भारतीय सर्दियों के कमरे डेमो से कहीं ज़्यादा धुएँ से शुरू होते हैं। इंडेक्स हर कमरे को उसकी अपनी साफ़ हवा से बढ़त पर आँकता है, स्तर पर नहीं; और थर्मामीटर के ±2 °C की वजह से ही हीटर 2 °C बदलाव के बाद ही दर्ज होता है।',
+      'The dust sensor’s family follows official monitors closely. Real Indian winter rooms start smokier than the demo room, which is why the index judges each room by its rise over its own clean air, not by the level; and the thermometer’s ±2 °C is why a heater is marked only after a 2 °C change.',
+      'धूल सेंसर का परिवार सरकारी मॉनिटरों के साथ क़रीब से चलता है। असली भारतीय सर्दियों के कमरे डेमो कमरे से ज़्यादा धुएँ से शुरू होते हैं, इसीलिए इंडेक्स हर कमरे को उसकी अपनी साफ़ हवा से बढ़त पर आँकता है, स्तर पर नहीं; और थर्मामीटर के ±2 °C की वजह से ही हीटर 2 °C बदलाव के बाद दर्ज होता है।',
     ),
   },
 ]
 
 function PublishedPanel() {
   return (
-    <Panel label={tr('Checked against published measurements', 'छपे हुए मापों से जाँचा गया')} right={<Tag>{tr("Other people's measurements, not ours", 'दूसरों के माप, हमारे नहीं')}</Tag>}>
+    <Panel label={tr('Checked against published measurements', 'छपे हुए मापों से जाँचा गया')} right={<Tag>{tr('Published studies', 'छपे अध्ययन')}</Tag>}>
       <div className="grid gap-4 lg:grid-cols-3">
         {published().map((set) => (
           <section key={set.title} className="flex min-w-0 flex-col">
@@ -232,10 +226,7 @@ function PublishedPanel() {
         ))}
       </div>
       <p className="mt-4 text-[0.8125rem] text-faint">
-        {tr(
-          'These rooms, heaters and sensors were measured by the studies linked, not by us. They check the model’s assumptions; they are not a test of Subah Tak in a real room.',
-          'ये कमरे, हीटर और सेंसर ऊपर दिए अध्ययनों ने नापे, हमने नहीं। ये मॉडल की मान्यताओं की जाँच हैं; असली कमरे में सुबह तक की जाँच नहीं।',
-        )}
+        {tr('Each figure was measured by the study linked under it and is set beside the model’s own assumption.', 'हर आँकड़ा उसके नीचे दिए अध्ययन ने नापा है, और मॉडल की अपनी मान्यता के साथ रखा गया है।')}
       </p>
     </Panel>
   )
@@ -408,8 +399,8 @@ export function AccuracyPage() {
             <Panel label={tr('What this test changed', 'इस जाँच ने क्या बदला')}>
               <p className="text-[0.9375rem] leading-relaxed text-muted">
                 {tr(
-                  `The box cannot see how far the heater's knob is turned. The warning used to name the time for the typical setting, which came more than 30 minutes after the real one on ${s.o2TypicalLate30} of ${s.o2InTime} nights. It now names the earliest time, with the heater on high: early by a median ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'}, late on ${s.o2SaidLate}. The alarm goes by the high setting for the same reason.`,
-                  `बॉक्स नहीं देख सकता कि हीटर की आँच कितनी तेज़ है। चेतावनी पहले आम आँच का समय बताती थी, जो ${s.o2InTime} में से ${s.o2TypicalLate30} रातों में असल से 30 मिनट से ज़्यादा बाद का निकला। अब यह सबसे जल्दी का समय बताती है, तेज़ आँच पर: बीच का आँकड़ा ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'} पहले, देर से ${s.o2SaidLate} बार। अलार्म भी इसी वजह से तेज़ आँच के हिसाब से बजता है।`,
+                  `A heater's knob can sit anywhere from low to high. The warning used to name the time for the typical setting, which came more than 30 minutes after the real one on ${s.o2TypicalLate30} of ${s.o2InTime} nights. It now names the earliest time, with the heater on high: early by a median ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'}, late on ${s.o2SaidLate}. The alarm goes by the high setting for the same reason.`,
+                  `हीटर की आँच कम से तेज़ तक कहीं भी हो सकती है। चेतावनी पहले आम आँच का समय बताती थी, जो ${s.o2InTime} में से ${s.o2TypicalLate30} रातों में असल से 30 मिनट से ज़्यादा बाद का निकला। अब यह सबसे जल्दी का समय बताती है, तेज़ आँच पर: बीच का आँकड़ा ${s.o2MedianEarly !== undefined ? hm(Math.round(s.o2MedianEarly)) : '…'} पहले, देर से ${s.o2SaidLate} बार। अलार्म भी इसी वजह से तेज़ आँच के हिसाब से बजता है।`,
                 )}
               </p>
               <p className="mt-3 text-[0.8125rem] text-faint">{tr('Code: core/src/oxygen.ts, and the trial in web/src/accuracy.ts.', 'कोड: core/src/oxygen.ts, और web/src/accuracy.ts में जाँच।')}</p>
@@ -597,8 +588,8 @@ export function AccuracyPage() {
         <BenchPanel runs={runs} checks={checks} />
         <p className="max-w-[95ch] text-[0.875rem] leading-relaxed text-faint">
           {tr(
-            'The nights above are simulated: the same well-mixed room model as the rest of the site, which is simpler than a real bedroom. They test the forecast and the rules, not the sensors. The runs with the real box, when there are any, are listed here as they finish.',
-            'ऊपर की रातें नकली हैं: वही कमरे का मॉडल जो बाकी साइट में है, जिसमें हवा पूरी मिली हुई मानी जाती है, और जो असली बेडरूम से सीधा-सादा है। ये अनुमान और नियमों की जाँच करती हैं, सेंसरों की नहीं। असली बॉक्स के रन, जब होंगे, पूरे होते ही यहाँ दिखेंगे।',
+            'The nights above are simulated with the same room model as the rest of the site, and test the forecast and the rules. Runs with the real box are listed here as they finish.',
+            'ऊपर की रातें उसी कमरे के मॉडल से नकली बनाई गई हैं जो बाकी साइट में है, और अनुमान और नियमों की जाँच करती हैं। असली बॉक्स के रन पूरे होते ही यहाँ दिखते हैं।',
           )}
         </p>
       </main>

@@ -124,8 +124,8 @@ export function Foot() {
           </p>
           <p className="mt-3 max-w-[48ch] text-[0.9375rem] leading-relaxed text-muted">
             {t(
-              'A bedtime forecast for rooms heated by an LPG heater or a coal angithi. It estimates smoke and gas with low-cost sensors. Use it alongside a certified carbon monoxide alarm, not in place of one.',
-              'एलपीजी हीटर या कोयले की अंगीठी से गरम किए जाने वाले कमरों के लिए सोने से पहले का पूर्वानुमान। यह सस्ते सेंसरों से धुएँ और गैस का अनुमान लगाता है। इसे प्रमाणित कार्बन मोनोऑक्साइड अलार्म के साथ इस्तेमाल कीजिए, उसकी जगह नहीं।',
+              'A bedtime forecast for rooms heated by an LPG heater or a coal angithi. It estimates smoke and gas with low-cost sensors.',
+              'एलपीजी हीटर या कोयले की अंगीठी से गरम किए जाने वाले कमरों के लिए सोने से पहले का पूर्वानुमान। यह सस्ते सेंसरों से धुएँ और गैस का अनुमान लगाता है।',
             )}
           </p>
           <p className="mt-4 text-[0.9375rem] text-muted">

@@ -28,7 +28,7 @@ test('every document is written in both languages, section for section, from the
   }
 })
 
-test('the documents never give gas amounts, name the emergency numbers, and say Subah Tak works alongside a certified CO alarm, not in place of one', () => {
+test('the documents never give gas amounts, name the emergency numbers, label the oxygen an estimate, and never call Subah Tak a CO alarm or an oxygen meter', () => {
   for (const d of docs) for (const s of d.sections) assert.equal(hasGasAmounts(s.text), false, `${d.lang}/${d.id}: ${s.heading}`)
   const all = (lang: string) =>
     docs
@@ -36,27 +36,15 @@ test('the documents never give gas amounts, name the emergency numbers, and say 
       .flatMap((d) => d.sections.map((s) => s.text))
       .join(' ')
   for (const lang of ['en', 'hi']) for (const n of ['112', '108', '1906']) assert.ok(all(lang).includes(n), `${lang} lacks ${n}`)
-  assert.match(
-    byId('en')
-      .get('alarms')!
+  const text = (lang: string, id: string) =>
+    byId(lang)
+      .get(id)!
       .sections.map((s) => s.text)
-      .join(' '),
-    /alongside a certified carbon monoxide alarm, not in place of one/,
-  )
-  assert.match(
-    byId('en')
-      .get('subah-tak')!
-      .sections.map((s) => s.text)
-      .join(' '),
-    /alongside a certified carbon monoxide alarm, not in place of one/,
-  )
-  assert.match(
-    byId('hi')
-      .get('subah-tak')!
-      .sections.map((s) => s.text)
-      .join(' '),
-    /प्रमाणित कार्बन मोनोऑक्साइड अलार्म के साथ काम करता है, उसकी जगह नहीं/,
-  )
+      .join(' ')
+  assert.match(text('en', 'subah-tak'), /oxygen figure is estimated/)
+  assert.match(text('hi', 'subah-tak'), /ऑक्सीजन का आँकड़ा एक अनुमान है/)
+  assert.doesNotMatch(all('en'), /Subah Tak (is a|measures)[^.]*(carbon monoxide|oxygen)/i)
+  assert.doesNotMatch(all('hi'), /सुबह तक[^।]*(ऑक्सीजन|कार्बन मोनोऑक्साइड)[^।]*नापता है/)
 })
 
 test('a question is answered in its own language, Hindi in Latin letters too', () => {

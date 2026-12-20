@@ -150,7 +150,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
               )}
               <Stat value={n?.settle !== undefined ? String(Math.round(n.settle)) : '—'} label={t('where it settles (dashed ring)', 'हवा कहाँ जाकर थमेगी (टूटा घेरा)')} />
               <Stat value={breath(f?.airChangesPerHour)} label={t('how fast the room breathes', 'कमरा कितनी तेज़ी से साँस लेता है')} />
-              <Stat value={n?.o2 ? `${n.o2.now.toFixed(1)}%` : '—'} label={t('oxygen · estimated, not measured', 'ऑक्सीजन · अनुमान, नापा नहीं')} tone={n?.o2 && n.o2.now < O2_LOW ? 'bad' : undefined} />
+              <Stat value={n?.o2 ? `${n.o2.now.toFixed(1)}%` : '—'} label={t('oxygen · estimated', 'ऑक्सीजन · अनुमान')} tone={n?.o2 && n.o2.now < O2_LOW ? 'bad' : undefined} />
             </div>
           </div>
           <footer className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
@@ -337,7 +337,7 @@ export function Dashboard({ live, onDemo }: { live: Live; onDemo?: () => void })
             ))}
           </dl>
           <p className="mt-auto pt-4 text-[0.8125rem] text-faint">
-            {t('Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas, alongside a certified CO alarm.', 'Arduino Mega, साथ में MQ-2, MQ-135, PMS7003 और DHT11। यह प्रमाणित CO अलार्म के साथ, धुएँ और गैस का अनुमान लगाता है।')}{' '}
+            {t('Arduino Mega with MQ-2, MQ-135, PMS7003 and DHT11. It estimates smoke and gas.', 'Arduino Mega, साथ में MQ-2, MQ-135, PMS7003 और DHT11। यह धुएँ और गैस का अनुमान लगाता है।')}{' '}
             <a href="/box" className="link text-muted">
               {t('How the box works', 'बॉक्स कैसे काम करता है')}
             </a>
@@ -566,8 +566,8 @@ function OxygenPanel({ n, heater, size, sleepers, className }: { n?: Now; heater
       )}
       <p className="mt-4 text-[0.8125rem] leading-relaxed text-faint">
         {t(
-          `No sensor in the kit measures oxygen. A heater uses about 0.2 m³ of it for every kWh of heat and a sleeper about 15 litres an hour, and the leaks bring it back as fast as the room changes its air, which the shape of tonight's curve gives away even from uncalibrated sensors. ${O2_CUTOFF}% is where gas codes require an unvented heater's oxygen cut-off to stop the flame; under ${O2_LOW}% air counts as oxygen-deficient. An estimate, never a measurement.`,
-          `किट का कोई सेंसर ऑक्सीजन नहीं नापता। हीटर हर kWh गर्मी के लिए लगभग 0.2 m³ ऑक्सीजन जलाता है और एक सोने वाला लगभग 15 लीटर प्रति घंटा, और दरारें उतनी ही तेज़ी से उसे लौटाती हैं जितनी तेज़ी से कमरा हवा बदलता है, जो आज रात के वक्र के आकार से पता चल जाता है, सेंसर कैलिब्रेट न हों तब भी। ${O2_CUTOFF}% पर गैस नियमों के मुताबिक बिना चिमनी वाले हीटर का ऑक्सीजन कट-ऑफ़ लौ बुझा देना चाहिए; ${O2_LOW}% से नीचे हवा में ऑक्सीजन की कमी मानी जाती है। यह अनुमान है, माप नहीं।`,
+          `How the oxygen is estimated: a heater uses about 0.2 m³ of it for every kWh of heat and a sleeper about 15 litres an hour, and the leaks bring it back as fast as the room changes its air, which the shape of tonight's curve gives away. ${O2_CUTOFF}% is where gas codes require an unvented heater's oxygen cut-off to stop the flame; under ${O2_LOW}% air counts as oxygen-deficient.`,
+          `ऑक्सीजन का अनुमान ऐसे लगता है: हीटर हर kWh गर्मी के लिए लगभग 0.2 m³ ऑक्सीजन जलाता है और एक सोने वाला लगभग 15 लीटर प्रति घंटा, और दरारें उतनी ही तेज़ी से उसे लौटाती हैं जितनी तेज़ी से कमरा हवा बदलता है, जो आज रात के वक्र के आकार से पता चल जाता है। ${O2_CUTOFF}% पर गैस नियमों के मुताबिक बिना चिमनी वाले हीटर का ऑक्सीजन कट-ऑफ़ लौ बुझा देना चाहिए; ${O2_LOW}% से नीचे हवा में ऑक्सीजन की कमी मानी जाती है।`,
         )}
       </p>
     </Panel>

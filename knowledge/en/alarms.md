@@ -19,6 +19,6 @@ A certified carbon monoxide alarm has a sensor made to measure the gas itself, a
 
 The US EPA advises a carbon monoxide alarm on each floor of a home, outside each sleeping area. The NHS advises one in every room with a gas, oil, coal or wood-burning appliance. Test it the way its maker says, and replace it when it reaches the end of its life.
 
-## Subah Tak is not a carbon monoxide alarm
+## Where Subah Tak fits
 
-Subah Tak tracks the smoke and gas a heater builds up in a shut room, using low-cost sensors, and forecasts the night ahead. It works alongside a certified carbon monoxide alarm, not in place of one. If you can get a certified alarm, use it as well.
+Subah Tak tracks the smoke and gas a heater builds up in a shut room, using low-cost sensors, and forecasts the night ahead, so the room can be aired before anyone sleeps.

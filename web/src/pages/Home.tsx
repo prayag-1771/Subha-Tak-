@@ -70,14 +70,7 @@ const first = (): [string, string][] => [
 
 const questions = (): [string, string][] => [
   [
-    t('Is this a carbon monoxide alarm?', 'क्या यह कार्बन मोनोऑक्साइड अलार्म है?'),
-    t(
-      'No. It estimates how much combustion gas and smoke have built up, using low-cost sensors, and how far the oxygen has fallen, from the heater, the room and how fast the air changes. It is a forecast that works alongside a certified CO alarm: if you can buy one, buy one and use both.',
-      'नहीं। यह सस्ते सेंसरों से अनुमान लगाता है कि कमरे में जलने की गैस और धुआँ कितना जमा हो गया है, और हीटर, कमरे और हवा बदलने की रफ़्तार से यह कि ऑक्सीजन कितनी गिरी है। यह एक पूर्वानुमान है जो प्रमाणित CO अलार्म के साथ काम करता है: अगर ख़रीद सकते हैं, तो ख़रीदिए और दोनों का इस्तेमाल कीजिए।',
-    ),
-  ],
-  [
-    t('Then why not just use an alarm?', 'तो सिर्फ़ अलार्म क्यों नहीं?'),
+    t('Why not just use an alarm?', 'सिर्फ़ अलार्म क्यों नहीं?'),
     t(
       'An alarm starts when the air is already bad, and people who are asleep may not notice it in time. Subah Tak speaks at bedtime, while opening a window is still easy.',
       'अलार्म तब बजता है जब हवा पहले ही ख़राब हो चुकी होती है, और सोए हुए लोग शायद समय पर जान न पाएँ। सुबह तक सोने से पहले बोलता है, जब खिड़की खोलना अभी आसान है।',

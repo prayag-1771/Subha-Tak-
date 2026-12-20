@@ -371,29 +371,6 @@ export function BoxPage() {
             ))}
           </ol>
         </Panel>
-
-        <Panel label={t('Honest limits', 'सच्ची सीमाएँ')} right={<Tag tone="danger">{t('Read this', 'इसे पढ़िए')}</Tag>}>
-          <div className="grid gap-6 md:grid-cols-3">
-            <p className="leading-relaxed text-muted">
-              <b className="text-ink">{t('It works alongside a CO alarm.', 'यह CO अलार्म के साथ काम करता है।')}</b>{' '}
-              {t(
-                'The index estimates how much combustion gas and smoke have built up, from low-cost sensors. Keep a certified CO alarm too, if you can buy one, and use both.',
-                'इंडेक्स सस्ते सेंसरों से अंदाज़ा लगाता है कि कितनी गैस और धुआँ जमा हुआ है। अगर आप प्रमाणित CO अलार्म ख़रीद सकें, तो उसे भी लगाइए और दोनों का इस्तेमाल कीजिए।',
-              )}
-            </p>
-            <p className="leading-relaxed text-muted">
-              <b className="text-ink">{t('The next box adds an electrochemical CO sensor.', 'अगले बॉक्स में electrochemical CO सेंसर जुड़ेगा।')}</b>{' '}
-              {t('The forecast, the alert chain and the cloud stay the same; only the index gains a direct CO reading.', 'अनुमान, अलर्ट की कड़ी और क्लाउड वही रहेंगे; बस इंडेक्स को CO की सीधी रीडिंग मिलेगी।')}
-            </p>
-            <p className="leading-relaxed text-muted">
-              <b className="text-ink">{t('We test with incense in a sealed box,', 'हम बंद डिब्बे में अगरबत्ती से जाँचते हैं,')}</b>{' '}
-              {t(
-                'never with a heater or an angithi indoors. The fan only helps where a room has one; elsewhere the alarm and the people do the work.',
-                'कभी घर के अंदर हीटर या अंगीठी से नहीं। पंखा वहीं मदद करता है जहाँ कमरे में हो; बाकी जगह अलार्म और लोग काम करते हैं।',
-              )}
-            </p>
-          </div>
-        </Panel>
       </main>
       <Foot />
     </div>

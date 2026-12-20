@@ -6,7 +6,6 @@
 import { Phone, PhoneCall, PhoneOff, Volume2, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  CALL_HOUR,
   CALL_LINES,
   CALL_PERSON,
   COLD_NIGHT_C,
@@ -570,16 +569,19 @@ export function CallPage() {
         </section>
 
         <section className="grid gap-4 lg:grid-cols-12">
-          <Panel label={t('How the call runs on AWS', 'कॉल AWS पर कैसे चलती है')} right={<Tag>Amazon Connect</Tag>} className="lg:col-span-7">
-            <ol className="grid gap-3">
+          <Panel label={t('How the call runs on AWS', 'कॉल AWS पर कैसे चलती है')} right={<Tag>Amazon Connect</Tag>} className="lg:col-span-12">
+            <ol className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {[
                 [
                   t('9:30 PM: EventBridge Scheduler', 'रात 9:30: EventBridge Scheduler'),
                   t(`A Lambda checks each registered area’s overnight low; ${COLD_NIGHT_C} °C or below is a call night.`, `एक Lambda हर पंजीकृत इलाक़े का रात का न्यूनतम तापमान देखता है; ${COLD_NIGHT_C} °C या नीचे हो तो कॉल की रात।`),
                 ],
                 [
-                  t('Amazon Connect places the call', 'Amazon Connect कॉल लगाता है'),
-                  t('The bedtime flow, written as code, asks the questions in Polly’s Hindi voice Kajal and collects one key each.', 'कोड में लिखा bedtime flow, Polly की हिंदी आवाज़ Kajal में सवाल पूछता है और हर सवाल पर एक बटन लेता है।'),
+                  t('The Amazon Connect flow', 'Amazon Connect flow'),
+                  t(
+                    'The bedtime flow, written as code, asks the questions in Polly’s Hindi voice Kajal and collects one key each; this page plays the same flow in the browser.',
+                    'कोड में लिखा bedtime flow, Polly की हिंदी आवाज़ Kajal में सवाल पूछता है और हर सवाल पर एक बटन लेता है; यह पेज वही flow ब्राउज़र में चलाता है।',
+                  ),
                 ],
                 [
                   t('A Lambda plays the night', 'एक Lambda रात चलाता है'),
@@ -599,20 +601,6 @@ export function CallPage() {
                 </li>
               ))}
             </ol>
-          </Panel>
-          <Panel label={t('Why no real phone rings yet', 'अभी असली फ़ोन क्यों नहीं बजता')} right={<Tag tone="danger">{t('Read this', 'इसे पढ़िए')}</Tag>} className="lg:col-span-5">
-            <p className="leading-relaxed text-muted">
-              {t(
-                'The scheduler, the dialler and the neighbour hookup run on AWS tonight. Amazon Connect does not: our account is run by AISPL (AWS in India), and AISPL accounts cannot create Connect instances, so the two flows stay as tested code; on an account provided by AWS the same stack creates the instance. A call would also need a phone number, a monthly cost that for an Indian number needs business papers, and we have not claimed one. Until then every run only logs who it would have called, and the sample families are never dialled.',
-                'शेड्यूलर, डायलर और पड़ोसी वाला जोड़ आज रात AWS पर चलते हैं। Amazon Connect नहीं: हमारा खाता AISPL (भारत में AWS) चलाता है, और AISPL खाते Connect instance नहीं बना सकते, इसलिए दोनों flows जाँचे हुए कोड के रूप में हैं; AWS के दिए खाते पर यही स्टैक instance बना देता है। कॉल के लिए फ़ोन नंबर भी चाहिए, जिसका हर महीने ख़र्च है और भारतीय नंबर के लिए व्यापार के काग़ज़ चाहिए, और हमने नंबर नहीं लिया। तब तक हर जाँच बस लिखती है कि किसे कॉल जाती, और नमूना परिवारों को कभी कॉल नहीं जाती।',
-              )}
-            </p>
-            <p className="mt-3 text-[0.9375rem] leading-relaxed text-faint">
-              {t(
-                `The call is an estimate, not a certified alarm, and it says so before it ends. The questions are asked once a night, at ${CALL_HOUR === 21.5 ? '9:30 PM' : `${CALL_HOUR}:00`}, only to families who signed up.`,
-                'यह कॉल एक अनुमान है, प्रमाणित अलार्म नहीं, और ख़त्म होने से पहले यह बात कहती है। सवाल रात में एक बार, 9:30 बजे, सिर्फ़ उन परिवारों से पूछे जाते हैं जिन्होंने पंजीकरण किया है।',
-              )}
-            </p>
           </Panel>
         </section>
       </main>

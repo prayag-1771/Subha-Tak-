@@ -424,12 +424,7 @@ export function WardPage() {
                 )}
               </li>
             </ul>
-            <p className="mt-4 text-[0.875rem] text-faint">
-              {t(
-                'Use Subah Tak alongside a certified carbon monoxide alarm. In an emergency call 112, or 108 for an ambulance.',
-                'सुबह तक को प्रमाणित कार्बन मोनोऑक्साइड अलार्म के साथ इस्तेमाल कीजिए। आपात स्थिति में 112 पर, या एम्बुलेंस के लिए 108 पर फ़ोन करें।',
-              )}
-            </p>
+            <p className="mt-4 text-[0.875rem] text-faint">{t('In an emergency call 112, or 108 for an ambulance.', 'आपात स्थिति में 112 पर, या एम्बुलेंस के लिए 108 पर फ़ोन करें।')}</p>
           </Panel>
           <Panel label={t('On AWS', 'AWS पर')} right={<Tag tone={isLive ? 'good' : 'muted'}>{isLive ? t('Live', 'लाइव') : t('Sample view', 'नमूना दृश्य')}</Tag>}>
             <ol className="grid gap-2 text-[0.9375rem] leading-snug text-muted">

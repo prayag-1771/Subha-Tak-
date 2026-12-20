@@ -2,7 +2,7 @@
 // English documents in knowledge/ only, with their sources. The cloud screens each question with a Bedrock
 // guardrail (infra/lambda/ask.ts); when it cannot be reached, the page answers with the same search over the same
 // documents, bundled in, and says so.
-import { BookOpen, Send, ShieldCheck, Volume2 } from 'lucide-react'
+import { BookOpen, Send, Volume2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { ASK_MAX_CHARS, askLanguage, askRefusal, extractiveAnswer, knowledgeIndex, numberCitations, parseKnowledge, screenQuestion, searchKnowledge, type AskAnswer, type KnowledgeDoc } from '../../../core/src/index.ts'
 import { config } from '../api.ts'
@@ -20,7 +20,7 @@ const SUGGEST: [string, string][] = [
   ['What should I do if someone feels dizzy near the heater?', 'हीटर के पास किसी को चक्कर आए तो क्या करें?'],
   ['Is a gas heater safer than an angithi?', 'क्या गैस हीटर अंगीठी से ज़्यादा सुरक्षित है?'],
   ['How do I keep warm without a heater at night?', 'रात में बिना हीटर के गरम कैसे रहें?'],
-  ['Is Subah Tak a CO alarm?', 'क्या सुबह तक CO अलार्म है?'],
+  ['What does Subah Tak do at bedtime?', 'सुबह तक सोने के समय क्या करता है?'],
   ['How many ppm of CO is safe?', 'कितना पीपीएम CO सुरक्षित है?'],
 ]
 
@@ -240,15 +240,8 @@ export function AskPage() {
                 ))}
               </ol>
             </Panel>
-            <Panel label={t('Why no AI-written answers', 'AI के लिखे जवाब क्यों नहीं')} right={<Tag tone="danger">{t('Read this', 'इसे पढ़िए')}</Tag>}>
-              <p className="flex gap-3 leading-relaxed text-muted">
-                <ShieldCheck size={18} className="mt-1 shrink-0 text-ok" />
-                {t(
-                  'The service first asks a Bedrock model to write a short answer from the passages and checks it again. Our free-plan account cannot call Bedrock’s models yet (its quota is zero), so today every answer is the documents’ own words. For safety advice that is no loss: nothing is said that a person did not check.',
-                  'सेवा पहले Bedrock मॉडल से अंशों के आधार पर छोटा जवाब लिखवाती है और उसे फिर जाँचती है। हमारा फ़्री-प्लान खाता अभी Bedrock के मॉडल नहीं चला सकता (उसका कोटा शून्य है), इसलिए आज हर जवाब दस्तावेज़ों के अपने शब्दों में है। सुरक्षा की सलाह में इससे कुछ नहीं खोता: ऐसा कुछ नहीं कहा जाता जिसे किसी इंसान ने न जाँचा हो।',
-                )}
-              </p>
-              <p className="mt-3 flex gap-3 text-[0.9375rem] leading-relaxed text-faint">
+            <Panel label={t('Where the answers come from', 'जवाब कहाँ से आते हैं')}>
+              <p className="flex gap-3 text-[0.9375rem] leading-relaxed text-faint">
                 <BookOpen size={18} className="mt-0.5 shrink-0" />
                 {t(
                   'Sources include NDMA, the WHO, the US CDC and EPA and the NHS. In an emergency do not ask here: open the windows, get everyone out and call 112.',
