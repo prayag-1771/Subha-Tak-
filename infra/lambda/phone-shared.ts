@@ -3,7 +3,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb'
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm'
-import { COLD_NIGHT_C, overnightLow, planCalls, type Area, type AreaPlan, type Family, type HourlyTemps } from '../../core/src/index.ts'
+import { COLD_NIGHT_C, overnightLow, planCalls, type CallArea, type AreaPlan, type Family, type HourlyTemps } from '../../core/src/index.ts'
 
 export const phoneEnv = {
   table: process.env.PHONE_TABLE!,
@@ -40,7 +40,7 @@ export async function dialling(): Promise<{ number?: string; on: boolean }> {
 }
 
 // ── sample registrations: real towns (only their coordinates go to Open-Meteo), made-up families with numbers that are obviously not real ──
-export const SAMPLE_AREAS: Area[] = [
+export const SAMPLE_AREAS: CallArea[] = [
   { id: 'lucknow', name: 'Lucknow', nameHi: 'लखनऊ', lat: 26.85, lon: 80.95, sample: true },
   { id: 'kanpur', name: 'Kanpur', nameHi: 'कानपुर', lat: 26.45, lon: 80.33, sample: true },
   { id: 'varanasi', name: 'Varanasi', nameHi: 'वाराणसी', lat: 25.32, lon: 82.97, sample: true },
@@ -73,12 +73,12 @@ export async function ensureSamples(): Promise<void> {
 }
 
 const query = async <T>(pk: string) => ((await ddb.send(new QueryCommand({ TableName: phoneEnv.table, KeyConditionExpression: 'pk = :p', ExpressionAttributeValues: { ':p': pk } }))).Items ?? []) as T[]
-export const areas = () => query<Area>('area')
+export const areas = () => query<CallArea>('area')
 export const familiesIn = (areaId: string) => query<Family>(`family#${areaId}`)
 export const neighboursOf = (roomId: string) => query<Neighbour>(`neighbour#${roomId}`)
 
 /** Tonight's coldest hour in each area, from Open-Meteo (free, no key). Only the areas' coordinates are sent. */
-export async function overnightLows(list: Area[], from: number): Promise<Record<string, number | undefined>> {
+export async function overnightLows(list: CallArea[], from: number): Promise<Record<string, number | undefined>> {
   if (!list.length) return {}
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${list.map((a) => a.lat).join(',')}&longitude=${list.map((a) => a.lon).join(',')}&hourly=temperature_2m&timezone=Asia%2FKolkata&forecast_days=3`
   const r = await fetch(url, { signal: AbortSignal.timeout(10_000) })

@@ -340,7 +340,7 @@ export function overnightLow(f: HourlyTemps, from: number): number | undefined {
   return temps.length ? Math.min(...temps) : undefined
 }
 
-export interface Area {
+export interface CallArea {
   id: string
   name: string
   nameHi: string
@@ -374,7 +374,7 @@ export interface AreaPlan {
  * Tonight's calls: each area's overnight low against the line, and who would be phoned. Sample families are
  * never dialled, and nobody is dialled until a phone number is claimed.
  */
-export function planCalls(areas: Area[], families: Family[], lows: Record<string, number | undefined>, o: { numberClaimed: boolean; threshold?: number }): AreaPlan[] {
+export function planCalls(areas: CallArea[], families: Family[], lows: Record<string, number | undefined>, o: { numberClaimed: boolean; threshold?: number }): AreaPlan[] {
   const line = o.threshold ?? COLD_NIGHT_C
   return areas.map((a) => {
     const low = lows[a.id]
