@@ -2,6 +2,7 @@
 import * as cdk from 'aws-cdk-lib'
 import { SubahTakStack } from '../lib/stack'
 import { SubahTakBoxStack } from '../lib/box-stack'
+import { SubahTakWardStack } from '../lib/ward-stack'
 
 const app = new cdk.App()
 const ctx = (key: string): string | undefined => app.node.tryGetContext(key)
@@ -18,5 +19,13 @@ new SubahTakStack(app, 'SubahTak', {
 new SubahTakBoxStack(app, 'SubahTakBox', {
   env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION ?? 'us-east-1' },
   description: 'Subah Tak: the thing type, group and policy for room boxes that connect to AWS IoT Core over Wi-Fi',
+})
+// the health worker's cold-night view, deployed on its own: node scripts/deploy-ward.mjs
+new SubahTakWardStack(app, 'SubahTakWard', {
+  env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION ?? 'us-east-1' },
+  description: 'Subah Tak: the health worker cold-night list, its sign-in, API and map key',
+  siteUrl: ctx('siteUrl') ?? 'https://main.d1lzu6jxaicne3.amplifyapp.com',
+  loginPrefix: ctx('wardLogin') ?? 'subahtak-ward',
+  mainApiUrl: ctx('mainApiUrl'),
 })
 cdk.Tags.of(app).add('project', 'subahtak')

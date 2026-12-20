@@ -7,14 +7,16 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { crc32, deflateRawSync } from 'node:zlib'
 import path from 'node:path'
 import { aws, getParam, ok, outputs, run, sleep, step, WEB } from './lib.mjs'
+import { wardConfig } from './ward-config.mjs'
 
 const out = outputs()
 if (!out.AmplifyAppId) throw new Error('The SubahTak stack is not deployed yet: run node scripts/deploy.mjs first.')
 
 step('Write web config and build')
-const config = { apiUrl: out.ApiUrl, botUsername: getParam('/subahtak/telegram/username', false) ?? undefined }
+const config = { apiUrl: out.ApiUrl, botUsername: getParam('/subahtak/telegram/username', false) ?? undefined, ward: wardConfig() }
 writeFileSync(path.join(WEB, 'public', 'config.json'), JSON.stringify(config, null, 2))
-ok(`config: ${JSON.stringify(config)}`)
+// the map key only fetches tiles and only for the site's own address, but keep it out of the log all the same
+ok(`config: ${JSON.stringify({ ...config, ward: config.ward && { ...config.ward, mapKey: config.ward.mapKey ? '(set)' : undefined } })}`)
 run('npm run build', WEB)
 
 /** A small zip writer (deflate), so publishing needs no zip tool on any OS. */
