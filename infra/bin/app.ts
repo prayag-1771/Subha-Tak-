@@ -4,6 +4,7 @@ import { SubahTakStack } from '../lib/stack'
 import { SubahTakPhoneStack } from '../lib/phone-stack'
 import { SubahTakBoxStack } from '../lib/box-stack'
 import { SubahTakWardStack } from '../lib/ward-stack'
+import { SubahTakAskStack } from '../lib/ask-stack'
 
 const app = new cdk.App()
 const ctx = (key: string): string | undefined => app.node.tryGetContext(key)
@@ -35,5 +36,12 @@ new SubahTakWardStack(app, 'SubahTakWard', {
   siteUrl: ctx('siteUrl') ?? 'https://main.d1lzu6jxaicne3.amplifyapp.com',
   loginPrefix: ctx('wardLogin') ?? 'subahtak-ward',
   mainApiUrl: ctx('mainApiUrl'),
+})
+// Ask Subah Tak, deployed on its own: cdk deploy SubahTakAsk --exclusively
+new SubahTakAskStack(app, 'SubahTakAsk', {
+  env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION ?? 'us-east-1' },
+  description: 'Subah Tak: questions answered from vetted Hindi and English documents, screened by a Bedrock guardrail',
+  // in-region id: this account's free plan cannot use cross-Region inference profiles
+  model: ctx('askModel') ?? 'amazon.nova-lite-v1:0',
 })
 cdk.Tags.of(app).add('project', 'subahtak')

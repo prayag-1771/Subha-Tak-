@@ -94,6 +94,8 @@ interface Config {
   botUsername?: string
   /** The phone stack's endpoint for the call simulator (SubahTakPhone), when it is deployed. */
   phoneUrl?: string
+  /** Ask Subah Tak's answering function (SubahTakAsk), when it is deployed. */
+  askUrl?: string
   /** The health worker's view (SubahTakWard stack): its API, sign-in and map key. Absent until that stack is deployed. */
   ward?: { apiUrl: string; region: string; userPoolId: string; clientId: string; loginDomain: string; mapKey?: string }
 }

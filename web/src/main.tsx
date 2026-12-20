@@ -18,6 +18,7 @@ const StreetPage = lazy(() => import('./pages/Street.tsx').then((m) => ({ defaul
 const BoxPage = lazy(() => import('./pages/Box.tsx').then((m) => ({ default: m.BoxPage })))
 const AccuracyPage = lazy(() => import('./pages/Accuracy.tsx').then((m) => ({ default: m.AccuracyPage })))
 const CallPage = lazy(() => import('./pages/Call.tsx').then((m) => ({ default: m.CallPage })))
+const AskPage = lazy(() => import('./pages/Ask.tsx').then((m) => ({ default: m.AskPage })))
 const WardPage = lazy(() => import('./pages/Ward.tsx').then((m) => ({ default: m.WardPage })))
 
 /** A page that fails to load (a new deploy, a dropped connection) says so and offers a reload, instead of a blank screen. */
@@ -74,6 +75,7 @@ function App() {
   if (page === 'box') return <BoxPage />
   if (page === 'accuracy') return <AccuracyPage />
   if (page === 'call') return <CallPage />
+  if (page === 'ask') return <AskPage />
   if (page === 'ward') return <WardPage />
   return <Home />
 }
